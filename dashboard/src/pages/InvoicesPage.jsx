@@ -1,0 +1,189 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, CheckCircle2, Download, Eye, FileText, Printer, Search, Wallet } from 'lucide-react';
+import { useApiClient } from '../lib/api.js';
+import { useApp } from '../context/app-context.js';
+import { useOrders } from '../hooks/useOrders.js';
+import { formatCurrency, formatDate, toDate } from '../lib/formatters.jsx';
+import { downloadCsv, invoiceNumber, paymentLabel, printInvoice } from '../lib/invoice.js';
+import { StatCard } from '../components/StatCard.jsx';
+import { StatusPill } from '../components/StatusPill.jsx';
+import { SearchBox, Segmented } from '../components/Segmented.jsx';
+import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+import { OrderDetails } from '../components/OrderDetails.jsx';
+
+const isPaid = (o) => o.payment_status === 'paid';
+const isFailed = (o) => ['failed', 'cancelled'].includes(o.payment_status);
+
+/**
+ * Every order has an invoice. Amounts are the stored order values (admin) or
+ * the merchant's own item totals (vendor); nothing is recalculated here.
+ */
+export function InvoicesPage() {
+  const api = useApiClient();
+  const { isAdmin, vendorId } = useApp();
+  const orders = useOrders();
+  const store = useQuery({
+    queryKey: ['vendor-profile', api.base, vendorId],
+    queryFn: () => api.get(`/vendors/${vendorId}/profile`),
+    enabled: !isAdmin && Boolean(vendorId),
+  });
+  const storeName = store.data?.vendor?.name;
+
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [openId, setOpenId] = useState(null);
+
+  const list = orders.data;
+  const summary = useMemo(() => {
+    const paid = list.filter(isPaid);
+    const open = list.filter((o) => !isPaid(o) && !isFailed(o));
+    const sum = (arr) => arr.reduce((s, o) => s + o.amount, 0);
+    return { paid: paid.length, paidAmount: sum(paid), open: open.length, openAmount: sum(open), failed: list.filter(isFailed).length };
+  }, [list]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const fromDate = from ? new Date(`${from}T00:00:00`) : null;
+    const toEnd = to ? new Date(`${to}T23:59:59`) : null;
+    const out = list.filter((o) => {
+      if (tab === 'paid' && !isPaid(o)) return false;
+      if (tab === 'open' && (isPaid(o) || isFailed(o))) return false;
+      if (tab === 'failed' && !isFailed(o)) return false;
+      const d = toDate(o.created_at);
+      if (fromDate && (!d || d < fromDate)) return false;
+      if (toEnd && (!d || d > toEnd)) return false;
+      if (!q) return true;
+      return [invoiceNumber(o.id), o.id, o.customer_email, o.customer_phone].some((v) => String(v || '').toLowerCase().includes(q));
+    });
+    const byDate = (o) => toDate(o.created_at)?.getTime() || 0;
+    const sorters = {
+      newest: (a, b) => byDate(b) - byDate(a),
+      oldest: (a, b) => byDate(a) - byDate(b),
+      high: (a, b) => b.amount - a.amount,
+      low: (a, b) => a.amount - b.amount,
+    };
+    return [...out].sort(sorters[sort]);
+  }, [list, tab, search, from, to, sort]);
+
+  const exportCsv = () => {
+    downloadCsv(`lavish-invoices-${new Date().toISOString().slice(0, 10)}.csv`, [
+      ['Invoice', 'Order ID', 'Date', 'Customer email', 'Customer phone', 'Items', 'Amount (OMR)', 'Payment', 'Order status'],
+      ...filtered.map((o) => [
+        invoiceNumber(o.id),
+        o.id,
+        o.created_at,
+        o.customer_email,
+        o.customer_phone,
+        o.itemCount,
+        o.amount.toFixed(3),
+        paymentLabel(o.payment_status),
+        o.status,
+      ]),
+    ]);
+  };
+
+  const open = list.find((o) => o.id === openId);
+
+  return (
+    <div className="stack gap-lg">
+      <div className="cards-4 grid">
+        <StatCard label="Invoices" value={list.length} icon={FileText} loading={orders.isLoading} onClick={() => setTab('all')} />
+        <StatCard label="Paid" value={formatCurrency(summary.paidAmount)} hint={`${summary.paid} invoices`} icon={CheckCircle2} tone="success" loading={orders.isLoading} onClick={() => setTab('paid')} />
+        <StatCard label="Awaiting payment" value={formatCurrency(summary.openAmount)} hint={`${summary.open} invoices`} icon={Wallet} tone="amber" loading={orders.isLoading} onClick={() => setTab('open')} />
+        <StatCard label="Failed or cancelled" value={summary.failed} icon={AlertCircle} tone={summary.failed ? 'danger' : 'neutral'} loading={orders.isLoading} onClick={() => setTab('failed')} />
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <p className="eyebrow">Invoices</p>
+            <h3>{filtered.length === list.length ? `${list.length} invoices` : `${filtered.length} of ${list.length} invoices`}</h3>
+          </div>
+          <button type="button" className="btn small" onClick={exportCsv} disabled={!filtered.length}>
+            <Download size={14} /> Export CSV
+          </button>
+        </div>
+
+        <div className="stack gap-md" style={{ marginBottom: 16 }}>
+          <Segmented
+            ariaLabel="Payment status"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'all', label: 'All', count: list.length },
+              { value: 'paid', label: 'Paid', count: summary.paid },
+              { value: 'open', label: 'Awaiting payment', count: summary.open },
+              { value: 'failed', label: 'Failed', count: summary.failed },
+            ]}
+          />
+          <div className="toolbar">
+            <SearchBox value={search} onChange={setSearch} placeholder="Invoice no., order, email or phone" icon={Search} />
+            <label className="row gap-xs muted xs">From <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="row gap-xs muted xs">To <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="high">Highest amount</option>
+              <option value="low">Lowest amount</option>
+            </select>
+          </div>
+        </div>
+
+        {orders.isLoading ? (
+          <SkeletonRows rows={6} />
+        ) : orders.isError ? (
+          <ErrorState error={orders.error} onRetry={() => orders.refetch()} />
+        ) : !list.length ? (
+          <EmptyState icon={FileText} title="No invoices yet" message="An invoice is created for every order. They appear here after the first sale." />
+        ) : !filtered.length ? (
+          <EmptyState icon={Search} title="No matching invoices" message="Try a different search, status or date range." compact />
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Date</th>
+                  <th>Billed to</th>
+                  <th className="num">Amount</th>
+                  <th>Payment</th>
+                  <th className="actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((o) => (
+                  <tr key={o.id} className="clickable" onClick={() => setOpenId(o.id)}>
+                    <td>
+                      <div className="mono font-bold nowrap">{invoiceNumber(o.id)}</div>
+                      <div className="muted xs">{o.itemCount} item{o.itemCount === 1 ? '' : 's'}</div>
+                    </td>
+                    <td className="nowrap">{formatDate(o.created_at)}</td>
+                    <td><div className="truncate" style={{ maxWidth: 240 }}>{o.customer_email || '—'}</div></td>
+                    <td className="num font-bold">{formatCurrency(o.amount)}</td>
+                    <td><StatusPill value={isPaid(o) ? 'paid' : isFailed(o) ? 'failed' : 'pending'} label={paymentLabel(o.payment_status)} /></td>
+                    <td className="actions" onClick={(e) => e.stopPropagation()}>
+                      <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+                        <button type="button" className="icon-btn" title="View" aria-label={`View ${invoiceNumber(o.id)}`} onClick={() => setOpenId(o.id)}>
+                          <Eye size={15} />
+                        </button>
+                        <button type="button" className="icon-btn" title="Print or save as PDF" aria-label={`Print ${invoiceNumber(o.id)}`} onClick={() => printInvoice(o, { isAdmin, storeName })}>
+                          <Printer size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {open ? <OrderDetails order={open} isAdmin={isAdmin} mode="invoice" storeName={storeName} onClose={() => setOpenId(null)} /> : null}
+    </div>
+  );
+}

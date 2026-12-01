@@ -1,232 +1,233 @@
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Plus, Edit, Trash2, Search, UserRound } from 'lucide-react';
+import { Ban, CheckCircle2, Edit, Plus, Search, ShieldCheck, Store, Trash2, UserRound, Users } from 'lucide-react';
+import { clsx } from 'clsx';
 import { useApiClient } from '../lib/api.js';
-import { Modal } from '../components/Modal.jsx';
-import { formatDateTime } from '../lib/formatters.jsx';
+import { useToast } from '../context/toast-context.js';
+import { formatDate, relativeTime } from '../lib/formatters.jsx';
+import { validateEmail } from '../lib/validation.js';
+import { Modal, ConfirmDialog } from '../components/Modal.jsx';
+import { StatCard } from '../components/StatCard.jsx';
+import { StatusPill } from '../components/StatusPill.jsx';
+import { SearchBox, Segmented } from '../components/Segmented.jsx';
+import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+
+const emptyForm = { email: '', password: '', role: 'customer', vendorId: '', name: '' };
 
 export function UsersPage() {
-    const api = useApiClient();
-    const qc = useQueryClient();
-    const [form, setForm] = useState({ email: '', password: '', role: 'customer', vendorId: '' });
-    const [editing, setEditing] = useState(null);
-    const [showModal, setShowModal] = useState(false);
-    const [search, setSearch] = useState('');
+  const api = useApiClient();
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [toDelete, setToDelete] = useState(null);
 
-    const usersQuery = useQuery({
-        queryKey: ['users', api.base],
-        queryFn: () => api.get('/users').then((d) => d.users || []),
+  const usersQuery = useQuery({ queryKey: ['users', api.base], queryFn: () => api.get('/users').then((d) => d.users || []) });
+  const vendorsQuery = useQuery({ queryKey: ['vendors', api.base], queryFn: () => api.get('/vendors').then((d) => d.vendors || []) });
+  const vendorName = useMemo(() => Object.fromEntries((vendorsQuery.data || []).map((v) => [v.id, v.name])), [vendorsQuery.data]);
+
+  const users = useMemo(() => usersQuery.data || [], [usersQuery.data]);
+  const counts = useMemo(() => users.reduce((a, u) => ({ ...a, [u.role]: (a[u.role] || 0) + 1 }), {}), [users]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (tab === 'disabled') return u.status === 'disabled';
+      if (tab !== 'all' && u.role !== tab) return false;
+      if (!q) return true;
+      return [u.email, u.name, u.phone, vendorName[u.vendor_id]].some((x) => String(x || '').toLowerCase().includes(q));
     });
+  }, [users, tab, search, vendorName]);
 
-    const vendorsQuery = useQuery({
-        queryKey: ['vendors', api.base],
-        queryFn: () => api.get('/vendors').then((d) => d.vendors || []),
-    });
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['users'] });
+  const onError = (err) => notify({ type: 'error', message: err?.data?.error || err.message });
 
-    const vendors = vendorsQuery.data || [];
+  const errors = {};
+  if (!form.email.trim() || validateEmail(form.email)) errors.email = validateEmail(form.email) || 'Enter an email.';
+  if (!editing && form.password.length < 8) errors.password = 'Use at least 8 characters.';
+  if (editing && form.password && form.password.length < 8) errors.password = 'Use at least 8 characters, or leave empty.';
+  if (form.role === 'vendor' && !form.vendorId) errors.vendorId = 'Choose the store this person manages.';
+  const shown = touched ? errors : {};
 
-    const saveUser = useMutation({
-        mutationFn: async () => {
-            const payload = {
-                email: form.email,
-                role: form.role,
-                vendorId: form.vendorId,
-            };
-            if (form.password) payload.password = form.password;
-            if (editing) {
-                return api.patch(`/users/${editing.id}`, payload);
-            }
-            return api.post('/users', payload);
-        },
-        onSuccess: () => {
-            resetForm();
-            qc.invalidateQueries({ queryKey: ['users', api.base] });
-        },
-    });
+  const save = useMutation({
+    mutationFn: () => {
+      const payload = { email: form.email.trim(), role: form.role, vendorId: form.role === 'vendor' ? form.vendorId : undefined, name: form.name.trim() };
+      if (form.password) payload.password = form.password;
+      return editing ? api.patch(`/users/${editing.id}`, payload) : api.post('/users', payload);
+    },
+    onSuccess: () => {
+      notify({ type: 'success', message: editing ? 'User updated.' : 'User created.' });
+      setOpen(false);
+      invalidate();
+    },
+    onError,
+  });
 
-    const removeUser = useMutation({
-        mutationFn: (id) => api.del(`/users/${id}`),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['users', api.base] }),
-    });
+  const setStatus = useMutation({
+    mutationFn: ({ user, status }) => api.patch(`/users/${user.id}`, { status }),
+    onSuccess: (_d, { status }) => {
+      notify({ type: 'success', message: status === 'disabled' ? 'Account disabled. They can no longer sign in.' : 'Account enabled.' });
+      invalidate();
+    },
+    onError,
+  });
 
-    const resetForm = () => {
-        setEditing(null);
-        setForm({ email: '', password: '', role: 'customer', vendorId: '' });
-        setShowModal(false);
-    };
+  const remove = useMutation({
+    mutationFn: (id) => api.del(`/users/${id}`),
+    onSuccess: () => {
+      notify({ type: 'success', message: 'User deleted.' });
+      setToDelete(null);
+      invalidate();
+    },
+    onError: (err) => {
+      setToDelete(null);
+      onError(err);
+    },
+  });
 
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        saveUser.mutate();
-    };
+  const openForm = (user) => {
+    setEditing(user || null);
+    setForm(user ? { email: user.email, password: '', role: user.role, vendorId: user.vendor_id || '', name: user.name || '' } : emptyForm);
+    setTouched(false);
+    setOpen(true);
+  };
 
-    const users = usersQuery.data || [];
-    const filteredUsers = users.filter((u) =>
-        u.email?.toLowerCase().includes(search.toLowerCase()) ||
-        u.role?.toLowerCase().includes(search.toLowerCase()) ||
-        u.id?.toLowerCase().includes(search.toLowerCase())
-    );
+  const submit = () => {
+    setTouched(true);
+    if (!Object.keys(errors).length) save.mutate();
+  };
 
-    return (
-        <div className="stack gap-lg">
-            <div className="card">
-                <div className="card-head">
-                    <div>
-                        <p className="eyebrow">Accounts</p>
-                        <h3>All Users</h3>
-                    </div>
-                    <div className="inline gap-md">
-                        <div className="search-box">
-                            <Search size={16} className="muted" />
-                            <input
-                                className="search-input"
-                                placeholder="Search email or role..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                            />
-                        </div>
-                        <button
-                            className="btn primary small"
-                            onClick={() => {
-                                resetForm();
-                                setShowModal(true);
-                            }}
-                        >
-                            <Plus size={14} /> New User
-                        </button>
-                    </div>
-                </div>
-                <div className="table">
-                    <div className="table-head">
-                        <span>Email</span>
-                        <span>Role</span>
-                        <span>Vendor Reference</span>
-                        <span>Created At</span>
-                        <span />
-                    </div>
-                    {filteredUsers.map((user) => (
-                        <div key={user.id} className="table-row">
-                            <span className="mono">
-                                <div className="inline gap-sm">
-                                    <UserRound size={14} className="muted" />
-                                    {user.email}
-                                </div>
-                            </span>
-                            <span>
-                                <span className={`pill ${user.role === 'admin' ? 'danger' : user.role === 'vendor' ? 'primary' : 'subtle'}`}>
-                                    {user.role}
-                                </span>
-                            </span>
-                            <span className="muted xs">
-                                {user.role === 'vendor' ? (user.vendor_id || 'Missing') : '—'}
-                            </span>
-                            <span className="muted xs">{formatDateTime(user.created_at)}</span>
-                            <span className="inline gap-sm">
-                                <button
-                                    className="icon-btn"
-                                    onClick={() => {
-                                        setEditing(user);
-                                        setForm({
-                                            email: user.email || '',
-                                            password: '', // do not populate password
-                                            role: user.role || 'customer',
-                                            vendorId: user.vendor_id || '',
-                                        });
-                                        setShowModal(true);
-                                    }}
-                                    title="Edit user"
-                                >
-                                    <Edit size={14} />
-                                </button>
-                                <button
-                                    className="icon-btn danger"
-                                    onClick={() => {
-                                        if (window.confirm('Delete this user permanently?')) removeUser.mutate(user.id);
-                                    }}
-                                    title="Delete user"
-                                >
-                                    <Trash2 size={14} />
-                                </button>
-                            </span>
-                        </div>
-                    ))}
-                    {usersQuery.isLoading ? <div className="empty">Loading users...</div> : null}
-                    {!usersQuery.isLoading && filteredUsers.length === 0 ? (
-                        <div className="empty">No users found.</div>
-                    ) : null}
-                </div>
-            </div>
+  return (
+    <div className="stack gap-lg">
+      <div className="cards-4 grid">
+        <StatCard label="All accounts" value={users.length} icon={Users} loading={usersQuery.isLoading} onClick={() => setTab('all')} />
+        <StatCard label="Customers" value={counts.customer || 0} icon={UserRound} tone="info" loading={usersQuery.isLoading} onClick={() => setTab('customer')} />
+        <StatCard label="Merchants" value={counts.vendor || 0} icon={Store} tone="success" loading={usersQuery.isLoading} onClick={() => setTab('vendor')} />
+        <StatCard label="Admins" value={counts.admin || 0} icon={ShieldCheck} tone="accent" loading={usersQuery.isLoading} onClick={() => setTab('admin')} />
+      </div>
 
-            <Modal
-                open={showModal}
-                title={editing ? 'Edit user' : 'New user'}
-                onClose={resetForm}
-                footer={
-                    <>
-                        <button className="btn ghost" onClick={resetForm}>
-                            Cancel
-                        </button>
-                        <button className="btn primary" onClick={handleSubmit} disabled={saveUser.isPending}>
-                            {saveUser.isPending ? 'Saving...' : 'Save user'}
-                        </button>
-                    </>
-                }
-            >
-                <div className="stack gap-md">
-                    <label className="label">
-                        Email
-                        <input
-                            type="email"
-                            className="input"
-                            value={form.email}
-                            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                            required
-                        />
-                    </label>
-                    <label className="label">
-                        {editing ? 'New Password (leave blank to keep current)' : 'Password'}
-                        <input
-                            type="text"
-                            className="input"
-                            value={form.password}
-                            onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                            placeholder={editing ? "Leave blank to keep unchanged" : "SecurePass123!"}
-                            required={!editing}
-                        />
-                    </label>
-                    <label className="label">
-                        Role
-                        <select
-                            className="input"
-                            value={form.role}
-                            onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
-                        >
-                            <option value="customer">Customer</option>
-                            <option value="vendor">Vendor</option>
-                            <option value="admin">Admin</option>
-                        </select>
-                    </label>
-
-                    {form.role === 'vendor' && (
-                        <label className="label">
-                            Linked Vendor Account
-                            <select
-                                className="input"
-                                value={form.vendorId}
-                                onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}
-                            >
-                                <option value="">-- Select Vendor --</option>
-                                {vendors.map((v) => (
-                                    <option key={v.id} value={v.id}>{v.name} ({v.id})</option>
-                                ))}
-                            </select>
-                            <span className="muted xs mt-xs">Required for vendor role to access store dashboard.</span>
-                        </label>
-                    )}
-
-                    {saveUser.isError && <p className="error">Failed to save user. Ensure email is unique.</p>}
-                </div>
-            </Modal>
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <p className="eyebrow">Accounts</p>
+            <h3>{filtered.length} users</h3>
+          </div>
+          <button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> Add user</button>
         </div>
-    );
+        <div className="stack gap-md" style={{ marginBottom: 16 }}>
+          <Segmented
+            ariaLabel="Role"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'all', label: 'All', count: users.length },
+              { value: 'customer', label: 'Customers', count: counts.customer || 0 },
+              { value: 'vendor', label: 'Merchants', count: counts.vendor || 0 },
+              { value: 'admin', label: 'Admins', count: counts.admin || 0 },
+              { value: 'disabled', label: 'Disabled', count: users.filter((u) => u.status === 'disabled').length },
+            ]}
+          />
+          <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Email, name, phone or store" icon={Search} /></div>
+        </div>
+
+        {usersQuery.isLoading ? (
+          <SkeletonRows rows={6} />
+        ) : usersQuery.isError ? (
+          <ErrorState error={usersQuery.error} onRetry={() => usersQuery.refetch()} />
+        ) : !filtered.length ? (
+          <EmptyState icon={Users} title={users.length ? 'No matching users' : 'No users yet'} compact />
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th><th>Last sign-in</th><th className="actions" /></tr>
+              </thead>
+              <tbody>
+                {filtered.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <div className="font-bold truncate" style={{ maxWidth: 260 }}>{u.name || u.email}</div>
+                      {u.name ? <div className="muted xs truncate">{u.email}</div> : null}
+                      {u.phone ? <div className="muted xs">{u.phone}</div> : null}
+                    </td>
+                    <td>
+                      <span className={clsx('pill', u.role === 'admin' ? 'brand' : 'subtle')}>{u.role === 'vendor' ? 'merchant' : u.role}</span>
+                      {u.role === 'vendor' ? <div className="muted xs truncate mt-xs">{vendorName[u.vendor_id] || u.vendor_id}</div> : null}
+                    </td>
+                    <td><StatusPill value={u.status || 'active'} /></td>
+                    <td className="nowrap muted">{formatDate(u.created_at)}</td>
+                    <td className="nowrap muted">{u.last_login_at ? relativeTime(u.last_login_at) : '—'}</td>
+                    <td className="actions">
+                      <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+                        {u.status === 'disabled' ? (
+                          <button type="button" className="btn small" onClick={() => setStatus.mutate({ user: u, status: 'active' })}><CheckCircle2 size={14} /> Enable</button>
+                        ) : (
+                          <button type="button" className="btn small danger" onClick={() => setStatus.mutate({ user: u, status: 'disabled' })}><Ban size={14} /> Disable</button>
+                        )}
+                        <button type="button" className="icon-btn" title="Edit" aria-label={`Edit ${u.email}`} onClick={() => openForm(u)}><Edit size={15} /></button>
+                        <button type="button" className="icon-btn danger" title="Delete" aria-label={`Delete ${u.email}`} onClick={() => setToDelete(u)}><Trash2 size={15} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={open}
+        title={editing ? 'Edit user' : 'Add user'}
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className="btn brand" onClick={submit} disabled={save.isPending}>{save.isPending ? <span className="spinner" /> : null} Save</button>
+          </>
+        }
+      >
+        <label className="label">Name<input className="input" value={form.name} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+        <label className="label">
+          Email
+          <input className={clsx('input', shown.email && 'invalid')} type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+          {shown.email ? <span className="field-error">{shown.email}</span> : null}
+        </label>
+        <label className="label">
+          {editing ? 'New password (leave empty to keep)' : 'Password'}
+          <input className={clsx('input', shown.password && 'invalid')} type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+          {shown.password ? <span className="field-error">{shown.password}</span> : null}
+        </label>
+        <div className="label">
+          Role
+          <Segmented ariaLabel="Role" value={form.role} onChange={(role) => setForm((f) => ({ ...f, role }))} options={[{ value: 'customer', label: 'Customer' }, { value: 'vendor', label: 'Merchant' }, { value: 'admin', label: 'Admin' }]} />
+          {form.role === 'admin' ? <span className="field-hint">Admins can see and change everything on the platform.</span> : null}
+        </div>
+        {form.role === 'vendor' ? (
+          <label className="label">
+            Store
+            <select className={clsx('input', shown.vendorId && 'invalid')} value={form.vendorId} onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}>
+              <option value="">Choose a store</option>
+              {(vendorsQuery.data || []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+            {shown.vendorId ? <span className="field-error">{shown.vendorId}</span> : null}
+          </label>
+        ) : null}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this account?"
+        message={toDelete ? `${toDelete.email} will be removed and can no longer sign in. Consider disabling instead if you may need it again.` : ''}
+        confirmLabel="Delete account"
+        danger
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate(toDelete.id)}
+        onCancel={() => setToDelete(null)}
+      />
+    </div>
+  );
 }
