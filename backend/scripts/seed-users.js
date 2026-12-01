@@ -24,6 +24,9 @@ async function ensureUser({ email, password, role, vendorId = null }) {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_TEST_USERS !== '1') {
+    throw new Error('seed-users creates accounts with well-known passwords; refusing to run with NODE_ENV=production');
+  }
   await ready;
   await ensureUser({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD, role: 'admin' });
 

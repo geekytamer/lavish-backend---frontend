@@ -2,6 +2,8 @@ const express = require('express');
 const { v4: uuid } = require('uuid');
 const { requireAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
+const { serializeVendor, serializeProduct } = require('../lib/serialize');
+const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
 const { estimateSpend, derivePromoStatus, isServable } = require('../lib/ads');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 
@@ -10,38 +12,6 @@ const router = express.Router();
 // ---------------------------------------------------------------------------
 // Serializers + settings helpers (home page curation)
 // ---------------------------------------------------------------------------
-function serializeVendor(row, req) {
-  if (!row) return null;
-  return {
-    ...row,
-    tags: row.tags ? JSON.parse(row.tags) : [],
-    logo_url: resolveUrl(req, row.logo_url),
-    cover_image_url: resolveUrl(req, row.cover_image_url),
-  };
-}
-
-function serializeProduct(row, req) {
-  if (!row) return null;
-  let gallery = [];
-  try {
-    gallery = row.gallery ? JSON.parse(row.gallery) : [];
-  } catch (e) {
-    gallery = [];
-  }
-  return {
-    ...row,
-    sizes: row.sizes ? JSON.parse(row.sizes) : [],
-    colors: row.colors ? JSON.parse(row.colors) : [],
-    tags: row.tags ? JSON.parse(row.tags) : [],
-    gallery: gallery.map((g) => resolveUrl(req, g)),
-    imageUrl: resolveUrl(
-      req,
-      row.image_url ||
-        'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=60',
-    ),
-  };
-}
-
 function getSetting(db, key, fallback) {
   const row = db.get('SELECT value FROM app_settings WHERE key = ?', [key]);
   return row ? row.value : fallback;
@@ -60,15 +30,17 @@ function homeSettings(db) {
   };
 }
 
-function featuredVendors(db, req) {
+// The public home feed only includes live stores/products; the admin curation
+// screen (`all`) sees every featured item so it can be un-featured.
+function featuredVendors(db, req, { all = false } = {}) {
   return db
-    .all('SELECT * FROM vendors WHERE is_featured = 1 ORDER BY featured_order ASC')
-    .map((r) => serializeVendor(r, req));
+    .all(`SELECT * FROM vendors WHERE is_featured = 1${all ? '' : ` AND ${ACTIVE_VENDOR_SQL}`} ORDER BY featured_order ASC`)
+    .map((r) => serializeVendor(r, req, { full: all }));
 }
 
-function featuredProducts(db, req) {
+function featuredProducts(db, req, { all = false } = {}) {
   return db
-    .all('SELECT * FROM products WHERE is_featured = 1 ORDER BY featured_order ASC')
+    .all(`SELECT * FROM products WHERE is_featured = 1${all ? '' : ` AND ${PUBLIC_PRODUCT_SQL}`} ORDER BY featured_order ASC`)
     .map((row) => serializeProduct(row, req));
 }
 
@@ -320,8 +292,8 @@ router.get('/home-settings', requireAuth(['admin']), (req, res) => {
   const db = req.app.locals.db;
   res.json({
     settings: homeSettings(db),
-    featuredVendors: featuredVendors(db, req),
-    featuredProducts: featuredProducts(db, req),
+    featuredVendors: featuredVendors(db, req, { all: true }),
+    featuredProducts: featuredProducts(db, req, { all: true }),
   });
 });
 
@@ -345,7 +317,7 @@ router.post('/featured-brands', requireAuth(['admin']), (req, res) => {
       exec('UPDATE vendors SET is_featured = 1, featured_order = ? WHERE id = ?', [i, id]);
     });
   });
-  res.json({ ok: true, featuredVendors: featuredVendors(db, req) });
+  res.json({ ok: true, featuredVendors: featuredVendors(db, req, { all: true }) });
 });
 
 // Replace the full featured-products selection with an ordered list of product ids.
@@ -358,7 +330,7 @@ router.post('/featured-products', requireAuth(['admin']), (req, res) => {
       exec('UPDATE products SET is_featured = 1, featured_order = ? WHERE id = ?', [i, id]);
     });
   });
-  res.json({ ok: true, featuredProducts: featuredProducts(db, req) });
+  res.json({ ok: true, featuredProducts: featuredProducts(db, req, { all: true }) });
 });
 
 // vendor tags

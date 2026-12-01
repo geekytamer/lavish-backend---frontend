@@ -1,5 +1,6 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
+const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 
 const router = express.Router();
 
@@ -17,13 +18,21 @@ router.post('/:entityType/:id/:action', (req, res) => {
         return res.status(400).json({ error: 'invalid action for vendors' });
     }
 
+    // Anti-inflation: per-IP rate limit and de-duplicate repeat events from the
+    // same client within 10 minutes (same approach as ad tracking).
+    if (!rateLimit(req)) return res.status(429).json({ error: 'Too many requests' });
+    if (!firstSeen(`an:${entityType}:${id}:${action}:${clientId(req)}`, 10 * 60 * 1000)) {
+        return res.json({ ok: true, counted: false });
+    }
+
     try {
         const table = entityType;
         // validEntities and validActions are strict allowlists, so this is safe from SQL injection
         db.run(`UPDATE ${table} SET ${action} = COALESCE(${action}, 0) + 1 WHERE id = ?`, [id]);
         res.json({ ok: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        console.error('Analytics update failed', err);
+        res.status(500).json({ error: 'Could not record event' });
     }
 });
 
