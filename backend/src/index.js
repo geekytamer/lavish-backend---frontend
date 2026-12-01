@@ -6,6 +6,7 @@ const path = require('path');
 const db = require('./db');
 const config = require('./config');
 const storage = require('./services/storage');
+const { escapeHtml } = require('./lib/html');
 
 const vendorRoutes = require('./routes/vendors');
 const orderRoutes = require('./routes/orders');
@@ -22,13 +23,56 @@ const addressRoutes = require('./routes/addresses');
 const analyticsRoutes = require('./routes/analytics');
 const userRoutes = require('./routes/users');
 
-async function start() {
-  await db.ready;
+// Deep-link landing page: try the app, then fall back to the store listing.
+function openInAppPage(res, deepLink, label) {
+  const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+  res.set('Content-Type', 'text/html');
+  res.send(`
+      <!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Opening ${escapeHtml(label)}</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <style>
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; line-height: 1.5; }
+            a { color: #7c3aed; }
+          </style>
+          <script>
+            (function() {
+              var deepLink = ${js(deepLink)};
+              var androidStore = ${js(config.appStoreAndroidUrl)};
+              var iosStore = ${js(config.appStoreIosUrl)};
+              var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+              window.location.href = deepLink;
+              setTimeout(function() {
+                var target = isIOS ? iosStore : androidStore;
+                if (target) window.location.href = target;
+              }, 1200);
+            })();
+          </script>
+        </head>
+        <body>
+          <p>Opening ${escapeHtml(label)}…</p>
+          <p><a href="${escapeHtml(deepLink)}">Tap here if not redirected</a></p>
+        </body>
+      </html>
+    `);
+}
+
+function createApp() {
   const app = express();
 
   app.locals.db = db;
+  app.disable('x-powered-by');
   storage.ensureUploadsDir();
 
+  app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.set('X-Frame-Options', 'DENY');
+    next();
+  });
   app.use(cors({ origin: config.corsOrigin }));
   app.use(express.json({ limit: '1mb' }));
   app.use(compression());
@@ -52,45 +96,12 @@ async function start() {
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/users', userRoutes);
 
-  // Open vendor deep link (share URL)
+  // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {
-    const vendorId = req.params.id;
-    const deepLink = `lavish://vendor/${encodeURIComponent(vendorId)}`;
-    const androidStore = config.appStoreAndroidUrl;
-    const iosStore = config.appStoreIosUrl;
-
-    res.set('Content-Type', 'text/html');
-    res.send(`
-      <!doctype html>
-      <html>
-        <head>
-          <meta charset="utf-8" />
-          <title>Opening store</title>
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <style>
-            body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; line-height: 1.5; }
-            a { color: #7c3aed; }
-          </style>
-          <script>
-            (function() {
-              var deepLink = ${JSON.stringify(deepLink)};
-              var androidStore = ${JSON.stringify(androidStore)};
-              var iosStore = ${JSON.stringify(iosStore)};
-              var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-              window.location.href = deepLink;
-              setTimeout(function() {
-                var target = isIOS ? iosStore : androidStore;
-                if (target) window.location.href = target;
-              }, 1200);
-            })();
-          </script>
-        </head>
-        <body>
-          <p>Opening vendor…</p>
-          <p><a href="${deepLink}">Tap here if not redirected</a></p>
-        </body>
-      </html>
-    `);
+    openInAppPage(res, `lavish://vendor/${encodeURIComponent(req.params.id)}`, 'store');
+  });
+  app.get('/open/product/:id', (req, res) => {
+    openInAppPage(res, `lavish://product/${encodeURIComponent(req.params.id)}`, 'product');
   });
 
   // Simple landing/fallback so deep link redirects have a page to land on
@@ -102,26 +113,46 @@ async function start() {
       const target = `${config.appDeepLink}?${params.join('&')}`;
       return res.send(
         `<html><body>
-          <p>Payment status: <strong>${status}</strong></p>
-          <p>Order: ${orderId}</p>
-          <p><a href="${target}">Open in app</a></p>
+          <p>Payment status: <strong>${escapeHtml(status)}</strong></p>
+          <p>Order: ${escapeHtml(orderId)}</p>
+          <p><a href="${escapeHtml(target)}">Open in app</a></p>
         </body></html>`,
       );
     }
     res.send('Lavish backend is running.');
   });
 
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
   app.use((err, _req, res, _next) => {
+    // Client errors from body parsing (bad JSON, payload too large) keep their status.
+    if (err && err.status >= 400 && err.status < 500 && err.expose) {
+      return res.status(err.status).json({ error: err.message });
+    }
     console.error(err);
     res.status(500).json({ error: 'Something went wrong' });
   });
 
+  return app;
+}
+
+async function start() {
+  await db.ready;
+  if (config.usingDefaultJwtSecret) {
+    console.warn('[SECURITY] JWT_SECRET is not set: tokens are signed with a public default. Set JWT_SECRET in production.');
+  }
+  console.log(`[payments] Thawani ${config.thawaniEnv} at ${config.thawaniBaseUrl}`);
+  const app = createApp();
   app.listen(config.port, () => {
     console.log(`Backend listening on http://localhost:${config.port}`);
   });
 }
 
-start().catch((err) => {
-  console.error('Failed to start server', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  start().catch((err) => {
+    console.error('Failed to start server', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { createApp };

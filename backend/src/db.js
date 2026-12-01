@@ -1,7 +1,9 @@
 const path = require('path');
 const Database = require('better-sqlite3');
 
-const DB_PATH = path.join(__dirname, '..', 'data.sqlite');
+// DB_PATH lets tests (and alternative deployments) point at another file.
+// Default is unchanged: backend/data.sqlite.
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '..', 'data.sqlite');
 
 // Disk-backed SQLite via better-sqlite3: synchronous, real transactions, WAL
 // concurrency, and no full-file rewrite per statement (unlike the previous
@@ -182,8 +184,30 @@ db.run = (sql) => db.exec(sql);
   `);
 
   ensureColumns();
+  ensureIndexes();
   seedIfNeeded();
   normalizeMedia();
+}
+
+// Additive indexes only. The SKU index is partial (sku IS NOT NULL) so existing
+// products without a SKU are unaffected; uniqueness is per vendor.
+function ensureIndexes() {
+  const statements = [
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_products_vendor_sku ON products(vendor_id, sku) WHERE sku IS NOT NULL',
+    'CREATE INDEX IF NOT EXISTS idx_products_vendor ON products(vendor_id)',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_vendor ON order_items(vendor_id)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON orders(customer_email)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id)',
+  ];
+  statements.forEach((sql) => {
+    try {
+      db.exec(sql);
+    } catch (e) {
+      console.error('Index creation failed (continuing):', sql, e.message);
+    }
+  });
 }
 
 // One-time cleanup: rewrite stored media URLs that point at our own upload host
@@ -235,28 +259,31 @@ const ready = Promise.resolve();
 // better-sqlite3 writes straight to disk, so explicit persistence is a no-op.
 function persist() {}
 
+// Demo data is opt-in (SEED_DEMO_DATA=1) so a fresh production database never
+// shows fake stores, products or coupons. Existing databases are never touched.
 function seedIfNeeded() {
+  if (process.env.SEED_DEMO_DATA !== '1') return;
   const existing = get('SELECT COUNT(*) as count FROM vendors');
   if (existing && existing.count > 0) return;
 
   const vendors = [
     {
       id: 'v-atelier',
-      name: 'Atelier Nova',
+      name: 'DEMO · Atelier Nova',
       description: 'Minimal silhouettes with bold cuts.',
       rating: 4.7,
       tags: JSON.stringify(['Womenswear', 'Evening']),
     },
     {
       id: 'v-street',
-      name: 'Street Thread',
+      name: 'DEMO · Street Thread',
       description: 'Casual streetwear staples.',
       rating: 4.5,
       tags: JSON.stringify(['Unisex', 'Streetwear']),
     },
     {
       id: 'v-tailor',
-      name: 'Tailor & Co.',
+      name: 'DEMO · Tailor & Co.',
       description: 'Tailored essentials for every day.',
       rating: 4.8,
       tags: JSON.stringify(['Menswear', 'Formal']),
@@ -327,18 +354,13 @@ function seedIfNeeded() {
       'Womenswear', 'Menswear', 'Streetwear', 'Accessories', 'Evening', 'Athleisure', 'Denim', 'Footwear', 'Luxury'
     ];
     tags.forEach((tag, i) => {
-      // creating pseudo-random uuid-like string for simplicity in sync context or import uuid if available. 
-      // db.js imports 'run' helper which works. But we need UUIDs.
-      // Since this is initialization and we can't easily import uuid inside this scope if not already available (it IS available at top level `initSqlJs` context... wait, top level `db.js` has no `uuid` import? No, `routes/vendors.js` has it. `db.js` does NOT.
-      // I need to add `const { v4: uuid } = require('uuid');` to `db.js` top level first or just use random string.
-      // I'll add the import in a separate step or just use timestamp+index for seed.
       const id = 'tag-' + Math.random().toString(36).substr(2, 9);
       const stmt = db.prepare('INSERT INTO vendor_tags (id, name, sort_order) VALUES (?, ?, ?)');
       stmt.run([id, tag, i]);
     });
   }
 
-  console.log('Seeded vendors and products into SQLite (sql.js)');
+  console.log('Seeded DEMO vendors and products (SEED_DEMO_DATA=1).');
 }
 
 function ensureColumns() {
@@ -385,6 +407,29 @@ function ensureColumns() {
     "ALTER TABLE promos ADD COLUMN budget REAL DEFAULT 0",
     "ALTER TABLE promos ADD COLUMN impressions INTEGER DEFAULT 0",
     "ALTER TABLE promos ADD COLUMN clicks INTEGER DEFAULT 0",
+    // --- 2026-12 upgrade: merchant profile, product catalog, RBAC (all additive) ---
+    "ALTER TABLE vendors ADD COLUMN contact_number TEXT",
+    "ALTER TABLE vendors ADD COLUMN phone TEXT",
+    "ALTER TABLE vendors ADD COLUMN email TEXT",
+    "ALTER TABLE vendors ADD COLUMN location_text TEXT",
+    "ALTER TABLE vendors ADD COLUMN latitude REAL",
+    "ALTER TABLE vendors ADD COLUMN longitude REAL",
+    "ALTER TABLE vendors ADD COLUMN status TEXT DEFAULT 'active'",
+    "ALTER TABLE vendors ADD COLUMN status_reason TEXT",
+    "ALTER TABLE vendors ADD COLUMN created_at TEXT",
+    "ALTER TABLE vendors ADD COLUMN updated_at TEXT",
+    "ALTER TABLE products ADD COLUMN sku TEXT",
+    "ALTER TABLE products ADD COLUMN status TEXT DEFAULT 'active'",
+    "ALTER TABLE products ADD COLUMN color_swatches TEXT",
+    "ALTER TABLE products ADD COLUMN created_at TEXT",
+    "ALTER TABLE products ADD COLUMN updated_at TEXT",
+    "ALTER TABLE users ADD COLUMN name TEXT",
+    "ALTER TABLE users ADD COLUMN phone TEXT",
+    "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'",
+    "ALTER TABLE users ADD COLUMN last_login_at TEXT",
+    "ALTER TABLE orders ADD COLUMN user_id TEXT",
+    "ALTER TABLE orders ADD COLUMN paid_at TEXT",
+    "ALTER TABLE orders ADD COLUMN stock_restored INTEGER DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {
@@ -414,6 +459,14 @@ function ensureColumns() {
       run("INSERT INTO users SELECT id, email, password_hash, role, vendor_id, created_at, thawani_customer_id FROM users_temp");
       run("DROP TABLE users_temp");
       console.log("Migrated users table to allow 'customer' role.");
+      // The rebuilt table only has the legacy columns; re-add the newer ones.
+      statements.forEach((sql) => {
+        try {
+          db.run(sql);
+        } catch (e) {
+          // column may already exist
+        }
+      });
     }
   } catch (e) {
     console.error("Error migrating users table constraint", e);
@@ -438,13 +491,14 @@ function get(query, params = []) {
   return db.prepare(query).get(...sanitize(params));
 }
 
+// Returns the number of rows changed.
 function run(query, params = []) {
-  db.prepare(query).run(...sanitize(params));
+  return db.prepare(query).run(...sanitize(params)).changes;
 }
 
-// Statement executor for use inside a transaction (kept for API parity).
+// Statement executor for use inside a transaction. Returns rows changed.
 function execRaw(query, params = []) {
-  db.prepare(query).run(...sanitize(params));
+  return db.prepare(query).run(...sanitize(params)).changes;
 }
 
 // Run a set of writes atomically. better-sqlite3 manages BEGIN/COMMIT/ROLLBACK

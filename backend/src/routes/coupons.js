@@ -4,6 +4,20 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
 const { v4: uuid } = require('uuid');
 
+const DISCOUNT_TYPES = ['percentage', 'fixed'];
+
+function invalidCoupon({ discount_type, discount_value }) {
+    if (discount_type !== undefined && !DISCOUNT_TYPES.includes(discount_type)) {
+        return `discount_type must be one of: ${DISCOUNT_TYPES.join(', ')}`;
+    }
+    if (discount_value !== undefined) {
+        const n = Number(discount_value);
+        if (!Number.isFinite(n) || n <= 0) return 'discount_value must be a positive number';
+        if (discount_type === 'percentage' && n > 100) return 'A percentage discount cannot exceed 100';
+    }
+    return null;
+}
+
 router.get('/', requireAuth(['admin', 'vendor']), (req, res) => {
     try {
         const db = req.app.locals.db;
@@ -28,6 +42,8 @@ router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
     if (!code || !discount_type || discount_value == null) {
         return res.status(400).json({ error: 'Missing required code/type/value' });
     }
+    const invalid = invalidCoupon({ discount_type, discount_value });
+    if (invalid) return res.status(400).json({ error: invalid });
 
     const requestVendorId = req.user.role === 'vendor' ? req.user.vendorId : vendor_id;
 
@@ -40,7 +56,11 @@ router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
         );
         res.status(201).json({ ok: true, id });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        if (/UNIQUE constraint failed/.test(err.message || '')) {
+            return res.status(409).json({ error: 'A coupon with this code already exists' });
+        }
+        console.error('Coupon create failed', err);
+        res.status(500).json({ error: 'Could not create coupon' });
     }
 });
 
@@ -53,6 +73,9 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
             const existing = db.get('SELECT * FROM coupons WHERE id = ? AND vendor_id = ?', [req.params.id, req.user.vendorId]);
             if (!existing) return res.status(403).json({ error: 'Not authorized' });
         }
+
+        const invalid = invalidCoupon({ discount_type, discount_value });
+        if (invalid) return res.status(400).json({ error: invalid });
 
         const updates = [];
         const params = [];
@@ -74,9 +97,13 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
     }
 });
 
-router.delete('/:id', requireAuth(['admin']), (req, res) => {
+router.delete('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
     try {
         const db = req.app.locals.db;
+        if (req.user.role === 'vendor') {
+            const own = db.get('SELECT id FROM coupons WHERE id = ? AND vendor_id = ?', [req.params.id, req.user.vendorId]);
+            if (!own) return res.status(403).json({ error: 'Not authorized' });
+        }
         db.run('DELETE FROM coupons WHERE id = ?', [req.params.id]);
         res.json({ ok: true });
     } catch (err) {
@@ -85,11 +112,12 @@ router.delete('/:id', requireAuth(['admin']), (req, res) => {
 });
 
 router.post('/validate', (req, res) => {
-    // ... existing validate ...
-    const { code, total } = req.body;
+    const { code } = req.body || {};
+    const total = Number(req.body?.total) || 0;
+    if (!code) return res.status(400).json({ error: 'code is required' });
     const db = req.app.locals.db;
 
-    const coupon = db.get('SELECT * FROM coupons WHERE code = ? AND active = 1', [code]);
+    const coupon = db.get('SELECT * FROM coupons WHERE code = ? AND active = 1', [String(code).toUpperCase()]);
 
     if (!coupon) {
         return res.status(404).json({ error: 'Invalid or inactive promo code' });
@@ -100,14 +128,9 @@ router.post('/validate', (req, res) => {
         return res.status(400).json({ error: 'Promo code has expired' });
     }
 
-    // Check vendor exclusivity
-    // Note: The request should theoretically pass items or vendorId to strictly validate.
-    // For now, we assume if a vendorId is passed in body, we check against it.
-    // If no vendorId passed, but coupon has one, we might either fail or rely on client.
-    // Let's be strict: if coupon has vendor_id, request MUST match it.
+    // Store coupons: if the client sends vendorId it must match. The order
+    // endpoint applies a store coupon only to that store's items.
     if (coupon.vendor_id) {
-        // We expect the validation request to include the vendor context if applicable.
-        // Assuming validation payload might contain `vendorId`
         if (req.body.vendorId && req.body.vendorId !== coupon.vendor_id) {
             return res.status(400).json({ error: 'This promo code is not valid for this vendor.' });
         }
@@ -115,7 +138,7 @@ router.post('/validate', (req, res) => {
 
     if (total < (coupon.min_purchase || 0)) {
         return res.status(400).json({
-            error: `Minimum purchase amount for this code is OMR ${coupon.min_purchase.toFixed(2)}`
+            error: `Minimum purchase amount for this code is OMR ${Number(coupon.min_purchase).toFixed(3)}`
         });
     }
 
