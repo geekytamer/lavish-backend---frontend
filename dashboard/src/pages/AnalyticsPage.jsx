@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from '../lib/api.js';
-import { useApp } from '../context/AppContext.jsx';
+import { useApp } from '../context/app-context.js';
 import { StatCard } from '../components/StatCard.jsx';
 import { Activity } from 'lucide-react';
 

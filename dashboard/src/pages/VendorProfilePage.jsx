@@ -9,7 +9,7 @@ import { formatCurrency, formatDateTime, weeklyBuckets } from '../lib/formatters
 import { StatusPill } from '../components/StatusPill.jsx';
 import { StatCard } from '../components/StatCard.jsx';
 import { Link } from 'react-router-dom';
-import { useApp } from '../context/AppContext.jsx';
+import { useApp } from '../context/app-context.js';
 import { Modal } from '../components/Modal.jsx';
 
 // dynamic vendor tags now sourced from api

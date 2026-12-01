@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { RefreshCw, Printer } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
-import { useApp } from '../context/AppContext.jsx';
+import { useApp } from '../context/app-context.js';
 import { formatCurrency, formatDateTime } from '../lib/formatters.jsx';
+import { printInvoice } from '../lib/invoice.js';
 import { StatusPill } from '../components/StatusPill.jsx';
 
 const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
@@ -43,60 +44,7 @@ export function OrdersPage() {
     }
   };
 
-  const printReceipt = (order) => {
-    const win = window.open('', '_blank');
-    const itemsHtml = (order.items || []).map(it => `
-      <tr>
-        <td>${it.quantity}x ${it.product_name || 'Item'} (${it.color || ''}/${it.size || ''})</td>
-        <td style="text-align: right;">${formatCurrency(it.line_total)}</td>
-      </tr>
-    `).join('');
-
-    win.document.write(`
-      <html>
-        <head>
-          <title>Receipt - ${order.id.slice(0, 8)}</title>
-          <style>
-            body { font-family: sans-serif; padding: 40px; color: #333; }
-            .header { border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 20px; }
-            .brand { font-size: 24px; font-weight: bold; }
-            table { width: 100%; border-collapse: collapse; }
-            th, td { padding: 12px 0; border-bottom: 1px solid #eee; }
-            .total-row { font-weight: bold; font-size: 18px; }
-            .footer { margin-top: 40px; font-size: 12px; color: #999; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="brand">LAVISH FASHION</div>
-            <p>Order ID: ${order.id}</p>
-            <p>Date: ${formatDateTime(order.created_at || order.createdAt)}</p>
-          </div>
-          <div class="customer">
-            <p><strong>Shipping to:</strong></p>
-            <p>${order.customer_email}<br/>${order.shipping_address || order.shippingAddress}</p>
-          </div>
-          <table>
-            <thead>
-              <tr><th>Item</th><th style="text-align: right;">Price</th></tr>
-            </thead>
-            <tbody>
-              ${itemsHtml}
-              <tr class="total-row">
-                <td>Total</td>
-                <td style="text-align: right;">${formatCurrencyStr(order.total)}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="footer">
-            Thank you for shopping with Lavish Fashion.
-          </div>
-          <script>window.print();</script>
-        </body>
-      </html>
-    `);
-    win.document.close();
-  };
+  const printReceipt = (order) => printInvoice({ ...order, payment_status: order.payment_status }, { isAdmin: role !== 'vendor' });
 
   return (
     <div className="stack gap-lg">

@@ -1,0 +1,68 @@
+import { colorHex } from './colors.js';
+import { DESCRIPTION_LIMIT } from './catalog.js';
+
+const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
+
+export function emptyProductForm(vendorId = '') {
+  return {
+    vendorId,
+    categoryId: '',
+    name: '',
+    sku: '',
+    status: 'active',
+    price: '',
+    stockQuantity: '0',
+    description: '',
+    images: [], // [{ url } | { file, preview }]
+    sizes: [],
+    colors: [], // [{ name, hex }]
+    tags: [],
+  };
+}
+
+export function productToForm(product, vendorId) {
+  const cover = product.imageUrl || product.image_url;
+  const urls = [cover, ...(product.gallery || [])].filter(Boolean);
+  const swatches = product.color_swatches || product.colorSwatches || [];
+  return {
+    vendorId: vendorId || product.vendor_id || product.vendorId || '',
+    categoryId: product.category_id || product.categoryId || '',
+    name: product.name || '',
+    sku: product.sku || '',
+    status: product.status || 'active',
+    price: product.price ?? '',
+    stockQuantity: String(product.stock_quantity ?? product.stockQuantity ?? 0),
+    description: product.description || '',
+    images: [...new Set(urls)].map((url) => ({ url })),
+    sizes: product.sizes || [],
+    colors: (product.colors || []).map((name) => ({ name, hex: colorHex(name, swatches) })),
+    tags: product.tags || [],
+  };
+}
+
+export function validateProduct(form, { isAdmin, products = [], editingId }) {
+  const errors = {};
+  if (!form.name.trim()) errors.name = 'Give the product a name.';
+  else if (form.name.trim().length > 120) errors.name = 'Keep the name under 120 characters.';
+  if (isAdmin && !form.vendorId) errors.vendorId = 'Choose the merchant this product belongs to.';
+  const price = Number(form.price);
+  if (form.price === '' || !Number.isFinite(price) || price <= 0) errors.price = 'Enter a price above 0.';
+  const stock = Number(form.stockQuantity);
+  if (!Number.isInteger(stock) || stock < 0) errors.stockQuantity = 'Stock must be a whole number, 0 or more.';
+  if (form.description.length > DESCRIPTION_LIMIT) errors.description = `Keep it under ${DESCRIPTION_LIMIT} characters.`;
+  const sku = form.sku.trim();
+  if (sku) {
+    if (!SKU_RE.test(sku)) errors.sku = 'Use 2–40 letters, numbers, dots, dashes or underscores.';
+    else {
+      const dup = products.find(
+        (p) =>
+          p.id !== editingId &&
+          (p.sku || '').toLowerCase() === sku.toLowerCase() &&
+          (p.vendor_id || p.vendorId) === form.vendorId,
+      );
+      if (dup) errors.sku = `"${dup.name}" already uses this SKU.`;
+    }
+  }
+  return errors;
+}
+
