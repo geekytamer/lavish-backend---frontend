@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.2.0 (2026-12-01)
+Needs backend 1.1.0.
+
+**New**
+- Promo codes page: live / paused / expired counts and tabs, search, on/off switch, copy code, code generator, percentage or fixed discount with checks (percentage up to 100, value above 0, no duplicate codes), optional minimum order, last day and single-store codes, live preview, confirm before delete.
+- Reviews page: average rating, rating breakdown bars, filters by stars and "needs attention", search, sorting, product and store shown on each review, confirm before removing.
+- Content & ads page in four tabs: ad campaigns as picture cards with real views, clicks and click rate, live / scheduled / paused / ended filters; campaign editor with banner preview, store and product pickers instead of typing IDs, date checks; home layout; categories as picture tiles with upload and crop; store tags. Every delete asks for confirmation and every save shows a message.
+
 ## 1.1.0 (2026-12-01)
 Needs backend 1.1.0.
 

@@ -1868,3 +1868,91 @@ textarea.input { resize: vertical; line-height: 1.5; }
   .card { box-shadow: none; border: none; }
 }
 .spin { animation: spin 0.8s linear infinite; }
+
+/* ---------- Content & ads -------------------------------------------- */
+
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+}
+.campaign-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  animation: fadeIn 0.3s var(--ease);
+  transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.campaign-card:hover { box-shadow: var(--shadow-lg); border-color: var(--border-strong); }
+.campaign-banner { aspect-ratio: 16 / 9; width: 100%; }
+.campaign-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin-top: 4px;
+}
+.campaign-metrics div { display: grid; text-align: center; }
+.campaign-metrics strong { font-size: 16px; }
+.campaign-metrics span { font-size: 11px; color: var(--muted); }
+.banner-preview-text {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 16px;
+  display: grid;
+  gap: 4px;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  z-index: 1;
+}
+.banner-preview-text strong { font-size: 18px; }
+.banner-preview-text span { font-size: 13px; opacity: 0.9; }
+.banner-preview-text em {
+  font-style: normal;
+  justify-self: start;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 4px;
+}
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 16px;
+}
+.category-tile { display: grid; gap: 8px; min-width: 0; }
+.category-image { aspect-ratio: 3 / 4; width: 100%; }
+.category-overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 24px 12px 10px;
+  color: #fff;
+  font-weight: 700;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.6));
+  z-index: 1;
+  display: flex;
+}
+.tag-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+}
+.tag-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+}

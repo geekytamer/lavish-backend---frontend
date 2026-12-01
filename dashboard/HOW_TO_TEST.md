@@ -1,4 +1,4 @@
-# How to test the dashboard update (version 1.1.0)
+# How to test the dashboard update (version 1.2.0)
 
 This dashboard version needs the backend from version 1.1.0 (same repository, `backend/` folder).
 You don't need to read code. Follow the steps in order.
@@ -30,7 +30,7 @@ VITE_API_BASE_URL=http://localhost:4000/api npm run dev
 ```
 (Windows PowerShell: `$env:VITE_API_BASE_URL="http://localhost:4000/api"; npm run dev`)
 
-Open http://localhost:5173 in your browser. The bottom of the left menu should say **Version 1.1.0**.
+Open http://localhost:5173 in your browser. The bottom of the left menu should say **Version 1.2.0**.
 
 ## 3. Check as the super admin (`admin@lavish.test` / `changeme123`)
 1. **Dashboard**: cards show revenue, orders, merchants and customers. With an empty practice database they show 0 and "No orders yet", never made-up numbers.
@@ -38,6 +38,14 @@ Open http://localhost:5173 in your browser. The bottom of the left menu should s
 3. On a merchant row press **Suspend**, give a reason and confirm. The status turns red "suspended". Try to sign in as that merchant in a private window: you see "This store is suspended". Press **Reactivate** to undo.
 4. **Orders**, **Invoices**, **Payouts**, **Users**, **Analytics**: each page loads, has search and filters, and shows a clear message when there is nothing to show.
 5. **Invoices** → the printer icon opens a printable invoice. In the print window choose "Save as PDF" to get a PDF.
+
+6. **Promo codes** (new in 1.2.0): press **New promo code**. A code is filled in for you. Type `150` as a percentage discount; a red message says the most is 100. Change it to `20`, set a last day, press **Create code**. The code appears as **Live**. Flip its switch: it becomes **Paused**. Tap the code to copy it.
+7. **Reviews** (new in 1.2.0): the top shows the average rating and how many reviews there are. Tap **1★** or **Needs attention** to filter. Use the bin icon on a review and confirm to remove it.
+8. **Content & ads** (new in 1.2.0): four tabs at the top.
+   - **Ad campaigns**: press **New campaign**, upload a wide picture (you can crop it), type a title, choose "Tapping the banner opens: A store" and pick a store from the list. Set an end date before the start date: a red message appears. Fix it and save. The campaign shows as a card with its picture, views, clicks and click rate. Use pause / play to stop and restart it.
+   - **Home layout**: add or reorder featured brands and items, then press **Save changes**. A green message confirms it.
+   - **Categories**: categories show as picture tiles. Add one with a picture.
+   - **Store tags**: add, edit or delete a tag. Every delete asks you to confirm first.
 
 ## 4. Check as a merchant (`v-atelier@lavish.test` / `vendor123`)
 1. **Dashboard**: your own numbers and charts only.

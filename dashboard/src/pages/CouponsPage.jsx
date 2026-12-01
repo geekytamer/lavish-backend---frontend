@@ -1,204 +1,317 @@
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Tag, Edit } from 'lucide-react';
-import { useState } from 'react';
+import { CalendarClock, Copy, Edit, Percent, Plus, Search, Shuffle, Tag, Ticket, Trash2, Wallet } from 'lucide-react';
+import { clsx } from 'clsx';
 import { useApiClient } from '../lib/api.js';
-import { Modal } from '../components/Modal.jsx';
-import { formatCurrency } from '../lib/formatters.jsx';
+import { useToast } from '../context/toast-context.js';
+import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
+import { StatCard } from '../components/StatCard.jsx';
+import { Modal, ConfirmDialog } from '../components/Modal.jsx';
+import { SearchBox, Segmented } from '../components/Segmented.jsx';
+import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+
+const emptyForm = { code: '', discount_type: 'percentage', discount_value: '', min_purchase: '', expiry_date: '', vendor_id: '', active: true };
+const CODE_RE = /^[A-Z0-9_-]{3,30}$/;
+
+const couponState = (c) => {
+  if (!c.active) return 'paused';
+  if (c.expiry_date && new Date(`${String(c.expiry_date).slice(0, 10)}T23:59:59`) < new Date()) return 'expired';
+  return 'live';
+};
+const STATE_PILL = { live: ['success', 'Live'], paused: ['subtle', 'Paused'], expired: ['danger', 'Expired'] };
+
+const describe = (c) => {
+  const v = Number(c.discount_value) || 0;
+  const off = c.discount_type === 'percentage' ? `${v}% off` : `${formatCurrencyStr(v)} off`;
+  const min = Number(c.min_purchase) > 0 ? ` orders over ${formatCurrencyStr(c.min_purchase)}` : ' any order';
+  return `${off}${min}`;
+};
+
+const randomCode = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const arr = new Uint32Array(6);
+  crypto.getRandomValues(arr);
+  return `LAVISH${Array.from(arr, (n) => chars[n % chars.length]).join('')}`;
+};
 
 export function CouponsPage() {
-    const api = useApiClient();
-    const qc = useQueryClient();
-    const [showModal, setShowModal] = useState(false);
-    const [editing, setEditing] = useState(null);
-    const [form, setForm] = useState({
-        code: '',
-        discount_type: 'percentage',
-        discount_value: '',
-        min_purchase: '0',
-        expiry_date: '',
+  const api = useApiClient();
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const [touched, setTouched] = useState(false);
+  const [toDelete, setToDelete] = useState(null);
+
+  const coupons = useQuery({ queryKey: ['coupons', api.base], queryFn: () => api.get('/coupons').then((d) => d.coupons || []) });
+  const vendors = useQuery({ queryKey: ['vendors', api.base], queryFn: () => api.get('/vendors').then((d) => d.vendors || []) });
+  const vendorName = useMemo(() => Object.fromEntries((vendors.data || []).map((v) => [v.id, v.name])), [vendors.data]);
+  const list = useMemo(() => coupons.data || [], [coupons.data]);
+  const counts = useMemo(() => list.reduce((a, c) => ({ ...a, [couponState(c)]: (a[couponState(c)] || 0) + 1 }), {}), [list]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return list.filter((c) => {
+      if (tab !== 'all' && couponState(c) !== tab) return false;
+      if (!q) return true;
+      return [c.code, vendorName[c.vendor_id]].some((x) => String(x || '').toLowerCase().includes(q));
     });
+  }, [list, tab, search, vendorName]);
 
-    const coupons = useQuery({
-        queryKey: ['coupons', api.base],
-        queryFn: () => api.get('/coupons').then((d) => d.coupons || []),
-    });
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const errors = {};
+  if (!CODE_RE.test(form.code)) errors.code = 'Use 3–30 capital letters, numbers, dashes or underscores.';
+  else if (list.some((c) => c.code === form.code && c.id !== editing?.id)) errors.code = 'This code already exists.';
+  const val = Number(form.discount_value);
+  if (form.discount_value === '' || !(val > 0)) errors.discount_value = 'Enter a discount above 0.';
+  else if (form.discount_type === 'percentage' && val > 100) errors.discount_value = 'A percentage can be at most 100.';
+  if (form.min_purchase !== '' && Number(form.min_purchase) < 0) errors.min_purchase = 'Cannot be negative.';
+  const shown = touched ? errors : {};
 
-    const saveCoupon = useMutation({
-        mutationFn: (payload) => {
-            if (editing) return api.patch(`/coupons/${editing.id}`, payload);
-            return api.post('/coupons', payload);
-        },
-        onSuccess: () => {
-            setShowModal(false);
-            setEditing(null);
-            setForm({ code: '', discount_type: 'percentage', discount_value: '', min_purchase: '0', expiry_date: '' });
-            qc.invalidateQueries({ queryKey: ['coupons', api.base] });
-        },
-    });
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['coupons'] });
+  const onError = (err) => notify({ type: 'error', message: err?.data?.error || err.message });
 
-    const deleteCoupon = useMutation({
-        mutationFn: (id) => api.del(`/coupons/${id}`),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['coupons', api.base] }),
-    });
+  const save = useMutation({
+    mutationFn: () => {
+      const payload = {
+        code: form.code,
+        discount_type: form.discount_type,
+        discount_value: Number(form.discount_value),
+        min_purchase: Number(form.min_purchase) || 0,
+        expiry_date: form.expiry_date || null,
+        active: form.active ? 1 : 0,
+      };
+      if (!editing) payload.vendor_id = form.vendor_id || null;
+      return editing ? api.patch(`/coupons/${editing.id}`, payload) : api.post('/coupons', payload);
+    },
+    onSuccess: () => {
+      notify({ type: 'success', message: editing ? 'Promo code updated.' : `Promo code ${form.code} created.` });
+      setOpen(false);
+      invalidate();
+    },
+    onError,
+  });
 
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        saveCoupon.mutate({
-            ...form,
-            discount_value: Number(form.discount_value),
-            min_purchase: Number(form.min_purchase),
-        });
-    };
+  const toggle = useMutation({
+    mutationFn: (c) => api.patch(`/coupons/${c.id}`, { active: c.active ? 0 : 1 }),
+    onSuccess: (_d, c) => {
+      notify({ type: 'success', message: `${c.code} ${c.active ? 'paused' : 'turned on'}.` });
+      invalidate();
+    },
+    onError,
+  });
 
-    return (
-        <div className="stack gap-lg">
-            <div className="card">
-                <div className="card-head">
-                    <div>
-                        <p className="eyebrow">Marketing</p>
-                        <h3>Promo Codes</h3>
-                    </div>
-                    <button className="btn primary small" onClick={() => {
-                        setEditing(null);
-                        setForm({ code: '', discount_type: 'percentage', discount_value: '', min_purchase: '0', expiry_date: '' });
-                        setShowModal(true);
-                    }}>
-                        <Plus size={14} /> New Code
-                    </button>
-                </div>
+  const remove = useMutation({
+    mutationFn: (id) => api.del(`/coupons/${id}`),
+    onSuccess: () => {
+      notify({ type: 'success', message: 'Promo code deleted.' });
+      setToDelete(null);
+      invalidate();
+    },
+    onError: (err) => {
+      setToDelete(null);
+      onError(err);
+    },
+  });
 
-                <div className="table">
-                    <div className="table-head">
-                        <span>Code</span>
-                        <span>Discount</span>
-                        <span>Min. Purchase</span>
-                        <span>Expires</span>
-                        <span>Status</span>
-                        <span />
-                    </div>
-                    {(coupons.data || []).map((c) => (
-                        <div key={c.id} className="table-row">
-                            <span className="mono">
-                                <Tag size={14} className="muted" /> <strong>{c.code}</strong>
-                            </span>
-                            <span>
-                                {c.discount_type === 'percentage' ? `${c.discount_value}% OFF` : `OMR ${c.discount_value} OFF`}
-                            </span>
-                            <span>{formatCurrency(c.min_purchase)}</span>
-                            <span>{c.expiry_date ? new Date(c.expiry_date).toLocaleDateString() : 'Never'}</span>
-                            <span>
-                                <span className={`pill ${c.active ? 'success' : 'subtle'}`}>
-                                    {c.active ? 'Active' : 'Inactive'}
-                                </span>
-                            </span>
-                            <span className="inline gap-sm">
-                                <button
-                                    className="icon-btn"
-                                    onClick={() => {
-                                        setEditing(c);
-                                        setForm({
-                                            code: c.code || '',
-                                            discount_type: c.discount_type || 'percentage',
-                                            discount_value: c.discount_value || '',
-                                            min_purchase: c.min_purchase || '0',
-                                            expiry_date: c.expiry_date ? c.expiry_date.split('T')[0] : '',
-                                        });
-                                        setShowModal(true);
-                                    }}
-                                >
-                                    <Edit size={14} />
-                                </button>
-                                <button
-                                    className="icon-btn danger"
-                                    onClick={() => {
-                                        if (window.confirm('Delete this code?')) deleteCoupon.mutate(c.id);
-                                    }}
-                                >
-                                    <Trash2 size={14} />
-                                </button>
-                            </span>
-                        </div>
-                    ))}
-                    {coupons.isLoading && <div className="empty">Loading codes...</div>}
-                    {!coupons.isLoading && coupons.data?.length === 0 && (
-                        <div className="empty">No promo codes created yet.</div>
-                    )}
-                </div>
-            </div>
-
-            <Modal
-                open={showModal}
-                title={editing ? "Edit Promo Code" : "Create Promo Code"}
-                onClose={() => {
-                    setShowModal(false);
-                    setEditing(null);
-                }}
-                footer={
-                    <>
-                        <button className="btn ghost" onClick={() => {
-                            setShowModal(false);
-                            setEditing(null);
-                        }}>Cancel</button>
-                        <button className="btn primary" onClick={handleSubmit} disabled={saveCoupon.isPending}>
-                            {editing ? "Save Code" : "Create Code"}
-                        </button>
-                    </>
-                }
-            >
-                <div className="stack gap-sm">
-                    <label className="label">
-                        Code
-                        <input
-                            className="input uppercase"
-                            placeholder="SUMMER25"
-                            value={form.code}
-                            onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                            required
-                        />
-                    </label>
-                    <div className="grid two">
-                        <label className="label">
-                            Type
-                            <select
-                                className="input"
-                                value={form.discount_type}
-                                onChange={(e) => setForm({ ...form, discount_type: e.target.value })}
-                            >
-                                <option value="percentage">Percentage (%)</option>
-                                <option value="fixed">Fixed Amount (OMR)</option>
-                            </select>
-                        </label>
-                        <label className="label">
-                            Value
-                            <input
-                                className="input"
-                                type="number"
-                                value={form.discount_value}
-                                onChange={(e) => setForm({ ...form, discount_value: e.target.value })}
-                                required
-                            />
-                        </label>
-                    </div>
-                    <label className="label">
-                        Min Purchase (OMR)
-                        <input
-                            className="input"
-                            type="number"
-                            value={form.min_purchase}
-                            onChange={(e) => setForm({ ...form, min_purchase: e.target.value })}
-                        />
-                    </label>
-                    <label className="label">
-                        Expiry Date
-                        <input
-                            className="input"
-                            type="date"
-                            value={form.expiry_date}
-                            onChange={(e) => setForm({ ...form, expiry_date: e.target.value })}
-                        />
-                    </label>
-                </div>
-            </Modal>
-        </div>
+  const openForm = (c) => {
+    setEditing(c || null);
+    setForm(
+      c
+        ? {
+            code: c.code || '',
+            discount_type: c.discount_type || 'percentage',
+            discount_value: String(c.discount_value ?? ''),
+            min_purchase: Number(c.min_purchase) ? String(c.min_purchase) : '',
+            expiry_date: c.expiry_date ? String(c.expiry_date).slice(0, 10) : '',
+            vendor_id: c.vendor_id || '',
+            active: Boolean(c.active),
+          }
+        : { ...emptyForm, code: randomCode() },
     );
+    setTouched(false);
+    setOpen(true);
+  };
+
+  const submit = () => {
+    setTouched(true);
+    if (!Object.keys(errors).length) save.mutate();
+  };
+
+  const copy = async (code) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      notify({ type: 'success', message: `${code} copied.` });
+    } catch {
+      notify({ type: 'error', message: 'Could not copy.' });
+    }
+  };
+
+  const loading = coupons.isLoading;
+
+  return (
+    <div className="stack gap-lg">
+      <div className="cards-3 grid">
+        <StatCard label="Live codes" value={counts.live || 0} hint="Customers can use these now" icon={Ticket} tone="success" loading={loading} onClick={() => setTab('live')} />
+        <StatCard label="Paused" value={counts.paused || 0} icon={Tag} loading={loading} onClick={() => setTab('paused')} />
+        <StatCard label="Expired" value={counts.expired || 0} icon={CalendarClock} tone={counts.expired ? 'danger' : 'neutral'} loading={loading} onClick={() => setTab('expired')} />
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <p className="eyebrow">Marketing</p>
+            <h3>Promo codes</h3>
+          </div>
+          <button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> New promo code</button>
+        </div>
+        <div className="stack gap-md" style={{ marginBottom: 16 }}>
+          <Segmented
+            ariaLabel="Status"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'all', label: 'All', count: list.length },
+              { value: 'live', label: 'Live', count: counts.live || 0 },
+              { value: 'paused', label: 'Paused', count: counts.paused || 0 },
+              { value: 'expired', label: 'Expired', count: counts.expired || 0 },
+            ]}
+          />
+          <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Code or store" icon={Search} /></div>
+        </div>
+
+        {loading ? (
+          <SkeletonRows rows={4} />
+        ) : coupons.isError ? (
+          <ErrorState error={coupons.error} onRetry={() => coupons.refetch()} />
+        ) : !list.length ? (
+          <EmptyState icon={Ticket} title="No promo codes yet" message="Create a code like SUMMER25 that customers type at checkout." action={<button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> New promo code</button>} />
+        ) : !filtered.length ? (
+          <EmptyState icon={Search} title="No matching codes" compact />
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr><th>Code</th><th>Discount</th><th>Applies to</th><th>Expires</th><th>Status</th><th className="actions" /></tr>
+              </thead>
+              <tbody>
+                {filtered.map((c) => {
+                  const [tone, label] = STATE_PILL[couponState(c)];
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <button type="button" className="row gap-sm" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => copy(c.code)} title="Copy code">
+                          <span className="sku" style={{ fontSize: 13, padding: '3px 8px', color: 'var(--ink)' }}>{c.code}</span>
+                          <Copy size={13} className="muted" />
+                        </button>
+                      </td>
+                      <td className="small-text">{describe(c)}</td>
+                      <td className="truncate small-text">{c.vendor_id ? vendorName[c.vendor_id] || c.vendor_id : 'All stores'}</td>
+                      <td className="nowrap small-text">{c.expiry_date ? formatDate(String(c.expiry_date).slice(0, 10)) : 'No end date'}</td>
+                      <td><span className={`pill ${tone}`}>{label}</span></td>
+                      <td className="actions">
+                        <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+                          <label className="switch" title={c.active ? 'Pause' : 'Turn on'}>
+                            <input type="checkbox" checked={Boolean(c.active)} onChange={() => toggle.mutate(c)} aria-label={`${c.code} on or off`} />
+                          </label>
+                          <button type="button" className="icon-btn" aria-label={`Edit ${c.code}`} onClick={() => openForm(c)}><Edit size={15} /></button>
+                          <button type="button" className="icon-btn danger" aria-label={`Delete ${c.code}`} onClick={() => setToDelete(c)}><Trash2 size={15} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={open}
+        title={editing ? `Edit ${editing.code}` : 'New promo code'}
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className="btn brand" onClick={submit} disabled={save.isPending}>{save.isPending ? <span className="spinner" /> : null} {editing ? 'Save code' : 'Create code'}</button>
+          </>
+        }
+      >
+        <label className="label">
+          Code customers type
+          <div className="input-group">
+            <input className={clsx('input mono', shown.code && 'invalid')} value={form.code} maxLength={30} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/\s+/g, '') })} />
+            <button type="button" className="btn ghost" style={{ borderRadius: 0 }} onClick={() => set({ code: randomCode() })}><Shuffle size={14} /> New</button>
+          </div>
+          {shown.code ? <span className="field-error">{shown.code}</span> : null}
+        </label>
+        <div className="label">
+          Discount type
+          <Segmented ariaLabel="Discount type" value={form.discount_type} onChange={(v) => set({ discount_type: v })} options={[{ value: 'percentage', label: 'Percentage', icon: Percent }, { value: 'fixed', label: 'Fixed amount', icon: Wallet }]} />
+        </div>
+        <div className="form two">
+          <label className="label">
+            Discount
+            <div className="input-group">
+              <input className={clsx('input', shown.discount_value && 'invalid')} type="number" min="0" step={form.discount_type === 'percentage' ? '1' : '0.001'} value={form.discount_value} onChange={(e) => set({ discount_value: e.target.value })} />
+              <span className="input-addon" style={{ borderRight: 'none', borderLeft: '1px solid var(--border)' }}>{form.discount_type === 'percentage' ? '%' : 'OMR'}</span>
+            </div>
+            {shown.discount_value ? <span className="field-error">{shown.discount_value}</span> : null}
+          </label>
+          <label className="label">
+            Minimum order (optional)
+            <div className="input-group">
+              <span className="input-addon">OMR</span>
+              <input className={clsx('input', shown.min_purchase && 'invalid')} type="number" min="0" step="0.001" placeholder="0" value={form.min_purchase} onChange={(e) => set({ min_purchase: e.target.value })} />
+            </div>
+            {shown.min_purchase ? <span className="field-error">{shown.min_purchase}</span> : null}
+          </label>
+        </div>
+        <div className="form two">
+          <label className="label">
+            Last day (optional)
+            <input className="input" type="date" value={form.expiry_date} onChange={(e) => set({ expiry_date: e.target.value })} />
+          </label>
+          <label className="label">
+            Applies to
+            <select className="input" value={form.vendor_id} disabled={Boolean(editing)} onChange={(e) => set({ vendor_id: e.target.value })}>
+              <option value="">All stores</option>
+              {(vendors.data || []).map((v) => <option key={v.id} value={v.id}>{v.name} only</option>)}
+            </select>
+            {editing ? <span className="field-hint">The store can't be changed after creating a code.</span> : <span className="field-hint">A store code only discounts that store's items.</span>}
+          </label>
+        </div>
+        <label className="switch">
+          <input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} />
+          <span>{form.active ? 'On: customers can use it' : 'Paused: not usable yet'}</span>
+        </label>
+        <div className="card subtle row gap-md">
+          <span className="activity-icon brand"><Ticket size={16} /></span>
+          <div style={{ minWidth: 0 }}>
+            <div className="mono font-bold">{form.code || 'CODE'}</div>
+            <div className="muted xs">
+              {describe({ ...form, discount_value: form.discount_value || 0 })}
+              {form.vendor_id ? ` at ${vendorName[form.vendor_id]}` : ''}
+              {form.expiry_date ? `, until ${formatDate(form.expiry_date)}` : ''}
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title={`Delete ${toDelete?.code || 'code'}?`}
+        message="Customers will no longer be able to use it. Orders that already used it keep their discount. To stop it temporarily, pause it instead."
+        confirmLabel="Delete code"
+        danger
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate(toDelete.id)}
+        onCancel={() => setToDelete(null)}
+      />
+    </div>
+  );
 }
