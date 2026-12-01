@@ -337,4 +337,6 @@ test('addresses and reviews use the signed-in account', async () => {
 test('landing page escapes query values', async () => {
   const r = await call('GET', '/?status=<script>x</script>&order_id=1');
   assert.ok(!r.text.includes('<script>x</script>'));
+  const h = await call("GET", "/health");
+  assert.strictEqual(h.body.version, require("../package.json").version);
 });

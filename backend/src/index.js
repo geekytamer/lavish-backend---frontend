@@ -79,7 +79,8 @@ function createApp() {
   app.use(morgan('dev'));
   app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
-  app.get('/health', (_req, res) => res.json({ ok: true }));
+  const { version } = require('../package.json');
+  app.get('/health', (_req, res) => res.json({ ok: true, version }));
 
   app.use('/api/vendors', vendorRoutes);
   app.use('/api/products', productRoutes);
