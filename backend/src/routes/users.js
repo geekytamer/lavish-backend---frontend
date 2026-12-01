@@ -1,91 +1,101 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const bcrypt = require('bcryptjs');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, ROLES } = require('../middleware/auth');
+const v = require('../lib/validate');
 
 const router = express.Router();
 
-router.get('/', requireAuth(['admin']), (req, res) => {
-    try {
-        const db = req.app.locals.db;
-        const users = db.all('SELECT id, email, role, vendor_id, created_at FROM users ORDER BY created_at DESC');
-        res.json({ users });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
+const USER_FIELDS = 'id, email, role, vendor_id, created_at, name, phone, status, last_login_at';
+const USER_STATUSES = ['active', 'disabled'];
 
-router.post('/', requireAuth(['admin']), async (req, res) => {
-    const { email, password, role = 'customer', vendorId } = req.body || {};
+router.use(requireAuth(['admin']));
 
-    if (!email || !password) {
-        return res.status(400).json({ error: 'Email and password are required' });
-    }
-    if (!['admin', 'vendor', 'customer'].includes(role)) {
-        return res.status(400).json({ error: 'Invalid role' });
-    }
-    if (role === 'vendor' && !vendorId) {
-        return res.status(400).json({ error: 'vendorId is required for vendor role' });
-    }
+router.get('/', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const users = db.all(`SELECT ${USER_FIELDS} FROM users ORDER BY created_at DESC`);
+  res.json({ users: users.map((u) => ({ ...u, status: u.status || 'active' })) });
+}));
 
-    try {
-        const db = req.app.locals.db;
-        const existing = db.get('SELECT id FROM users WHERE email = ?', [email]);
-        if (existing) {
-            return res.status(409).json({ error: 'Email already registered' });
-        }
+function checkVendor(db, vendorId) {
+  if (!db.get('SELECT id FROM vendors WHERE id = ?', [vendorId])) {
+    throw new v.ValidationError('vendorId', 'vendorId does not match an existing store');
+  }
+}
 
-        const hash = await bcrypt.hash(password, 10);
-        const userId = uuid();
+router.post('/', v.handle(async (req, res) => {
+  const { email, password, role = 'customer', vendorId, name, phone } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+  if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  v.oneOf('role', role, ROLES);
+  if (role === 'vendor' && !vendorId) return res.status(400).json({ error: 'vendorId is required for vendor role' });
 
-        db.run(
-            'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [userId, email, hash, role, vendorId || null, new Date().toISOString()],
-        );
+  const db = req.app.locals.db;
+  const cleanEmail = v.email('email', email);
+  if (role === 'vendor') checkVendor(db, vendorId);
+  if (db.get('SELECT id FROM users WHERE lower(email) = ?', [cleanEmail])) {
+    return res.status(409).json({ error: 'Email already registered' });
+  }
+  const hash = await bcrypt.hash(String(password), 10);
+  const userId = uuid();
+  db.run(
+    'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [userId, cleanEmail, hash, role, role === 'vendor' ? vendorId : null, new Date().toISOString(),
+      v.text('name', name, 100), v.phone('phone', phone), 'active'],
+  );
+  res.status(201).json({ user: db.get(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [userId]) });
+}));
 
-        const created = db.get('SELECT id, email, role, vendor_id, created_at FROM users WHERE id = ?', [userId]);
-        res.status(201).json({ user: created });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
+router.patch('/:id', v.handle(async (req, res) => {
+  const body = req.body || {};
+  const { email, password, role, vendorId, status } = body;
+  const db = req.app.locals.db;
+  const existing = db.get('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'User not found' });
 
-router.patch('/:id', requireAuth(['admin']), async (req, res) => {
-    const { email, password, role, vendorId } = req.body || {};
-    try {
-        const db = req.app.locals.db;
+  const isSelf = existing.id === req.user.id;
+  if (role !== undefined && role !== null && role !== '') v.oneOf('role', role, ROLES);
+  if (status !== undefined && status !== null && status !== '') v.oneOf('status', status, USER_STATUSES);
+  if (isSelf && role && role !== 'admin') return res.status(400).json({ error: 'You cannot remove your own admin role' });
+  if (isSelf && status === 'disabled') return res.status(400).json({ error: 'You cannot disable your own account' });
 
-        // Optionally update password if provided
-        if (password && password.trim() !== '') {
-            const hash = await bcrypt.hash(password, 10);
-            db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, req.params.id]);
-        }
+  const nextRole = role || existing.role;
+  let nextVendorId = existing.vendor_id;
+  if (nextRole === 'vendor') {
+    nextVendorId = vendorId || existing.vendor_id;
+    if (!nextVendorId) return res.status(400).json({ error: 'vendorId is required for vendor role' });
+    checkVendor(db, nextVendorId);
+  } else {
+    nextVendorId = null; // admins/customers are not tied to a store
+  }
 
-        db.run(
-            'UPDATE users SET email = COALESCE(?, email), role = COALESCE(?, role), vendor_id = COALESCE(?, vendor_id) WHERE id = ?',
-            [
-                email || null,
-                role || null,
-                role === 'vendor' ? vendorId || null : null,
-                req.params.id
-            ]
-        );
+  let nextEmail = existing.email;
+  if (email) {
+    nextEmail = v.email('email', email);
+    const clash = db.get('SELECT id FROM users WHERE lower(email) = ? AND id != ?', [nextEmail, existing.id]);
+    if (clash) return res.status(409).json({ error: 'Email already registered' });
+  }
 
-        const updated = db.get('SELECT id, email, role, vendor_id, created_at FROM users WHERE id = ?', [req.params.id]);
-        res.json({ user: updated });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
+  if (password && String(password).trim() !== '') {
+    if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    const hash = await bcrypt.hash(String(password), 10);
+    db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, existing.id]);
+  }
 
-router.delete('/:id', requireAuth(['admin']), (req, res) => {
-    try {
-        const db = req.app.locals.db;
-        db.run('DELETE FROM users WHERE id = ?', [req.params.id]);
-        res.json({ ok: true });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
+  const name = 'name' in body ? v.text('name', body.name, 100) : existing.name;
+  const phone = 'phone' in body ? v.phone('phone', body.phone) : existing.phone;
+  db.run(
+    'UPDATE users SET email = ?, role = ?, vendor_id = ?, name = ?, phone = ?, status = ? WHERE id = ?',
+    [nextEmail, nextRole, nextVendorId, name, phone, status || existing.status || 'active', existing.id],
+  );
+  res.json({ user: db.get(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [existing.id]) });
+}));
+
+router.delete('/:id', v.handle(async (req, res) => {
+  if (req.params.id === req.user.id) return res.status(400).json({ error: 'You cannot delete your own account' });
+  const db = req.app.locals.db;
+  db.run('DELETE FROM users WHERE id = ?', [req.params.id]);
+  res.json({ ok: true });
+}));
 
 module.exports = router;

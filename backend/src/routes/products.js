@@ -1,191 +1,240 @@
 const express = require('express');
+const crypto = require('crypto');
 const { v4: uuid } = require('uuid');
-const { requireAuth } = require('../middleware/auth');
-const { resolveUrl, toRelative } = require('../lib/url');
+const { requireAuth, optionalAuth, isAdmin, ownsVendor } = require('../middleware/auth');
+const { toRelative } = require('../lib/url');
+const { serializeProduct } = require('../lib/serialize');
+const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
+const v = require('../lib/validate');
 
 const router = express.Router();
 
-function parseProduct(row, req) {
-  if (!row) return null;
-  let gallery = [];
-  try {
-    gallery = row.gallery ? JSON.parse(row.gallery) : [];
-  } catch (e) {
-    gallery = [];
+const PRODUCT_STATUSES = ['active', 'draft', 'hidden'];
+const MAX_DESCRIPTION = 300;
+const SKU_RE = /^[A-Z0-9][A-Z0-9._-]{0,39}$/;
+const SKU_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
+
+function normalizeSku(value) {
+  if (v.isBlank(value)) return null;
+  const sku = String(value).trim().toUpperCase().replace(/\s+/g, '-');
+  if (!SKU_RE.test(sku)) {
+    throw new v.ValidationError('sku', 'SKU may only use letters, numbers, dots, dashes and underscores (max 40)');
   }
-  return {
-    ...row,
-    sizes: row.sizes ? JSON.parse(row.sizes) : [],
-    colors: row.colors ? JSON.parse(row.colors) : [],
-    tags: row.tags ? JSON.parse(row.tags) : [],
-    gallery: gallery.map((g) => resolveUrl(req, g)),
-    imageUrl: resolveUrl(
-      req,
-      row.imageUrl ||
-      row.image_url ||
-      fallbackImages[row.id] ||
-      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=60',
-    ),
-  };
+  return sku;
 }
 
-router.get('/', (req, res) => {
-  try {
-    const db = req.app.locals.db;
-    const { vendorId } = req.query;
-    let query = 'SELECT * FROM products';
-    const params = [];
-
-    if (vendorId) {
-      query += ' WHERE vendor_id = ?';
-      params.push(vendorId);
-    }
-
-    const rows = db.all(query, params);
-    res.json({ products: rows.map((row) => parseProduct(row, req)) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+function generateSku(db, vendorId) {
+  for (let i = 0; i < 10; i += 1) {
+    const bytes = crypto.randomBytes(6);
+    const code = Array.from(bytes, (b) => SKU_ALPHABET[b % SKU_ALPHABET.length]).join('');
+    const sku = `LV-${code}`;
+    if (!db.get('SELECT id FROM products WHERE vendor_id = ? AND sku = ?', [vendorId, sku])) return sku;
   }
-});
+  throw new Error('Could not generate a unique SKU');
+}
 
-router.get('/vendor/:vendorId', (req, res) => {
-  try {
-    const db = req.app.locals.db;
-    const rows = db.all('SELECT * FROM products WHERE vendor_id = ?', [req.params.vendorId]);
-    res.json({ products: rows.map((row) => parseProduct(row, req)) });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+function skuTaken(db, vendorId, sku, exceptId = null) {
+  return !!db.get('SELECT id FROM products WHERE vendor_id = ? AND sku = ? AND id != ?', [vendorId, sku, exceptId || '']);
+}
+
+const isUniqueViolation = (err) => err && /UNIQUE constraint failed/.test(err.message || '');
+
+// Admin sees everything; a vendor sees all of its own products; everyone else
+// sees only public (active product + active store) items.
+function listProducts(req, vendorId) {
+  const db = req.app.locals.db;
+  const where = [];
+  const params = [];
+  if (vendorId) {
+    where.push('products.vendor_id = ?');
+    params.push(vendorId);
   }
-});
+  const privileged = isAdmin(req) || (vendorId && ownsVendor(req, vendorId));
+  if (!privileged) where.push(PUBLIC_PRODUCT_SQL);
+  const sql = `SELECT * FROM products${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
+  return db.all(sql, params).map((row) => serializeProduct(row, req));
+}
 
-router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
+router.get('/', optionalAuth, v.handle(async (req, res) => {
+  res.json({ products: listProducts(req, req.query.vendorId) });
+}));
+
+router.get('/vendor/:vendorId', optionalAuth, v.handle(async (req, res) => {
+  res.json({ products: listProducts(req, req.params.vendorId) });
+}));
+
+router.get('/:id', optionalAuth, v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const row = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Product not found' });
+  const privileged = ownsVendor(req, row.vendor_id);
+  if (!privileged && !db.get(`SELECT id FROM products WHERE id = ? AND ${PUBLIC_PRODUCT_SQL}`, [row.id])) {
+    return res.status(404).json({ error: 'Product not found' });
+  }
+  res.json({ product: serializeProduct(row, req) });
+}));
+
+function readColors(body) {
+  // colorSwatches [{name, hex}] wins; colors stays a plain list of names.
+  const swatchInput = body.colorSwatches ?? body.color_swatches;
+  if (swatchInput !== undefined && swatchInput !== null) {
+    const swatches = v.colorSwatches('colorSwatches', swatchInput);
+    return { colors: swatches.map((s) => s.name), swatches };
+  }
+  if (body.colors !== undefined && body.colors !== null) {
+    return { colors: v.stringList('colors', body.colors, { maxItems: 30, maxLen: 30 }), swatches: undefined };
+  }
+  return { colors: undefined, swatches: undefined };
+}
+
+router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
+  const body = req.body || {};
   const {
-    id,
-    vendorId,
-    name,
-    description = '',
-    price,
-    sizes = [],
-    colors = [],
-    categoryId = null,
-    imageUrl = '',
-    gallery = [],
-    isFeatured = false,
-    stockQuantity = 0,
-    tags = [],
-  } = req.body || {};
-  if (!name || price == null) return res.status(400).json({ error: 'name and price required' });
-  const resolvedVendorId = req.user?.role === 'vendor' ? req.user.vendorId : vendorId;
+    id, vendorId, name, description = '', price, categoryId = null, imageUrl = '', gallery = [],
+    isFeatured = false, stockQuantity = 0, tags = [], status = 'active',
+  } = body;
+  if (!name || price == null || price === '') return res.status(400).json({ error: 'name and price required' });
+  const resolvedVendorId = req.user.role === 'vendor' ? req.user.vendorId : vendorId;
   if (!resolvedVendorId) return res.status(400).json({ error: 'vendorId required' });
 
+  const db = req.app.locals.db;
+  if (!db.get('SELECT id FROM vendors WHERE id = ?', [resolvedVendorId])) {
+    throw new v.ValidationError('vendorId', 'Store not found');
+  }
+  const cleanName = v.text('name', name, 120);
+  const cleanPrice = v.number('price', price, { min: 0, max: 1000000 });
+  const cleanDescription = v.text('description', description, MAX_DESCRIPTION) || '';
+  const cleanStock = Math.trunc(v.number('stockQuantity', stockQuantity, { min: 0, max: 1000000 }) ?? 0);
+  v.oneOf('status', status, PRODUCT_STATUSES);
+  const sizes = v.stringList('sizes', body.sizes, { maxItems: 30, maxLen: 20 });
+  const { colors = [], swatches } = readColors(body);
+
+  let sku = normalizeSku(body.sku);
+  if (sku && skuTaken(db, resolvedVendorId, sku)) {
+    return res.status(409).json({ error: `SKU ${sku} is already used by another of your products`, field: 'sku' });
+  }
+  if (!sku) sku = generateSku(db, resolvedVendorId);
+
+  const productId = id || `p-${uuid().slice(0, 8)}`;
+  if (db.get('SELECT id FROM products WHERE id = ?', [productId])) {
+    return res.status(409).json({ error: 'A product with this id already exists' });
+  }
+  const now = new Date().toISOString();
+  // Featured placement is home-page curation, which only admins control.
+  const featured = isAdmin(req) && isFeatured ? 1 : 0;
   try {
-    const db = req.app.locals.db;
-    const productId = id || `p-${uuid().slice(0, 8)}`;
-    const cleanImage = toRelative(imageUrl);
-    const cleanGallery = (gallery || []).map((g) => toRelative(g));
     db.run(
-      `INSERT INTO products (id, vendor_id, name, description, price, sizes, colors, category_id, image_url, gallery, is_featured, stock_quantity, tags)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO products (id, vendor_id, name, description, price, sizes, colors, color_swatches, category_id, image_url,
+                             gallery, is_featured, stock_quantity, tags, sku, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        productId,
-        resolvedVendorId,
-        name,
-        description,
-        Number(price),
-        JSON.stringify(sizes || []),
-        JSON.stringify(colors || []),
-        categoryId,
-        cleanImage,
-        JSON.stringify(cleanGallery),
-        isFeatured ? 1 : 0,
-        Number(stockQuantity) || 0,
-        JSON.stringify(tags || []),
+        productId, resolvedVendorId, cleanName, cleanDescription, cleanPrice,
+        JSON.stringify(sizes), JSON.stringify(colors), swatches ? JSON.stringify(swatches) : null,
+        categoryId || null, imageUrl ? toRelative(imageUrl) : '',
+        JSON.stringify((Array.isArray(gallery) ? gallery : []).filter(Boolean).map((g) => toRelative(g))),
+        featured, cleanStock, JSON.stringify(Array.isArray(tags) ? tags : []), sku, status, now, now,
       ],
     );
-    const created = db.get('SELECT * FROM products WHERE id = ?', [productId]);
-    res.status(201).json({ product: parseProduct(created, req) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (isUniqueViolation(err)) return res.status(409).json({ error: `SKU ${sku} is already in use`, field: 'sku' });
+    throw err;
   }
-});
+  res.status(201).json({ product: serializeProduct(db.get('SELECT * FROM products WHERE id = ?', [productId]), req) });
+}));
 
-router.patch('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
-  const { name, description, price, sizes, colors, categoryId, imageUrl, gallery, isFeatured, vendorId, stockQuantity, tags } = req.body || {};
-  try {
-    const db = req.app.locals.db;
-    const existing = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
-    if (!existing) return res.status(404).json({ error: 'Product not found' });
-    const ownerVendor = existing.vendor_id;
-    if (req.user?.role === 'vendor' && req.user.vendorId !== ownerVendor) {
-      return res.status(403).json({ error: 'Forbidden' });
+router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
+  const body = req.body || {};
+  const { name, description, price, categoryId, imageUrl, gallery, isFeatured, vendorId, stockQuantity, tags, status } = body;
+  const db = req.app.locals.db;
+  const existing = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Product not found' });
+  if (!ownsVendor(req, existing.vendor_id)) return res.status(403).json({ error: 'Forbidden' });
+
+  const targetVendor = req.user.role === 'vendor' ? existing.vendor_id : (vendorId || existing.vendor_id);
+  if (targetVendor !== existing.vendor_id && !db.get('SELECT id FROM vendors WHERE id = ?', [targetVendor])) {
+    throw new v.ValidationError('vendorId', 'Store not found');
+  }
+  const cleanName = name == null ? null : v.text('name', name, 120);
+  if (name != null && !cleanName) throw new v.ValidationError('name', 'Product name cannot be empty');
+  // Only enforce the length cap when the description actually changes, so
+  // older long descriptions don't block unrelated edits.
+  let cleanDescription = null;
+  if (description != null) {
+    cleanDescription = description === existing.description
+      ? existing.description
+      : (v.text('description', description, MAX_DESCRIPTION) ?? '');
+  }
+  const cleanPrice = price == null || price === '' ? null : v.number('price', price, { min: 0, max: 1000000 });
+  const cleanStock = stockQuantity == null || stockQuantity === ''
+    ? null : Math.trunc(v.number('stockQuantity', stockQuantity, { min: 0, max: 1000000 }));
+  if (status != null) v.oneOf('status', status, PRODUCT_STATUSES);
+  const sizes = body.sizes == null ? null : v.stringList('sizes', body.sizes, { maxItems: 30, maxLen: 20 });
+  const { colors, swatches } = readColors(body);
+
+  let sku = null;
+  if (Object.prototype.hasOwnProperty.call(body, 'sku')) {
+    sku = normalizeSku(body.sku);
+    if (!sku) sku = existing.sku || generateSku(db, targetVendor); // the SKU can be changed, never removed
+    if (skuTaken(db, targetVendor, sku, existing.id)) {
+      return res.status(409).json({ error: `SKU ${sku} is already used by another of your products`, field: 'sku' });
     }
-    const resolvedVendorId = req.user?.role === 'vendor' ? req.user.vendorId : vendorId || ownerVendor;
-    const cleanImage = imageUrl == null ? null : toRelative(imageUrl);
-    const cleanGallery = gallery ? JSON.stringify((gallery || []).map((g) => toRelative(g))) : null;
-    // sql.js throws on `undefined` bindings — coerce omitted fields to null.
-    const nz = (v) => (v === undefined ? null : v);
+  }
+
+  const featured = isAdmin(req) && isFeatured != null ? (isFeatured ? 1 : 0) : null;
+  try {
     db.run(
       `UPDATE products
-       SET name = COALESCE(?, name),
-           description = COALESCE(?, description),
-           price = COALESCE(?, price),
-           sizes = COALESCE(?, sizes),
-           colors = COALESCE(?, colors),
-           category_id = COALESCE(?, category_id),
-           image_url = COALESCE(?, image_url),
-           gallery = COALESCE(?, gallery),
-           is_featured = COALESCE(?, is_featured),
-           vendor_id = COALESCE(?, vendor_id),
-           stock_quantity = COALESCE(?, stock_quantity),
-           tags = COALESCE(?, tags)
-       WHERE id = ?`,
+          SET name = COALESCE(?, name),
+              description = COALESCE(?, description),
+              price = COALESCE(?, price),
+              sizes = COALESCE(?, sizes),
+              colors = COALESCE(?, colors),
+              color_swatches = COALESCE(?, color_swatches),
+              category_id = COALESCE(?, category_id),
+              image_url = COALESCE(?, image_url),
+              gallery = COALESCE(?, gallery),
+              is_featured = COALESCE(?, is_featured),
+              vendor_id = ?,
+              stock_quantity = COALESCE(?, stock_quantity),
+              tags = COALESCE(?, tags),
+              sku = COALESCE(?, sku),
+              status = COALESCE(?, status),
+              updated_at = ?
+        WHERE id = ?`,
       [
-        nz(name),
-        nz(description),
-        price == null ? null : Number(price),
+        cleanName, cleanDescription, cleanPrice,
         sizes ? JSON.stringify(sizes) : null,
         colors ? JSON.stringify(colors) : null,
-        nz(categoryId),
-        cleanImage,
-        cleanGallery,
-        isFeatured == null ? null : isFeatured ? 1 : 0,
-        resolvedVendorId,
-        stockQuantity == null ? null : Number(stockQuantity),
-        tags ? JSON.stringify(tags) : null,
-        req.params.id,
+        swatches ? JSON.stringify(swatches) : null,
+        categoryId === undefined ? null : categoryId,
+        imageUrl == null ? null : toRelative(imageUrl),
+        Array.isArray(gallery) ? JSON.stringify(gallery.filter(Boolean).map((g) => toRelative(g))) : null,
+        featured, targetVendor, cleanStock,
+        Array.isArray(tags) ? JSON.stringify(tags) : null,
+        sku, status ?? null, new Date().toISOString(), existing.id,
       ],
     );
-    const updated = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
-    res.json({ product: parseProduct(updated, req) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (isUniqueViolation(err)) return res.status(409).json({ error: `SKU ${sku} is already in use`, field: 'sku' });
+    throw err;
   }
-});
+  res.json({ product: serializeProduct(db.get('SELECT * FROM products WHERE id = ?', [existing.id]), req) });
+}));
 
-router.delete('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
-  try {
-    const db = req.app.locals.db;
-    const existing = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
-    if (!existing) return res.status(404).json({ error: 'Product not found' });
-    if (req.user?.role === 'vendor' && req.user.vendorId !== existing.vendor_id) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    db.run('DELETE FROM products WHERE id = ?', [req.params.id]);
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+router.delete('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const existing = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Product not found' });
+  if (!ownsVendor(req, existing.vendor_id)) return res.status(403).json({ error: 'Forbidden' });
+  // Products that were sold are referenced by order history (and deleting
+  // would cascade-delete those order lines). Hide them instead.
+  const sold = db.get('SELECT COUNT(*) AS count FROM order_items WHERE product_id = ?', [existing.id]);
+  if (sold && sold.count > 0) {
+    db.run("UPDATE products SET status = 'hidden', updated_at = ? WHERE id = ?", [new Date().toISOString(), existing.id]);
+    return res.json({ ok: true, hidden: true, message: 'Product has orders, so it was hidden instead of deleted.' });
   }
-});
-
-const fallbackImages = {
-  'p-slipdress':
-    'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=60',
-  'p-denim':
-    'https://images.unsplash.com/photo-1487222477894-8943e31ef7b2?auto=format&fit=crop&w=800&q=60',
-  'p-blazer':
-    'https://images.unsplash.com/photo-1496747611180-206a5c8c46bc?auto=format&fit=crop&w=800&q=60',
-  'p-hoodie':
-    'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=60',
-};
+  db.run('DELETE FROM products WHERE id = ?', [existing.id]);
+  res.json({ ok: true });
+}));
 
 module.exports = router;
