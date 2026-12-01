@@ -139,8 +139,12 @@ export function ProductsPage() {
 
   const deleteProduct = useMutation({
     mutationFn: (id) => api.del(`/products/${id}`),
-    onSuccess: () => {
-      notify({ type: 'success', message: 'Product deleted.' });
+    onSuccess: (res) => {
+      notify({
+        type: 'success',
+        message: res?.hidden ? 'This product has orders, so it was hidden instead of deleted. Its sales history is kept.' : 'Product deleted.',
+        duration: res?.hidden ? 6000 : 3500,
+      });
       setToDelete(null);
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['vendor-stats'] });
@@ -378,7 +382,7 @@ export function ProductsPage() {
       <ConfirmDialog
         open={Boolean(toDelete)}
         title="Delete this product?"
-        message={toDelete ? `"${toDelete.name}" will be removed from your catalog and the app. This can't be undone.` : ''}
+        message={toDelete ? `"${toDelete.name}" will be removed from your catalog and the app. If it has already been ordered, it is hidden instead so your sales history stays intact.` : ''}
         confirmLabel="Delete product"
         danger
         busy={deleteProduct.isPending}

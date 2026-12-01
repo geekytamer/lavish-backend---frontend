@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp } from '../context/app-context.js';
+import { version as appVersion } from '../../package.json';
 
 const adminNav = [
   { section: 'Overview' },
@@ -24,6 +25,7 @@ const adminNav = [
   { to: '/analytics', label: 'Analytics', icon: Activity },
   { section: 'Sales' },
   { to: '/orders', label: 'Orders', icon: Receipt },
+  { to: '/invoices', label: 'Invoices', icon: FileText },
   { to: '/payouts', label: 'Payouts', icon: Wallet },
   { to: '/coupons', label: 'Coupons', icon: Tag },
   { section: 'Marketplace' },
@@ -42,6 +44,7 @@ const vendorNav = [
   { section: 'Store' },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/orders', label: 'Orders', icon: Receipt },
+  { to: '/invoices', label: 'Invoices', icon: FileText },
   { to: '/vendor/profile', label: 'Store profile', icon: Store },
 ];
 
@@ -113,6 +116,7 @@ export default function Layout() {
             <LogOut size={18} />
             <span>Sign out</span>
           </button>
+          <div className="muted xs" style={{ padding: '0 12px' }}>Version {appVersion}</div>
         </div>
       </aside>
       {navOpen ? <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" /> : null}

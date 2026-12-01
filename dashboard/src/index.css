@@ -1323,7 +1323,8 @@ textarea.input { resize: vertical; line-height: 1.5; }
 
 .donut-wrap {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  justify-items: center;
   gap: 18px;
   align-items: center;
 }
@@ -1337,7 +1338,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 
 .donut-sub { font-size: 11px; fill: var(--muted); font-family: var(--font); }
 
-.donut-list { display: grid; gap: 8px; }
+.donut-list { display: grid; gap: 8px; width: 100%; }
 .donut-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
 
 .hbar-list { display: grid; gap: 12px; }
@@ -1837,7 +1838,11 @@ textarea.input { resize: vertical; line-height: 1.5; }
 }
 
 @media (max-width: 640px) {
-  .cards-2, .cards-3, .cards-4 { grid-template-columns: minmax(0, 1fr); }
+  .cards-2, .cards-3 { grid-template-columns: minmax(0, 1fr); }
+  .cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cards-4 .stat { padding: 14px; }
+  .cards-4 .stat-value { font-size: 19px; }
+  .cards-4 .stat-icon { width: 30px; height: 30px; }
   .page-title { font-size: 21px; }
   .user-chip .chip-subtitle { display: none; }
   .user-chip { padding: 4px; }
@@ -1862,3 +1867,4 @@ textarea.input { resize: vertical; line-height: 1.5; }
   .main { padding: 0; }
   .card { box-shadow: none; border: none; }
 }
+.spin { animation: spin 0.8s linear infinite; }

@@ -1,381 +1,289 @@
-import { useParams, Navigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ArrowLeft, Plus, Edit, Camera, Save, X } from 'lucide-react';
-import { useApiClient } from '../lib/api.js';
-import { IMAGE_SPECS } from '../lib/images.js';
-import { useImageCropper } from '../components/ImageCropper.jsx';
-import { formatCurrency, formatDateTime, weeklyBuckets } from '../lib/formatters.jsx';
-import { StatusPill } from '../components/StatusPill.jsx';
-import { StatCard } from '../components/StatCard.jsx';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  Edit,
+  ExternalLink,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Package,
+  Phone,
+  Plus,
+  Receipt,
+  ShoppingBag,
+  Star,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
+import { useApiClient, uploadFile } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
-import { Modal } from '../components/Modal.jsx';
+import { useToast } from '../context/toast-context.js';
+import { fetchVendorStats } from '../lib/stats.js';
+import { storePayload, storeToForm } from '../lib/storeForm.js';
+import { mapsLink, telHref } from '../lib/validation.js';
+import { productImage, productSku } from '../lib/catalog.js';
+import { formatCurrency, formatDate, shortId } from '../lib/formatters.jsx';
+import { StatCard } from '../components/StatCard.jsx';
+import { StatusPill } from '../components/StatusPill.jsx';
+import { ImageBox } from '../components/ImageBox.jsx';
+import { StoreEditor } from '../components/StoreEditor.jsx';
+import { VendorStatusActions } from '../components/VendorStatusActions.jsx';
+import { EmptyState, ErrorState, Skeleton } from '../components/States.jsx';
 
-// dynamic vendor tags now sourced from api
+function ContactRow({ icon, label, value, href, action, external }) {
+  const Icon = icon;
+  return (
+    <div className="contact-row">
+      <span className="activity-icon brand"><Icon size={16} /></span>
+      <div style={{ minWidth: 0 }}>
+        <div className="muted xs">{label}</div>
+        <div className="font-bold small-text break">{value}</div>
+      </div>
+      {href ? (
+        <a className="btn small" href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>
+          {action}
+        </a>
+      ) : null}
+    </div>
+  );
+}
 
 export function VendorProfilePage() {
   const { id: routeId } = useParams();
-  // ...
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', description: '', tags: [], logo_url: '', cover_image_url: '' });
-  const [pendingLogo, setPendingLogo] = useState(null);
-  const [logoPreview, setLogoPreview] = useState(null);
-  const [pendingCover, setPendingCover] = useState(null);
-  const [coverPreview, setCoverPreview] = useState(null);
-  const [imageError, setImageError] = useState('');
-  const [customTag, setCustomTag] = useState('');
-
-  const startEdit = () => {
-    setEditForm({
-      name: data.vendor.name || '',
-      description: data.vendor.description || '',
-      tags: data.vendor.tags || [],
-      logo_url: data.vendor.logo_url || '',
-      cover_image_url: data.vendor.cover_image_url || '',
-    });
-    setPendingLogo(null);
-    setLogoPreview(null);
-    setPendingCover(null);
-    setCoverPreview(null);
-    setImageError('');
-    setCustomTag('');
-    setShowEditModal(true);
-  };
-
-  const { cropFile, cropperModal } = useImageCropper();
-
-  const handleLogoSelect = async (file) => {
-    if (!file) return;
-    setImageError('');
-    try {
-      const cropped = await cropFile(file, { aspect: IMAGE_SPECS.logo.aspect, cropShape: 'round', label: 'Logo' });
-      setPendingLogo(cropped);
-      setLogoPreview(URL.createObjectURL(cropped));
-    } catch (err) {
-      if (err.message !== 'cancelled') setImageError(err.message);
-    }
-  };
-
-  const handleCoverSelect = async (file) => {
-    if (!file) return;
-    setImageError('');
-    try {
-      const cropped = await cropFile(file, { aspect: IMAGE_SPECS.cover.aspect, cropShape: 'rect', label: 'Header image' });
-      setPendingCover(cropped);
-      setCoverPreview(URL.createObjectURL(cropped));
-    } catch (err) {
-      if (err.message !== 'cancelled') setImageError(err.message);
-    }
-  };
-
-  const updateVendor = useMutation({
-    mutationFn: async (payload) => {
-      let logoUrl = payload.logo_url;
-      if (pendingLogo) {
-        const res = await api.upload('/upload', pendingLogo);
-        logoUrl = res.file?.url || res.file?.path;
-      }
-      let coverUrl = payload.cover_image_url;
-      if (pendingCover) {
-        const res = await api.upload('/upload', pendingCover);
-        coverUrl = res.file?.url || res.file?.path;
-      }
-      return api.patch(`/vendors/${resolvedId}`, { ...payload, logo_url: logoUrl, cover_image_url: coverUrl });
-    },
-    onSuccess: () => {
-      setShowEditModal(false);
-      setPendingLogo(null);
-      setLogoPreview(null);
-      setPendingCover(null);
-      setCoverPreview(null);
-      qc.invalidateQueries({ queryKey: ['vendor-profile', api.base, resolvedId] });
-    },
-  });
-
-  const toggleTag = (tag) => {
-    setEditForm((prev) => ({
-      ...prev,
-      tags: prev.tags.includes(tag) ? prev.tags.filter((t) => t !== tag) : [...prev.tags, tag],
-    }));
-  };
-
-  const addCustomTag = () => {
-    const val = customTag.trim();
-    if (!val) return;
-    setEditForm((prev) => ({
-      ...prev,
-      tags: prev.tags.includes(val) ? prev.tags : [...prev.tags, val],
-    }));
-    setCustomTag('');
-  };
-  const { role, vendorId } = useApp();
+  const { vendorId, isAdmin } = useApp();
   const resolvedId = routeId || vendorId;
   const api = useApiClient();
   const qc = useQueryClient();
+  const { notify } = useToast();
+
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [form, setForm] = useState(storeToForm());
+  const [pending, setPending] = useState({});
+  const [serverError, setServerError] = useState(null);
   const [payoutAmount, setPayoutAmount] = useState('');
 
   const profile = useQuery({
     queryKey: ['vendor-profile', api.base, resolvedId],
     queryFn: () => api.get(`/vendors/${resolvedId}/profile`),
+    enabled: Boolean(resolvedId),
   });
-
+  const stats = useQuery({
+    queryKey: ['vendor-stats', api.base, resolvedId],
+    queryFn: () => fetchVendorStats(api, resolvedId),
+    enabled: Boolean(resolvedId),
+  });
   const tagsQuery = useQuery({
     queryKey: ['vendor-tags', api.base],
     queryFn: () => api.get('/content/vendor-tags').then((d) => d.tags || []),
   });
-  const availableTags = tagsQuery.data || [];
 
-  const data = profile.data || { vendor: {}, stats: {}, products: [], receipts: [], payouts: [] };
-
-  const weekly = weeklyBuckets(data.receipts);
-  const weeklyMax = Math.max(...weekly.map((w) => Number(w.total || 0)), 1);
-
-  const createPayout = useMutation({
-    mutationFn: () => api.post('/payouts', { vendorId: resolvedId, amount: Number(payoutAmount || 0) }),
-    onSuccess: () => {
-      setPayoutAmount('');
-      qc.invalidateQueries({ queryKey: ['vendor-profile', api.base, resolvedId] });
-      qc.invalidateQueries({ queryKey: ['payouts', api.base] });
+  const save = useMutation({
+    mutationFn: async () => {
+      const body = storePayload(form, { isAdmin });
+      if (pending.logo) body.logo_url = await uploadFile(api, pending.logo.file);
+      if (pending.cover) body.cover_image_url = await uploadFile(api, pending.cover.file);
+      return api.patch(`/vendors/${resolvedId}`, body);
     },
+    onMutate: () => setServerError(null),
+    onSuccess: () => {
+      notify({ type: 'success', message: 'Store profile saved.' });
+      closeEditor();
+      qc.invalidateQueries({ queryKey: ['vendor-profile'] });
+      qc.invalidateQueries({ queryKey: ['vendors'] });
+    },
+    onError: (err) => setServerError({ message: err?.data?.error || err.message, field: err.field }),
   });
 
+  const createPayout = useMutation({
+    mutationFn: () => api.post('/payouts', { vendorId: resolvedId, amount: Number(payoutAmount) }),
+    onSuccess: () => {
+      notify({ type: 'success', message: 'Payout recorded.' });
+      setPayoutAmount('');
+      qc.invalidateQueries({ queryKey: ['vendor-profile'] });
+      qc.invalidateQueries({ queryKey: ['vendor-stats'] });
+      qc.invalidateQueries({ queryKey: ['payouts'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
+  });
+
+  function closeEditor() {
+    Object.values(pending).forEach((p) => p?.preview && URL.revokeObjectURL(p.preview));
+    setPending({});
+    setEditorOpen(false);
+  }
+
   if (!resolvedId) return <Navigate to="/login" replace />;
+  if (profile.isError) {
+    return (
+      <div className="card">
+        <ErrorState error={profile.error} onRetry={() => profile.refetch()} />
+      </div>
+    );
+  }
+
+  const data = profile.data || {};
+  const vendor = data.vendor || {};
+  const s = stats.data;
+  const loading = profile.isLoading;
+
+  const openEditor = () => {
+    setForm(storeToForm(vendor));
+    setPending({});
+    setServerError(null);
+    setEditorOpen(true);
+  };
+
+  const mapUrl = mapsLink(vendor.latitude, vendor.longitude, vendor.location_text);
+  const whatsapp = vendor.contact_number ? `https://wa.me/${String(vendor.contact_number).replace(/\D/g, '')}` : '';
+  const hasContact = vendor.phone || vendor.contact_number || vendor.email || vendor.location_text || mapUrl;
 
   return (
     <div className="stack gap-lg">
+      {isAdmin ? (
+        <Link to="/vendors" className="btn ghost small self-start">
+          <ArrowLeft size={14} /> All merchants
+        </Link>
+      ) : null}
+
       <div className="card vendor-hero">
-        <div className="grid two gap-xl align-center">
-          <div>
-            <div className="inline between">
-              <p className="eyebrow">Partner Entity</p>
-              {role === 'vendor' && (
-                <button className="btn ghost small" onClick={startEdit}>
-                  <Edit size={14} /> Edit Brand
-                </button>
-              )}
-            </div>
-            <div className="inline gap-lg align-center mt-sm">
-              <div className="avatar large" style={{ width: '80px', height: '80px', fontSize: '24px' }}>
-                {data.vendor.logo_url ? <img src={data.vendor.logo_url} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : (data.vendor.name || resolvedId)[0]}
-              </div>
-              <div>
-                <h1 className="display" style={{ fontSize: '32px' }}>{data.vendor.name || resolvedId}</h1>
-                <div className="inline gap-md mt-xs">
-                  <div className="pill info">{data.vendor.rating ? `${data.vendor.rating.toFixed(1)} ★ Rating` : 'New Partner'}</div>
-                  <div className="pill success">Active Status</div>
+        {loading ? (
+          <Skeleton height={220} radius={0} />
+        ) : (
+          <>
+            <div className="vendor-cover">{vendor.cover_image_url ? <img src={vendor.cover_image_url} alt="" /> : null}</div>
+            <div className="vendor-hero-body">
+              <ImageBox src={vendor.logo_url} className="vendor-logo" rounded={22} iconSize={28} />
+              <div className="grow" style={{ paddingTop: 40 }}>
+                <div className="row gap-sm wrap">
+                  <h2 className="display truncate" style={{ fontSize: 26 }}>{vendor.name}</h2>
+                  <StatusPill value={vendor.status || 'active'} />
+                  {vendor.rating ? (
+                    <span className="pill subtle"><Star size={12} /> {Number(vendor.rating).toFixed(1)}</span>
+                  ) : null}
+                </div>
+                {vendor.status === 'suspended' && vendor.status_reason ? (
+                  <p className="muted xs mt-xs">Suspended: {vendor.status_reason}</p>
+                ) : null}
+                <div className="tags mt-sm">
+                  {(vendor.tags || []).map((t) => (
+                    <span key={t} className="pill subtle">{t}</span>
+                  ))}
                 </div>
               </div>
+              <div className="row gap-sm wrap">
+                {isAdmin ? <VendorStatusActions vendor={vendor} /> : null}
+                <button type="button" className="btn primary" onClick={openEditor}>
+                  <Edit size={15} /> Edit store
+                </button>
+              </div>
             </div>
-            <p className="description mt-md">{data.vendor.description || 'No description provided.'}</p>
-            <div className="flex-wrap mt-md" style={{ display: 'flex', gap: '6px' }}>
-              {(data.vendor.tags || []).map(t => <span key={t} className="pill subtle mono xs">{t}</span>)}
-            </div>
-          </div>
-          <div className="grid cards-3 gap-md">
-            <StatCard label="Orders" value={data.stats.orders || 0} hint="Total transactions" />
-            <StatCard label="Revenue" value={formatCurrency(data.stats.revenue || 0)} hint="Gross sales" />
-            <StatCard label="Balance Due" value={formatCurrency(data.stats.balance || 0)} hint="Unpaid amount" highlight={Number(data.stats.balance) > 0} />
-            <StatCard label="Items Sold" value={data.stats.itemsSold || 0} hint="Total units" />
-            <StatCard label="Avg. Order" value={formatCurrency(data.stats.aov || 0)} hint="Per receipt" />
-            <StatCard label="Paid Out" value={formatCurrency(data.stats.totalPaid || 0)} hint="Completed payouts" />
-          </div>
-        </div>
-      </div>
-
-      <Modal
-        open={showEditModal}
-        title="Edit Brand Profile"
-        onClose={() => setShowEditModal(false)}
-        footer={
-          <>
-            <button className="btn ghost" onClick={() => setShowEditModal(false)}>Cancel</button>
-            <button className="btn primary" onClick={() => updateVendor.mutate(editForm)} disabled={updateVendor.isPending}>
-              <Save size={14} /> {updateVendor.isPending ? 'Saving...' : 'Save Changes'}
-            </button>
+            {vendor.description ? <p className="description" style={{ padding: '0 24px 24px' }}>{vendor.description}</p> : null}
           </>
-        }
-      >
-        <div className="stack gap-md">
-          <label className="label">
-            Brand Header Image
-            <div className="inline gap-md">
-              <button className="upload-btn" onClick={() => document.getElementById('vendor-cover-file').click()}>
-                <Camera size={14} /> Change Header
-              </button>
-              <input
-                id="vendor-cover-file"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-                onChange={(e) => handleCoverSelect(e.target.files[0])}
-              />
-            </div>
-            {(coverPreview || editForm.cover_image_url) && (
-              <div className="preview" style={{ aspectRatio: '3 / 1', width: '100%', overflow: 'hidden', borderRadius: 12, marginTop: 8 }}>
-                <img src={coverPreview || editForm.cover_image_url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </div>
-            )}
-            <span className="muted xs">{IMAGE_SPECS.cover.hint} Shown as the banner on your brand page.</span>
-          </label>
+        )}
+      </div>
 
-          <label className="label">
-            Store Logo
-            <div className="inline gap-md">
-              <button className="upload-btn" onClick={() => document.getElementById('vendor-logo-file').click()}>
-                <Camera size={14} /> Change Logo
-              </button>
-              {(logoPreview || editForm.logo_url) && (
-                <img src={logoPreview || editForm.logo_url} className="avatar" style={{ width: '60px', height: '60px' }} />
-              )}
-              <input
-                id="vendor-logo-file"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                hidden
-                onChange={(e) => handleLogoSelect(e.target.files[0])}
-              />
-            </div>
-            <span className="muted xs">{IMAGE_SPECS.logo.hint}</span>
-          </label>
-
-          {imageError ? <p className="error">{imageError}</p> : null}
-
-          <label className="label">
-            Display Name
-            <input
-              className="input"
-              value={editForm.name}
-              onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
-            />
-          </label>
-          <label className="label">
-            Bio / Description
-            <textarea
-              className="input"
-              rows={3}
-              value={editForm.description}
-              onChange={e => setEditForm(f => ({ ...f, description: e.target.value }))}
-            />
-          </label>
-          <label className="label">
-            Brand Categorization
-            {editForm.tags.length > 0 && (
-              <div className="flex-wrap" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: 8 }}>
-                {editForm.tags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className="pill primary clickable"
-                    onClick={() => toggleTag(tag)}
-                    style={{ border: 'none', display: 'flex', alignItems: 'center', gap: 4 }}
-                  >
-                    {tag}
-                    <span style={{ opacity: 0.6 }}>×</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {availableTags.filter((t) => !editForm.tags.includes(t.name)).length > 0 && (
-              <div className="flex-wrap mt-xs" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {availableTags
-                  .filter((t) => !editForm.tags.includes(t.name))
-                  .map((tagObj) => (
-                    <button
-                      key={tagObj.name}
-                      type="button"
-                      className="pill subtle clickable"
-                      onClick={() => toggleTag(tagObj.name)}
-                      style={{ border: 'none' }}
-                    >
-                      + {tagObj.name}
-                    </button>
-                  ))}
-              </div>
-            )}
-            <div className="inline gap-sm" style={{ marginTop: 8 }}>
-              <input
-                className="input"
-                placeholder="Add your own category…"
-                value={customTag}
-                onChange={(e) => setCustomTag(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addCustomTag();
-                  }
-                }}
-              />
-              <button type="button" className="btn ghost small" onClick={addCustomTag}>Add</button>
-            </div>
-          </label>
-
-          {updateVendor.isError ? (
-            <p className="error">{updateVendor.error?.message || 'Could not save changes.'}</p>
-          ) : null}
-        </div>
-      </Modal>
+      <div className="cards-4 grid">
+        <StatCard label="Paid revenue" value={formatCurrency(s?.revenue?.paid)} icon={TrendingUp} tone="accent" loading={stats.isLoading} />
+        <StatCard label="Orders" value={s?.orders?.total ?? 0} hint={`${s?.orders?.pending ?? 0} pending`} icon={ShoppingBag} tone="info" loading={stats.isLoading} />
+        <StatCard label="Products" value={s?.products?.total ?? 0} hint={`${s?.products?.active ?? 0} active`} icon={Package} loading={stats.isLoading} />
+        <StatCard label="Balance" value={formatCurrency(s?.payouts?.balance)} hint={`${s?.revenue?.itemsSold ?? 0} items sold`} icon={Wallet} loading={stats.isLoading} />
+      </div>
 
       <div className="grid two">
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Receipts</p>
-              <h3>Orders for this vendor</h3>
+              <p className="eyebrow">Contact</p>
+              <h3>How customers reach the store</h3>
             </div>
           </div>
-          <div className="table">
-            <div className="table-head">
-              <span>Order</span>
-              <span>Subtotal</span>
-              <span>Status</span>
-              <span>Payment</span>
-              <span>Date</span>
+          {loading ? (
+            <Skeleton height={120} radius={12} />
+          ) : hasContact ? (
+            <div className="contact-list">
+              {vendor.phone ? <ContactRow icon={Phone} label="Phone" value={vendor.phone} href={telHref(vendor.phone)} action="Call" /> : null}
+              {vendor.contact_number ? <ContactRow icon={MessageCircle} label="Contact number" value={vendor.contact_number} href={whatsapp} action="WhatsApp" external /> : null}
+              {vendor.email ? <ContactRow icon={Mail} label="Email" value={vendor.email} href={`mailto:${vendor.email}`} action="Email" /> : null}
+              {vendor.location_text || mapUrl ? (
+                <ContactRow icon={MapPin} label="Location" value={vendor.location_text || `${vendor.latitude}, ${vendor.longitude}`} href={mapUrl} action={<><ExternalLink size={13} /> Map</>} external />
+              ) : null}
             </div>
-            {(data.receipts || []).map((r) => (
-              <div key={r.id} className="table-row">
-                <span className="mono">{r.id.slice(0, 8)}</span>
-                <span>{formatCurrency(r.subtotal)}</span>
-                <span>
-                  <StatusPill value={r.status} />
-                </span>
-                <span>
-                  <StatusPill value={r.payment_status} />
-                </span>
-                <span>{formatDateTime(r.created_at)}</span>
-              </div>
-            ))}
-            {!profile.isLoading && (data.receipts || []).length === 0 ? (
-              <div className="empty">No receipts yet.</div>
-            ) : null}
-            {profile.isLoading ? <div className="empty">Loading receipts…</div> : null}
-          </div>
+          ) : (
+            <EmptyState
+              icon={Phone}
+              title="No contact details yet"
+              message="Add a phone number, email or location so customers can reach the store."
+              action={<button type="button" className="btn" onClick={openEditor}><Plus size={14} /> Add contact details</button>}
+              compact
+            />
+          )}
         </div>
 
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Products</p>
-              <h3>Catalog</h3>
+              <p className="eyebrow">Catalog</p>
+              <h3>Products</h3>
             </div>
+            {!isAdmin ? <Link to="/products" className="btn small ghost">Manage</Link> : null}
           </div>
-          <div className="list">
-            {(data.products || []).map((product) => (
-              <div key={product.id} className="list-item">
-                <div className="list-title">{product.name}</div>
-                <p className="muted xs">{product.description}</p>
-                <div className="muted xs">{formatCurrency(product.price)}</div>
-              </div>
-            ))}
-            {!profile.isLoading && (data.products || []).length === 0 ? (
-              <div className="empty">No products for this vendor.</div>
-            ) : null}
-            {profile.isLoading ? <div className="empty">Loading products…</div> : null}
-          </div>
+          {loading ? (
+            <Skeleton height={120} radius={12} />
+          ) : (data.products || []).length ? (
+            <div className="activity" style={{ maxHeight: 320, overflowY: 'auto' }}>
+              {data.products.slice(0, 20).map((p) => (
+                <div key={p.id} className="activity-item" style={{ gridTemplateColumns: '40px minmax(0,1fr) auto' }}>
+                  <ImageBox src={productImage(p)} style={{ width: 40, height: 50 }} rounded={8} iconSize={14} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="truncate font-bold small-text">{p.name}</div>
+                    <span className="sku">{productSku(p)}</span>
+                  </div>
+                  <strong className="small-text">{formatCurrency(p.price)}</strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon={Package} title="No products yet" compact />
+          )}
         </div>
       </div>
 
       <div className="grid two">
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <p className="eyebrow">Sales</p>
+              <h3>Recent orders</h3>
+            </div>
+            {!isAdmin ? <Link to="/orders" className="btn small ghost">All orders</Link> : null}
+          </div>
+          {loading ? (
+            <Skeleton height={120} radius={12} />
+          ) : (data.receipts || []).length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Order</th><th className="num">Amount</th><th>Payment</th><th>Date</th></tr>
+                </thead>
+                <tbody>
+                  {data.receipts.slice(0, 10).map((r) => (
+                    <tr key={r.id}>
+                      <td className="mono">#{shortId(r.id)}</td>
+                      <td className="num">{formatCurrency(r.subtotal)}</td>
+                      <td><StatusPill value={r.payment_status} /></td>
+                      <td className="nowrap">{formatDate(r.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState icon={Receipt} title="No orders yet" compact />
+          )}
+        </div>
+
         <div className="card">
           <div className="card-head">
             <div>
@@ -383,73 +291,55 @@ export function VendorProfilePage() {
               <h3>History</h3>
             </div>
           </div>
-          <div className="table">
-            <div className="table-head">
-              <span>Payout</span>
-              <span>Amount</span>
-              <span>Status</span>
-              <span>Created</span>
+          {(data.payouts || []).length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Payout</th><th className="num">Amount</th><th>Status</th><th>Created</th></tr>
+                </thead>
+                <tbody>
+                  {data.payouts.map((p) => (
+                    <tr key={p.id}>
+                      <td className="mono">#{shortId(p.id)}</td>
+                      <td className="num">{formatCurrency(p.amount)}</td>
+                      <td><StatusPill value={p.status} /></td>
+                      <td className="nowrap">{formatDate(p.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {(data.payouts || []).map((payout) => (
-              <div key={payout.id} className="table-row">
-                <span className="mono">{payout.id.slice(0, 8)}</span>
-                <span>{formatCurrency(payout.amount)}</span>
-                <span>
-                  <StatusPill value={payout.status} />
-                </span>
-                <span>{formatDateTime(payout.created_at)}</span>
-              </div>
-            ))}
-            {!profile.isLoading && (data.payouts || []).length === 0 ? (
-              <div className="empty">No payouts yet.</div>
-            ) : null}
-          </div>
-          {role !== 'vendor' && (
-            <form className="inline gap-sm" onSubmit={(e) => e.preventDefault()}>
-              <input
-                className="input"
-                type="number"
-                step="0.01"
-                placeholder="Amount"
-                value={payoutAmount}
-                onChange={(e) => setPayoutAmount(e.target.value)}
-              />
-              <button
-                className="btn primary"
-                onClick={() => createPayout.mutate()}
-                disabled={createPayout.isPending || !payoutAmount}
-              >
-                <Plus size={14} />
-                Quick payout
-              </button>
-              {createPayout.isError ? <p className="error">Failed to create payout.</p> : null}
-            </form>
+          ) : (
+            <EmptyState icon={Wallet} title="No payouts yet" compact />
           )}
-        </div>
-
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <p className="eyebrow">Weekly receipts</p>
-              <h3>Momentum</h3>
-            </div>
-          </div>
-          <div className="bars">
-            {weekly.map((w) => (
-              <div key={w.week} className="bar">
-                <div
-                  className="bar-fill"
-                  style={{ height: `${Math.max(8, Math.round((Number(w.total || 0) / weeklyMax) * 100))}%` }}
-                />
-                <span className="muted xs">{w.week}</span>
-                <span className="muted xs">{formatCurrency(w.total)}</span>
+          {isAdmin ? (
+            <form className="row gap-sm mt-md" onSubmit={(e) => { e.preventDefault(); if (Number(payoutAmount) > 0) createPayout.mutate(); }}>
+              <div className="input-group grow">
+                <span className="input-addon">OMR</span>
+                <input className="input" type="number" min="0" step="0.001" placeholder="Amount" value={payoutAmount} onChange={(e) => setPayoutAmount(e.target.value)} />
               </div>
-            ))}
-            {weekly.length === 0 ? <div className="empty">No weekly data.</div> : null}
-          </div>
+              <button type="submit" className="btn primary" disabled={createPayout.isPending || !(Number(payoutAmount) > 0)}>
+                <Plus size={14} /> Record payout
+              </button>
+            </form>
+          ) : null}
         </div>
       </div>
-      {cropperModal}
+
+      <StoreEditor
+        key={editorOpen ? 'open' : 'closed'}
+        open={editorOpen}
+        form={form}
+        setForm={setForm}
+        pending={pending}
+        setPending={setPending}
+        onClose={closeEditor}
+        onSave={() => save.mutate()}
+        saving={save.isPending}
+        serverError={serverError}
+        availableTags={tagsQuery.data || []}
+        isAdmin={isAdmin}
+      />
     </div>
   );
 }

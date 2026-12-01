@@ -57,18 +57,3 @@ export const shortId = (id = '') => String(id).slice(0, 8).toUpperCase();
 
 export { toDate, toNumber };
 
-/** Weekly totals from receipts ({created_at, subtotal}), oldest first. */
-export const weeklyBuckets = (receipts = []) => {
-  const groups = {};
-  receipts.forEach((r) => {
-    const date = toDate(r.created_at);
-    if (!date) return;
-    const day = (date.getDay() + 6) % 7; // Monday start
-    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - day);
-    const key = format(start, 'yyyy-MM-dd');
-    groups[key] = groups[key] || { week: key, total: 0, count: 0 };
-    groups[key].total += Number(r.subtotal || r.amount || 0);
-    groups[key].count += 1;
-  });
-  return Object.values(groups).sort((a, b) => (a.week > b.week ? 1 : -1));
-};

@@ -11,6 +11,7 @@ const page = (loader, name) => lazy(() => loader().then((m) => ({ default: m[nam
 const OverviewPage = page(() => import('./pages/OverviewPage.jsx'), 'OverviewPage');
 const MerchantOverviewPage = page(() => import('./pages/MerchantOverviewPage.jsx'), 'MerchantOverviewPage');
 const OrdersPage = page(() => import('./pages/OrdersPage.jsx'), 'OrdersPage');
+const InvoicesPage = page(() => import('./pages/InvoicesPage.jsx'), 'InvoicesPage');
 const VendorsPage = page(() => import('./pages/VendorsPage.jsx'), 'VendorsPage');
 const VendorProfilePage = page(() => import('./pages/VendorProfilePage.jsx'), 'VendorProfilePage');
 const ProductsPage = page(() => import('./pages/ProductsPage.jsx'), 'ProductsPage');
@@ -36,6 +37,7 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<Home />} />
               <Route path="/orders" element={<OrdersPage />} />
+              <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
 

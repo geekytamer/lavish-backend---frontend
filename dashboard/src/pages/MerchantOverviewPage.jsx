@@ -63,7 +63,7 @@ export function MerchantOverviewPage() {
       <div className="welcome-banner">
         <div style={{ minWidth: 0 }}>
           <p className="eyebrow">Merchant dashboard</p>
-          <h1 className="truncate">{storeName ? `Welcome back, ${storeName}` : 'Welcome back'}</h1>
+          <h1 className="clamp-2">{storeName ? `Welcome back, ${storeName}` : 'Welcome back'}</h1>
           <p className="muted">Everything below comes from your store's real orders and products.</p>
         </div>
         <div className="row gap-sm wrap">

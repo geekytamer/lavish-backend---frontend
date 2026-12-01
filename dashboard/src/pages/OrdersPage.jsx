@@ -1,161 +1,187 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { RefreshCw, Printer } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, Clock, Receipt, RefreshCw, Search, ShoppingBag, Truck } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
-import { formatCurrency, formatDateTime } from '../lib/formatters.jsx';
-import { printInvoice } from '../lib/invoice.js';
+import { useToast } from '../context/toast-context.js';
+import { useOrders } from '../hooks/useOrders.js';
+import { ORDER_STATUSES } from '../lib/catalog.js';
+import { formatCurrency, formatDateTime, shortId, toDate } from '../lib/formatters.jsx';
+import { paymentLabel } from '../lib/invoice.js';
+import { StatCard } from '../components/StatCard.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
-
-const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+import { SearchBox, Segmented } from '../components/Segmented.jsx';
+import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+import { OrderDetails } from '../components/OrderDetails.jsx';
 
 export function OrdersPage() {
   const api = useApiClient();
-  const { role, vendorId } = useApp();
+  const { isAdmin } = useApp();
+  const { notify } = useToast();
   const qc = useQueryClient();
-  const orders = useQuery({
-    queryKey: ['orders', api.base, role, vendorId],
-    queryFn: () =>
-      role === 'vendor' && vendorId
-        ? api.get(`/vendors/${vendorId}/orders`).then((d) => d.orders || [])
-        : api.get('/orders').then((d) => d.orders || []),
-  });
-  const [updating, setUpdating] = useState(null);
-  const [expanded, setExpanded] = useState(new Set());
+  const [params] = useSearchParams();
+  const orders = useOrders();
 
-  const toggleExpand = (id) => {
-    const next = new Set(expanded);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setExpanded(next);
-  };
+  const [status, setStatus] = useState(params.get('status') || 'all');
+  const [payment, setPayment] = useState('all');
+  const [search, setSearch] = useState(params.get('q') || '');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [openId, setOpenId] = useState(null);
+
+  const list = orders.data;
+  const counts = useMemo(
+    () => list.reduce((acc, o) => ({ ...acc, [o.status]: (acc[o.status] || 0) + 1 }), {}),
+    [list],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const fromDate = from ? new Date(`${from}T00:00:00`) : null;
+    const toDateEnd = to ? new Date(`${to}T23:59:59`) : null;
+    return list.filter((o) => {
+      if (status !== 'all' && o.status !== status) return false;
+      if (payment === 'paid' && o.payment_status !== 'paid') return false;
+      if (payment === 'unpaid' && o.payment_status === 'paid') return false;
+      const d = toDate(o.created_at);
+      if (fromDate && (!d || d < fromDate)) return false;
+      if (toDateEnd && (!d || d > toDateEnd)) return false;
+      if (!q) return true;
+      return [o.id, o.customer_email, o.customer_phone, o.shipping_address, ...o.items.map((i) => i.product_name)]
+        .some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [list, status, payment, search, from, to]);
 
   const updateStatus = useMutation({
-    mutationFn: ({ id, status }) => api.patch(`/orders/${id}/status`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['orders', api.base, role, vendorId] }),
+    mutationFn: ({ id, next }) => api.patch(`/orders/${id}/status`, { status: next }),
+    onSuccess: (_d, { id, next }) => {
+      notify({ type: 'success', message: `Order #${shortId(id)} marked ${next}. The customer gets an email.` });
+      qc.invalidateQueries({ queryKey: ['orders'] });
+      qc.invalidateQueries({ queryKey: ['vendor-stats'] });
+      qc.invalidateQueries({ queryKey: ['admin-stats'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
   });
 
-  const handleStatusChange = async (orderId, status) => {
-    setUpdating(orderId);
-    try {
-      await updateStatus.mutateAsync({ id: orderId, status });
-    } finally {
-      setUpdating(null);
-    }
-  };
+  const open = list.find((o) => o.id === openId);
+  const statusOptions = [
+    { value: 'all', label: 'All', count: list.length },
+    ...ORDER_STATUSES.map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1), count: counts[s] || 0 })),
+  ];
 
-  const printReceipt = (order) => printInvoice({ ...order, payment_status: order.payment_status }, { isAdmin: role !== 'vendor' });
+  const renderStatusSelect = (order) => (
+    <select
+      className="input small-select"
+      value={ORDER_STATUSES.includes(order.status) ? order.status : 'pending'}
+      onChange={(e) => updateStatus.mutate({ id: order.id, next: e.target.value })}
+      onClick={(e) => e.stopPropagation()}
+      disabled={updateStatus.isPending && updateStatus.variables?.id === order.id}
+      aria-label={`Status of order ${shortId(order.id)}`}
+    >
+      {ORDER_STATUSES.map((s) => (
+        <option key={s} value={s}>{s}</option>
+      ))}
+    </select>
+  );
 
   return (
     <div className="stack gap-lg">
+      <div className="cards-4 grid">
+        <StatCard label={isAdmin ? 'All orders' : 'Your orders'} value={list.length} icon={ShoppingBag} tone="info" loading={orders.isLoading} onClick={() => setStatus('all')} />
+        <StatCard label="Pending" value={counts.pending || 0} hint="Waiting to be prepared" icon={Clock} tone="amber" loading={orders.isLoading} onClick={() => setStatus('pending')} />
+        <StatCard label="On the way" value={(counts.processing || 0) + (counts.shipped || 0)} hint="Processing or shipped" icon={Truck} loading={orders.isLoading} onClick={() => setStatus('shipped')} />
+        <StatCard label="Delivered" value={counts.delivered || 0} icon={CheckCircle2} tone="success" loading={orders.isLoading} onClick={() => setStatus('delivered')} />
+      </div>
+
       <div className="card">
         <div className="card-head">
           <div>
             <p className="eyebrow">Orders</p>
-            <h3>{role === 'vendor' ? 'My orders' : 'All orders'}</h3>
+            <h3>{filtered.length === list.length ? `${list.length} orders` : `${filtered.length} of ${list.length} orders`}</h3>
           </div>
-          <button className="icon-btn" onClick={() => orders.refetch()} title="Refresh">
-            <RefreshCw size={16} />
+          <button type="button" className="btn small" onClick={() => orders.refetch()} disabled={orders.isFetching}>
+            <RefreshCw size={14} className={orders.isFetching ? 'spin' : ''} /> Refresh
           </button>
         </div>
 
-        <div className="table">
-          <div className="table-head">
-            <span />
-            <span>Order</span>
-            <span>Customer</span>
-            <span>Address</span>
-            <span>Total</span>
-            <span>Status</span>
-            <span>Payment</span>
-            <span>Placed</span>
+        <div className="stack gap-md" style={{ marginBottom: 16 }}>
+          <Segmented options={statusOptions} value={status} onChange={setStatus} ariaLabel="Filter by status" />
+          <div className="toolbar">
+            <SearchBox value={search} onChange={setSearch} placeholder="Order, customer, phone or product" icon={Search} />
+            <select className="input" value={payment} onChange={(e) => setPayment(e.target.value)} aria-label="Payment">
+              <option value="all">Any payment</option>
+              <option value="paid">Paid</option>
+              <option value="unpaid">Not paid</option>
+            </select>
+            <label className="row gap-xs muted xs">From <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="row gap-xs muted xs">To <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
           </div>
-          {(orders.data || []).map((order) => {
-            const isExpanded = expanded.has(order.id);
-            const subtotal = order.subtotal || order.total || 0;
-            const customer = order.customer_email || '—';
-            const address = order.shipping_address || order.shippingAddress || '—';
-
-            // Format line items for detailed view
-            const items = order.items || [];
-
-            return (
-              <div key={order.id} className="table-row-group">
-                <div className={`table-row ${isExpanded ? 'active' : ''}`} onClick={() => toggleExpand(order.id)} style={{ cursor: 'pointer' }}>
-                  <span>{isExpanded ? '−' : '+'}</span>
-                  <span className="mono"><strong>{order.id.slice(0, 8).toUpperCase()}</strong></span>
-                  <span>{customer}</span>
-                  <span className="muted truncate">{address}</span>
-                  <span>{formatCurrency(subtotal)}</span>
-                  <span className="inline" onClick={(e) => e.stopPropagation()}>
-                    <StatusPill value={order.status} />
-                    {role === 'vendor' ? null : (
-                      <select
-                        className="input subtle small-select"
-                        value={order.status || 'pending'}
-                        onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                        disabled={updating === order.id}
-                      >
-                        {ORDER_STATUSES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                    )}
-                  </span>
-                  <span>
-                    <StatusPill value={order.payment_status} />
-                  </span>
-                  <span>{formatDateTime(order.created_at || order.createdAt)}</span>
-                </div>
-
-                {isExpanded && (
-                  <div className="order-details-pane">
-                    <div className="grid two gap-lg">
-                      <div className="stack gap-sm">
-                        <p className="eyebrow">Order Items</p>
-                        <div className="list">
-                          {items.map((item, idx) => (
-                            <div key={idx} className="list-item inline between">
-                              <div className="inline gap-sm">
-                                <span className="pill subtle mono">{item.quantity}x</span>
-                                <div>
-                                  <div className="font-bold">{item.product_name || 'Generic Item'}</div>
-                                  <div className="muted xs">{item.color} / {item.size}</div>
-                                </div>
-                              </div>
-                              <div className="mono">{formatCurrency(item.line_total)}</div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="stack gap-sm">
-                        <p className="eyebrow">Shipping & Contact</p>
-                        <div className="card subtle">
-                          <p><strong>Customer:</strong> {order.customer_email}</p>
-                          <p><strong>Phone:</strong> {order.customer_phone || 'N/A'}</p>
-                          <p><strong>Address:</strong><br /> {address}</p>
-                        </div>
-                        {order.coupon_code && (
-                          <div className="pill info self-start">
-                            Promo Used: {order.coupon_code} (-{formatCurrency(order.discount_amount)})
-                          </div>
-                        )}
-                        <button className="btn ghost small self-start mt-md" onClick={() => printReceipt(order)}>
-                          <Printer size={14} /> Print Receipt
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {orders.isLoading ? <div className="empty">Loading orders…</div> : null}
-          {!orders.isLoading && (orders.data || []).length === 0 ? (
-            <div className="empty">No orders found.</div>
-          ) : null}
         </div>
+
+        {orders.isLoading ? (
+          <SkeletonRows rows={6} />
+        ) : orders.isError ? (
+          <ErrorState error={orders.error} onRetry={() => orders.refetch()} />
+        ) : !list.length ? (
+          <EmptyState icon={Receipt} title="No orders yet" message="When customers buy from the app, their orders appear here." />
+        ) : !filtered.length ? (
+          <EmptyState icon={Search} title="No matching orders" message="Try a different search, status or date range." compact />
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Items</th>
+                  <th className="num">{isAdmin ? 'Total' : 'Your amount'}</th>
+                  <th>Payment</th>
+                  <th>Status</th>
+                  <th>Placed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((o) => (
+                  <tr key={o.id} className="clickable" onClick={() => setOpenId(o.id)}>
+                    <td className="mono font-bold nowrap">#{shortId(o.id)}</td>
+                    <td>
+                      <div className="truncate" style={{ maxWidth: 220 }}>{o.customer_email || '—'}</div>
+                      {o.customer_phone ? <div className="muted xs">{o.customer_phone}</div> : null}
+                    </td>
+                    <td>
+                      <div className="truncate" style={{ maxWidth: 220 }}>{o.items.map((i) => i.product_name).join(', ') || '—'}</div>
+                      <div className="muted xs">{o.itemCount} item{o.itemCount === 1 ? '' : 's'}</div>
+                    </td>
+                    <td className="num font-bold">{formatCurrency(o.amount)}</td>
+                    <td><StatusPill value={o.payment_status} label={paymentLabel(o.payment_status)} /></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div className="row gap-sm">
+                        <StatusPill value={o.status} />
+                        {renderStatusSelect(o)}
+                      </div>
+                    </td>
+                    <td className="nowrap muted">{formatDateTime(o.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
+
+      {open ? (
+        <OrderDetails
+          order={open}
+          isAdmin={isAdmin}
+          onClose={() => setOpenId(null)}
+          footerExtra={
+            <label className="row gap-sm small-text" style={{ marginRight: 'auto' }}>
+              Status {renderStatusSelect(open)}
+            </label>
+          }
+        />
+      ) : null}
     </div>
   );
 }
