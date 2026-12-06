@@ -38,6 +38,22 @@ function text(field, value, max) {
   return str;
 }
 
+// Instagram: accepts "@name", "name" or an instagram.com profile link and
+// returns the bare username ("name"), which the app turns into a link.
+function instagram(field, value) {
+  if (isBlank(value)) return null;
+  let str = String(value).trim();
+  if (/instagram\.com/i.test(str)) {
+    const path = str.replace(/^[a-z]+:\/\//i, '').replace(/^[^/]*instagram\.com/i, '');
+    str = path.split(/[/?#]/).find((s) => s) || '';
+  }
+  str = str.replace(/^@+/, '').trim();
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(str)) {
+    throw new ValidationError(field, `${field} must be an Instagram username like @lavish or an instagram.com link`);
+  }
+  return str;
+}
+
 function number(field, value, { min = -Infinity, max = Infinity } = {}) {
   if (isBlank(value)) return null;
   const n = Number(value);
@@ -104,5 +120,5 @@ function httpError(status, message, code) {
 }
 
 module.exports = {
-  ValidationError, isBlank, phone, email, text, number, oneOf, stringList, colorSwatches, handle, httpError,
+  ValidationError, isBlank, phone, email, instagram, text, number, oneOf, stringList, colorSwatches, handle, httpError,
 };

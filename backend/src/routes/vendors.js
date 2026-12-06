@@ -22,6 +22,7 @@ const PROFILE_FIELDS = {
   contact_number: (val) => v.phone('contact_number', val),
   phone: (val) => v.phone('phone', val),
   email: (val) => v.email('email', val),
+  instagram: (val) => v.instagram('instagram', val),
   location_text: (val) => v.text('location_text', val, 300),
   latitude: (val) => v.number('latitude', val, { min: -90, max: 90 }),
   longitude: (val) => v.number('longitude', val, { min: -180, max: 180 }),
@@ -82,12 +83,12 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
   db.transaction((exec) => {
     exec(
       `INSERT INTO vendors (id, name, description, rating, tags, logo_url, cover_image_url, status, created_at, updated_at,
-                            contact_number, phone, email, location_text, latitude, longitude)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                            contact_number, phone, email, location_text, latitude, longitude, instagram)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [vendorId, cleanName, cleanDescription, 5.0, JSON.stringify(Array.isArray(tags) ? tags : []),
         logo_url ? toRelative(logo_url) : null, cover_image_url ? toRelative(cover_image_url) : null, status, now, now,
         profile.contact_number ?? null, profile.phone ?? null, profile.email ?? null, profile.location_text ?? null,
-        profile.latitude ?? null, profile.longitude ?? null],
+        profile.latitude ?? null, profile.longitude ?? null, profile.instagram ?? null],
     );
     exec(
       'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)',

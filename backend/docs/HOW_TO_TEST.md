@@ -1,4 +1,4 @@
-# How to test the backend update (version 1.1.0)
+# How to test the backend update (version 1.2.0)
 
 You don't need to read code for this. Pick option A (quick, automatic) and/or option B (by hand).
 
@@ -8,12 +8,12 @@ You don't need to read code for this. Pick option A (quick, automatic) and/or op
    ```
    git clone https://github.com/geekytamer/lavish-backend---frontend.git
    cd lavish-backend---frontend
-   git checkout claude/project-thread-tnb6qd
+   git checkout claude/project-thread-k0vp6e
    cd backend
    npm install
    npm test
    ```
-3. At the end you should see `# pass 27` and `# fail 0`. These tests use a temporary practice database,
+3. At the end you should see `# pass 28` and `# fail 0`. These tests use a temporary practice database,
    never your real data, and fake Thawani responses, so no money moves.
 
 ## B. Try it by hand on a test copy of the server

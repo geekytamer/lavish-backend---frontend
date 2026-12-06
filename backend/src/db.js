@@ -414,6 +414,7 @@ function ensureColumns() {
     "ALTER TABLE vendors ADD COLUMN location_text TEXT",
     "ALTER TABLE vendors ADD COLUMN latitude REAL",
     "ALTER TABLE vendors ADD COLUMN longitude REAL",
+    "ALTER TABLE vendors ADD COLUMN instagram TEXT",
     "ALTER TABLE vendors ADD COLUMN status TEXT DEFAULT 'active'",
     "ALTER TABLE vendors ADD COLUMN status_reason TEXT",
     "ALTER TABLE vendors ADD COLUMN created_at TEXT",
