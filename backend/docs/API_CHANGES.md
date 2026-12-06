@@ -48,7 +48,7 @@ Disabled users: `403 {code: "ACCOUNT_DISABLED"}`.
 - `POST /api/auth/register` now stores `name` and `phone`.
 
 ### Merchant profile
-New nullable vendor fields: `contact_number`, `phone`, `email`, `location_text`, `latitude`, `longitude`,
+New nullable vendor fields: `contact_number`, `phone`, `email`, `location_text`, `latitude`, `longitude`, `instagram` (1.2.0),
 plus `status` (`pending | active | suspended`) and `status_reason` (admin/owner only).
 - `PATCH /api/vendors/:id` (owner or admin): key present → set, `""`/`null` → clear, absent → unchanged.
   Validation → `400 {error, field}`: phones 7–15 digits (optional `+`, spaces, dashes, dots, parentheses),
@@ -91,7 +91,7 @@ Shapes are documented in `src/lib/stats.js`; `revenueByDay` is zero-filled `[{da
 
 All schema changes run automatically at startup through the existing `ensureColumns()` mechanism and are additive:
 
-- `vendors`: + contact_number, phone, email, location_text, latitude, longitude, status (default 'active'), status_reason, created_at, updated_at
+- `vendors`: + contact_number, phone, email, location_text, latitude, longitude, instagram (1.2.0), status (default 'active'), status_reason, created_at, updated_at
 - `products`: + sku, status (default 'active'), color_swatches, created_at, updated_at
 - `users`: + name, phone, status (default 'active'), last_login_at
 - `orders`: + user_id, paid_at, stock_restored (default 0)

@@ -1,4 +1,4 @@
-import { validateEmail, validateLatLng, validatePhone } from './validation.js';
+import { validateEmail, validateInstagram, validateLatLng, validatePhone } from './validation.js';
 
 export const STORE_DESCRIPTION_LIMIT = 1000;
 
@@ -12,6 +12,7 @@ export function storeToForm(vendor = {}) {
     phone: vendor.phone || '',
     contact_number: vendor.contact_number || '',
     email: vendor.email || '',
+    instagram: vendor.instagram ? `@${vendor.instagram}` : '',
     location_text: vendor.location_text || '',
     latitude: vendor.latitude ?? '',
     longitude: vendor.longitude ?? '',
@@ -30,6 +31,8 @@ export function validateStore(form) {
   if (contact) errors.contact_number = contact;
   const email = validateEmail(form.email);
   if (email) errors.email = email;
+  const insta = validateInstagram(form.instagram);
+  if (insta) errors.instagram = insta;
   const loc = validateLatLng(form.latitude, form.longitude);
   if (loc) errors.latitude = loc;
   if (form.rating !== '' && form.rating != null && !(Number(form.rating) >= 0 && Number(form.rating) <= 5)) errors.rating = 'Rating must be between 0 and 5.';
@@ -48,6 +51,7 @@ export function storePayload(form, { isAdmin = false } = {}) {
     phone: form.phone.trim(),
     contact_number: form.contact_number.trim(),
     email: form.email.trim(),
+    instagram: form.instagram.trim(),
     location_text: form.location_text.trim(),
     latitude: num(form.latitude),
     longitude: num(form.longitude),

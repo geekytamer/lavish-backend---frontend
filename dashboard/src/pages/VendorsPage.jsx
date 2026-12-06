@@ -6,7 +6,7 @@ import { clsx } from 'clsx';
 import { useApiClient, uploadFile } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { IMAGE_SPECS } from '../lib/images.js';
-import { validateEmail, validatePhone } from '../lib/validation.js';
+import { validateEmail, validateInstagram, validatePhone } from '../lib/validation.js';
 import { Modal, ConfirmDialog } from '../components/Modal.jsx';
 import { ImageBox } from '../components/ImageBox.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
@@ -24,6 +24,7 @@ const emptyForm = {
   tags: [],
   phone: '',
   contact_email: '',
+  instagram: '',
   location_text: '',
 };
 
@@ -42,6 +43,7 @@ function validateNew(form) {
   if (form.password.length < 8) e.password = 'Use at least 8 characters, or press Generate.';
   if (validatePhone(form.phone)) e.phone = validatePhone(form.phone);
   if (validateEmail(form.contact_email)) e.contact_email = validateEmail(form.contact_email);
+  if (validateInstagram(form.instagram)) e.instagram = validateInstagram(form.instagram);
   return e;
 }
 
@@ -93,6 +95,7 @@ export function VendorsPage() {
       };
       if (form.phone.trim()) body.phone = form.phone.trim();
       if (form.contact_email.trim()) body.contact_email = form.contact_email.trim();
+      if (form.instagram.trim()) body.instagram = form.instagram.trim();
       if (form.location_text.trim()) body.location_text = form.location_text.trim();
       if (images.logo) body.logo_url = await uploadFile(api, images.logo.file);
       if (images.cover) body.cover_image_url = await uploadFile(api, images.cover.file);
@@ -361,6 +364,11 @@ export function VendorsPage() {
                   {shown.contact_email ? <span className="field-error">{shown.contact_email}</span> : null}
                 </label>
               </div>
+              <label className="label">
+                Instagram
+                <input className={clsx('input', shown.instagram && 'invalid')} autoCapitalize="none" spellCheck={false} placeholder="@store or instagram.com/store" value={form.instagram} onChange={(e) => set({ instagram: e.target.value })} />
+                {shown.instagram ? <span className="field-error">{shown.instagram}</span> : null}
+              </label>
               <label className="label">
                 Area or address
                 <input className="input" maxLength={300} placeholder="e.g. Al Khuwair, Muscat" value={form.location_text} onChange={(e) => set({ location_text: e.target.value })} />

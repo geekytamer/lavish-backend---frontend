@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  AtSign,
   Edit,
   ExternalLink,
   Mail,
@@ -22,7 +23,7 @@ import { useApp } from '../context/app-context.js';
 import { useToast } from '../context/toast-context.js';
 import { fetchVendorStats } from '../lib/stats.js';
 import { storePayload, storeToForm } from '../lib/storeForm.js';
-import { mapsLink, telHref } from '../lib/validation.js';
+import { instagramLink, mapsLink, telHref } from '../lib/validation.js';
 import { productImage, productSku } from '../lib/catalog.js';
 import { formatCurrency, formatDate, shortId } from '../lib/formatters.jsx';
 import { StatCard } from '../components/StatCard.jsx';
@@ -137,7 +138,8 @@ export function VendorProfilePage() {
 
   const mapUrl = mapsLink(vendor.latitude, vendor.longitude, vendor.location_text);
   const whatsapp = vendor.contact_number ? `https://wa.me/${String(vendor.contact_number).replace(/\D/g, '')}` : '';
-  const hasContact = vendor.phone || vendor.contact_number || vendor.email || vendor.location_text || mapUrl;
+  const instaUrl = instagramLink(vendor.instagram);
+  const hasContact = vendor.phone || vendor.contact_number || vendor.email || instaUrl || vendor.location_text || mapUrl;
 
   return (
     <div className="stack gap-lg">
@@ -206,6 +208,7 @@ export function VendorProfilePage() {
               {vendor.phone ? <ContactRow icon={Phone} label="Phone" value={vendor.phone} href={telHref(vendor.phone)} action="Call" /> : null}
               {vendor.contact_number ? <ContactRow icon={MessageCircle} label="Contact number" value={vendor.contact_number} href={whatsapp} action="WhatsApp" external /> : null}
               {vendor.email ? <ContactRow icon={Mail} label="Email" value={vendor.email} href={`mailto:${vendor.email}`} action="Email" /> : null}
+              {instaUrl ? <ContactRow icon={AtSign} label="Instagram" value={`@${vendor.instagram}`} href={instaUrl} action={<><ExternalLink size={13} /> Open</>} external /> : null}
               {vendor.location_text || mapUrl ? (
                 <ContactRow icon={MapPin} label="Location" value={vendor.location_text || `${vendor.latitude}, ${vendor.longitude}`} href={mapUrl} action={<><ExternalLink size={13} /> Map</>} external />
               ) : null}

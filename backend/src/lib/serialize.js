@@ -21,7 +21,7 @@ function serializeVendor(row, req, { full = false } = {}) {
     status: row.status || 'active',
   };
   // Empty contact fields are returned as null so clients can simply hide them.
-  ['contact_number', 'phone', 'email', 'location_text', 'description'].forEach((k) => {
+  ['contact_number', 'phone', 'email', 'instagram', 'location_text', 'description'].forEach((k) => {
     if (k in out && (out[k] == null || String(out[k]).trim() === '')) out[k] = null;
   });
   if (!full) delete out.status_reason;

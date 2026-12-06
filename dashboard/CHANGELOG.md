@@ -1,5 +1,12 @@
 # Dashboard changelog
 
+## 1.3.0 (2026-12-06)
+Needs backend 1.2.0. Matches customer app 1.5.0.
+
+**New**
+- Store profile: Instagram field (type @name or paste the profile link), checked as you type. Shown on the store page with an Open button, and as the Instagram icon on the store page in the app.
+- New store form (admin): optional Instagram.
+
 ## 1.2.0 (2026-12-01)
 Needs backend 1.1.0.
 

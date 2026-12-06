@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Camera, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
+import { AtSign, Camera, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -189,6 +189,12 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
             <div className={clsx('input-group')}>
               <span className="input-addon"><Mail size={15} /></span>
               <input className={clsx('input', shown.email && 'invalid')} type="email" inputMode="email" value={form.email} placeholder="store@example.com" onChange={(e) => set({ email: e.target.value })} />
+            </div>
+          </Field>
+          <Field label="Instagram" error={shown.instagram} hint="Your username, e.g. @lavish, or paste your profile link. Shown as an icon on your store page in the app.">
+            <div className={clsx('input-group')}>
+              <span className="input-addon"><AtSign size={15} /></span>
+              <input className={clsx('input', shown.instagram && 'invalid')} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.instagram} placeholder="@yourstore" onChange={(e) => set({ instagram: e.target.value })} />
             </div>
           </Field>
         </section>

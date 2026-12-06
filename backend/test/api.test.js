@@ -142,6 +142,23 @@ test('merchant contact fields: validation, update, clear, no cross-store edits',
   assert.strictEqual(pub.body.vendor.location_text, 'Muscat');
 });
 
+test('store Instagram: accepts @name, name or link, stores the username, clears', async () => {
+  const bad = await call('PATCH', '/api/vendors/v-a', { token: tokens.vendorA, body: { instagram: 'not a handle!' } });
+  assert.strictEqual(bad.status, 400);
+  assert.strictEqual(bad.body.field, 'instagram');
+  for (const input of ['@lavish.oman', 'lavish.oman', 'https://www.instagram.com/lavish.oman/?hl=en', 'instagram.com/lavish.oman']) {
+    const res = await call('PATCH', '/api/vendors/v-a', { token: tokens.vendorA, body: { instagram: input } });
+    assert.strictEqual(res.status, 200, input);
+    assert.strictEqual(res.body.vendor.instagram, 'lavish.oman', input);
+  }
+  const pub = await call('GET', '/api/vendors/v-a');
+  assert.strictEqual(pub.body.vendor.instagram, 'lavish.oman');
+  const list = await call('GET', '/api/vendors');
+  assert.strictEqual(list.body.vendors.find((x) => x.id === 'v-a').instagram, 'lavish.oman');
+  const cleared = await call('PATCH', '/api/vendors/v-a', { token: tokens.vendorA, body: { instagram: '' } });
+  assert.strictEqual(cleared.body.vendor.instagram, null);
+});
+
 test('product SKU is generated, unique per store, and kept on edit', async () => {
   const p1 = await call('POST', '/api/products', { token: tokens.vendorA, body: { name: 'Top', price: 5, sizes: ['S', 'M', 's', 'XL'], colorSwatches: [{ name: 'Navy', hex: '#1f2a44' }] } });
   assert.strictEqual(p1.status, 201);

@@ -52,3 +52,25 @@ export const mapsLink = (lat, lng, text) => {
   }
   return text ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text)}` : '';
 };
+
+// Instagram: "@name", "name" or an instagram.com link -> bare username, or
+// null when it is not a valid Instagram username. Mirrors the API and the app.
+export function instagramUsername(value) {
+  let v = (value || '').trim();
+  if (!v) return '';
+  if (/instagram\.com/i.test(v)) {
+    const path = v.replace(/^[a-z]+:\/\//i, '').replace(/^[^/]*instagram\.com/i, '');
+    v = path.split(/[/?#]/).find((s) => s) || '';
+  }
+  v = v.replace(/^@+/, '').trim();
+  return /^[A-Za-z0-9._]{1,30}$/.test(v) ? v : null;
+}
+
+export function validateInstagram(value) {
+  return instagramUsername(value) === null ? 'Enter an Instagram username like @lavish, or paste your profile link.' : '';
+}
+
+export function instagramLink(value) {
+  const name = instagramUsername(value);
+  return name ? `https://www.instagram.com/${name}/` : '';
+}
