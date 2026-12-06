@@ -29,6 +29,22 @@ const config = {
     process.env.APP_STORE_IOS_URL ||
     "https://apps.apple.com/app/id000000000",
   resendApiKey: process.env.RESEND_API_KEY || "re_placeholder_key",
+  // Thawani environment. Defaults to the UAT (test) gateway, which is what the
+  // code has always used. Set THAWANI_ENV=production (or THAWANI_BASE_URL) only
+  // when live keys are configured.
+  thawaniEnv: (process.env.THAWANI_ENV || 'uat').toLowerCase(),
+  thawaniBaseUrl: (
+    process.env.THAWANI_BASE_URL ||
+    ((process.env.THAWANI_ENV || 'uat').toLowerCase() === 'production'
+      ? 'https://checkout.thawani.om'
+      : 'https://uatcheckout.thawani.om')
+  ).replace(/\/$/, ''),
+  // Optional JWT lifetime (e.g. "30d"). Unset = tokens don't expire, which
+  // matches existing behaviour so app users aren't logged out on deploy.
+  // Revocation still works: every request re-checks the user in the DB.
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || null,
 };
+
+config.usingDefaultJwtSecret = !process.env.JWT_SECRET;
 
 module.exports = config;
