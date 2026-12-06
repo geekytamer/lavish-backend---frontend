@@ -24,7 +24,10 @@ function serializeVendor(row, req, { full = false } = {}) {
   ['contact_number', 'phone', 'email', 'instagram', 'location_text', 'description'].forEach((k) => {
     if (k in out && (out[k] == null || String(out[k]).trim() === '')) out[k] = null;
   });
-  if (!full) delete out.status_reason;
+  if (!full) {
+    delete out.status_reason;
+    delete out.commission_rate; // business terms: admin and the store only
+  }
   return out;
 }
 

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  BarChart3,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -22,6 +23,7 @@ import { version as appVersion } from '../../package.json';
 const adminNav = [
   { section: 'Overview' },
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/statistics', label: 'Statistics', icon: BarChart3 },
   { to: '/analytics', label: 'Analytics', icon: Activity },
   { section: 'Sales' },
   { to: '/orders', label: 'Orders', icon: Receipt },
@@ -49,6 +51,7 @@ const vendorNav = [
 ];
 
 const titles = {
+  '/statistics': 'Statistics',
   '/': 'Dashboard',
   '/orders': 'Orders',
   '/invoices': 'Invoices',

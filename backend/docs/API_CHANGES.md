@@ -109,3 +109,9 @@ Existing stores and products default to `active`, so nothing disappears from the
 2. Keep `THAWANI_ENV=uat` until live Thawani keys are configured; then set `THAWANI_ENV=production` with the live keys.
 3. `PUBLIC_URL` must be the public API origin so Thawani return URLs work.
 4. Optionally run `node scripts/backfill-skus.js` (dry run) then `--apply`.
+
+## 1.3.0 additions (admin statistics and home layout)
+See `backend/CHANGELOG.md` 1.3.0 for the endpoint list. Commission is a % of each store's paid product sales
+(line totals, before promo-code discounts); store earnings = sales − commission; "still owed" = all-time earnings − paid payouts.
+Visits per day exist only from this version on; older visits remain in the all-time `vendors.clicks` / `products.clicks` counters.
+Schema: `analytics_daily(day, entity_type, entity_id, action, count)` and `vendors.commission_rate REAL NULL`, both created at startup.

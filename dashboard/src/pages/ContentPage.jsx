@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CalendarRange, Edit, Eye, Hash, Image as ImageIcon, LayoutGrid, LayoutTemplate, Megaphone, MousePointerClick,
+  CalendarRange, ChevronDown, ChevronUp, Edit, Eye, Hash, Image as ImageIcon, LayoutGrid, LayoutTemplate, Megaphone, MousePointerClick,
   Pause, Play, Plus, Save, Tags, Trash2, Upload,
 } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -90,6 +90,30 @@ const ctr = (p) => (p.impressions > 0 ? `${((p.clicks / p.impressions) * 100).to
 const sortOf = (x) => x.sort_order ?? x.sortOrder ?? 0;
 const imageOf = (x) => x.image_url || x.imageUrl || '';
 
+const SECTION_META = {
+  banners: { label: 'Banners (ads)', ar: 'الإعلانات', hint: 'Live campaigns', titled: false },
+  categories: { label: 'Shop by category', ar: 'تسوق حسب الفئة', hint: 'Category tiles', titled: true },
+  brands: { label: 'Featured brands', ar: 'علامات مميزة', hint: 'Stores you pick', titled: true },
+  featured: { label: 'Featured items', ar: 'منتجات مميزة', hint: 'Products you pick', titled: true },
+  new_arrivals: { label: 'New arrivals', ar: 'وصل حديثاً', hint: 'Newest products. Keeps loading as people scroll, so best kept last', titled: true },
+};
+const DEFAULT_SECTIONS = Object.keys(SECTION_META).map((key) => ({ key, visible: true, titleEn: '', titleAr: '' }));
+
+function normalizeSections(settings) {
+  const list = Array.isArray(settings?.sections) && settings.sections.length ? settings.sections : DEFAULT_SECTIONS;
+  const out = list.filter((sec) => SECTION_META[sec.key]).map((sec) => ({
+    key: sec.key, visible: sec.visible !== false, titleEn: sec.titleEn || '', titleAr: sec.titleAr || '',
+  }));
+  Object.keys(SECTION_META).forEach((key) => {
+    if (!out.some((sec) => sec.key === key)) out.push({ key, visible: true, titleEn: '', titleAr: '' });
+  });
+  if (!Array.isArray(settings?.sections)) {
+    const na = out.find((sec) => sec.key === 'new_arrivals');
+    na.visible = settings?.newArrivalsEnabled !== false;
+  }
+  return out;
+}
+
 export function ContentPage() {
   const api = useApiClient();
   const qc = useQueryClient();
@@ -137,22 +161,32 @@ export function ContentPage() {
   /* ---------------- Home layout ---------------- */
   const [brandIds, setBrandIds] = useState([]);
   const [productIds, setProductIds] = useState([]);
-  const [newArrivals, setNewArrivals] = useState(true);
+  const [sections, setSections] = useState(DEFAULT_SECTIONS);
   const [homeDirty, setHomeDirty] = useState(false);
   const [syncedHome, setSyncedHome] = useState(null);
   if (homeQ.data && homeQ.data !== syncedHome) {
     setSyncedHome(homeQ.data);
     setBrandIds((homeQ.data.featuredVendors || []).map((v) => v.id));
     setProductIds((homeQ.data.featuredProducts || []).map((p) => p.id));
-    setNewArrivals(homeQ.data.settings?.newArrivalsEnabled !== false);
+    setSections(normalizeSections(homeQ.data.settings));
     setHomeDirty(false);
   }
   const dirty = (setter) => (v) => { setter(v); setHomeDirty(true); };
+  const editSection = (i, patch) => dirty(setSections)(sections.map((sec, j) => (j === i ? { ...sec, ...patch } : sec)));
+  const moveSection = (i, dir) => {
+    const j = i + dir;
+    if (j < 0 || j >= sections.length) return;
+    const next = [...sections];
+    [next[i], next[j]] = [next[j], next[i]];
+    dirty(setSections)(next);
+  };
+
   const saveHome = useMutation({
     mutationFn: async () => {
       await api.post('/content/featured-brands', { ids: brandIds });
       await api.post('/content/featured-products', { ids: productIds });
-      await api.patch('/content/home-settings', { newArrivalsEnabled: newArrivals });
+      const na = sections.find((sec) => sec.key === 'new_arrivals');
+      await api.patch('/content/home-settings', { sections, newArrivalsEnabled: na ? na.visible : true });
     },
     onSuccess: () => {
       setHomeDirty(false);
@@ -382,18 +416,71 @@ export function ContentPage() {
             </div>
             <div className="stack gap-sm">
               <span className="label">Featured items</span>
-              <p className="muted xs">Leave empty to hide this row.</p>
-              <CuratedPicker options={products} value={productIds} onChange={dirty(setProductIds)} getLabel={(p) => p.name} emptyHint="No featured items: the row is hidden." />
+              <p className="muted xs">Pick any product from any store. Leave empty to hide this row.</p>
+              <CuratedPicker options={products} value={productIds} onChange={dirty(setProductIds)} getLabel={(p) => (vendorName(p.vendor_id || p.vendorId) ? `${p.name} · ${vendorName(p.vendor_id || p.vendorId)}` : p.name)} emptyHint="No featured items: the row is hidden." />
             </div>
           </div>
           <div className="section-divider" />
-          <label className="switch">
-            <input type="checkbox" checked={newArrivals} onChange={(e) => dirty(setNewArrivals)(e.target.checked)} />
-            <span>
-              <strong>New arrivals</strong>
-              <span className="muted xs" style={{ display: 'block' }}>Show the newest products automatically in their own row.</span>
-            </span>
-          </label>
+          <div className="stack gap-sm">
+            <span className="label">Sections on the home screen</span>
+            <p className="muted xs">Top to bottom, the order shoppers see. Untick to hide a section. Titles are optional: leave empty to keep the app&apos;s own title.</p>
+            <div className="stack gap-sm">
+              {sections.map((sec, i) => {
+                const meta = SECTION_META[sec.key];
+                const note = sec.key === 'brands' && !brandIds.length ? 'Shows all brands (none picked)'
+                  : sec.key === 'featured' && !productIds.length ? 'Hidden until you pick items'
+                  : sec.key === 'banners' ? `${promos.filter((p) => p.status === 'active' && (p.location || 'home') === 'home').length} live banner(s)`
+                  : sec.key === 'categories' ? `${categories.length} categories` : meta.hint;
+                return (
+                  <div key={sec.key} className={clsx('curated-row home-section-row', !sec.visible && 'is-hidden')} style={{ flexWrap: 'wrap', opacity: sec.visible ? 1 : 0.6 }}>
+                    <span className="curated-index">{i + 1}</span>
+                    <label className="row gap-sm" style={{ minWidth: 170, flex: '1 1 170px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={sec.visible} onChange={(e) => editSection(i, { visible: e.target.checked })} aria-label={`Show ${meta.label}`} />
+                      <span className="stack" style={{ minWidth: 0 }}>
+                        <strong className="truncate">{meta.label}</strong>
+                        <span className="muted xs truncate">{sec.visible ? note : 'Hidden in the app'}</span>
+                      </span>
+                    </label>
+                    {meta.titled ? (
+                      <div className="row gap-xs" style={{ flex: '2 1 260px' }}>
+                        <input className="input" placeholder={`Title (English): ${meta.label}`} maxLength={60} value={sec.titleEn} onChange={(e) => editSection(i, { titleEn: e.target.value })} aria-label={`${meta.label} English title`} />
+                        <input className="input" dir="rtl" placeholder={`العنوان: ${meta.ar}`} maxLength={60} value={sec.titleAr} onChange={(e) => editSection(i, { titleAr: e.target.value })} aria-label={`${meta.label} Arabic title`} />
+                      </div>
+                    ) : null}
+                    <div className="inline gap-sm">
+                      <button type="button" className="icon-btn" onClick={() => moveSection(i, -1)} disabled={i === 0} title="Move up"><ChevronUp size={14} /></button>
+                      <button type="button" className="icon-btn" onClick={() => moveSection(i, 1)} disabled={i === sections.length - 1} title="Move down"><ChevronDown size={14} /></button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="muted xs">Order, hiding and titles need app version 1.5.1 or newer. Older apps still follow the New arrivals on/off.</p>
+          </div>
+          <div className="section-divider" />
+          <div className="stack gap-sm">
+            <span className="label">Preview</span>
+            <div className="home-preview">
+              {sections.filter((sec) => sec.visible).map((sec) => {
+                const meta = SECTION_META[sec.key];
+                const items = sec.key === 'brands' ? (brandIds.length ? brandIds.map(vendorName) : vendors.map((v) => v.name))
+                  : sec.key === 'featured' ? productIds.map((id) => products.find((p) => p.id === id)?.name)
+                  : sec.key === 'categories' ? categories.map((c) => c.name)
+                  : sec.key === 'banners' ? promos.filter((p) => p.status === 'active' && (p.location || 'home') === 'home').map((p) => p.title)
+                  : ['Newest products'];
+                if (sec.key === 'featured' && !productIds.length) return null;
+                return (
+                  <div key={sec.key} className="home-preview-section">
+                    <strong className="xs">{sec.titleEn || meta.label}</strong>
+                    <div className="home-preview-chips">
+                      {items.filter(Boolean).slice(0, 6).map((name, k) => <span key={k} className="pill subtle truncate" style={{ maxWidth: 140 }}>{name}</span>)}
+                      {!items.filter(Boolean).length ? <span className="muted xs">Empty: hidden in the app</span> : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </>
       )}
     </div>

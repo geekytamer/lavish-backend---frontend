@@ -20,6 +20,7 @@ const ContentPage = page(() => import('./pages/ContentPage.jsx'), 'ContentPage')
 const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
+const StatisticsPage = page(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
 const UsersPage = page(() => import('./pages/UsersPage.jsx'), 'UsersPage');
 
 function Home() {
@@ -46,6 +47,7 @@ export default function App() {
               </Route>
 
               <Route element={<RequireRole roles={['admin']} />}>
+                <Route path="/statistics" element={<StatisticsPage />} />
                 <Route path="/vendors" element={<VendorsPage />} />
                 <Route path="/vendors/:id" element={<VendorProfilePage />} />
                 <Route path="/payouts" element={<PayoutsPage />} />
