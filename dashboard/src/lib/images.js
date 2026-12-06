@@ -84,7 +84,13 @@ export const IMAGE_SPECS = {
     minHeight: 1000,
     maxWidth: 2400,
     maxHeight: 4200,
-    hint: 'Portrait 9:16 (like an Instagram Reel), e.g. 1080×1920. JPG/PNG/WebP, up to 5MB.',
+    hint: 'Full-screen portrait 9:16, like an Instagram Story: best size 1080×1920 px. JPG/PNG/WebP, up to 5MB.',
+    // Saved photos are scaled to fit this size (bigger photos are made smaller).
+    outputWidth: 1080,
+    outputHeight: 1920,
+    // Below this width the photo may look soft on big phones; we warn but allow.
+    goodWidth: 720,
+    maxPhotos: 10,
   },
 };
 
@@ -133,7 +139,9 @@ export async function validateImage(file, options = {}) {
 
 // Produce a cropped image File from a source object-URL and a pixel crop rect
 // (as returned by react-easy-crop's onCropComplete). Output is a JPEG File.
-export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg', mimeType = 'image/jpeg') {
+// If maxWidth/maxHeight are given, a bigger crop is scaled down to fit them
+// (keeping its shape), so uploads stay small and load fast in the app.
+export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg', mimeType = 'image/jpeg', { maxWidth, maxHeight } = {}) {
   const image = await new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -141,9 +149,13 @@ export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg
     img.src = imageSrc;
   });
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(cropPixels.width));
-  canvas.height = Math.max(1, Math.round(cropPixels.height));
+  let scale = 1;
+  if (maxWidth && cropPixels.width > maxWidth) scale = Math.min(scale, maxWidth / cropPixels.width);
+  if (maxHeight && cropPixels.height > maxHeight) scale = Math.min(scale, maxHeight / cropPixels.height);
+  canvas.width = Math.max(1, Math.round(cropPixels.width * scale));
+  canvas.height = Math.max(1, Math.round(cropPixels.height * scale));
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(
     image,
     cropPixels.x, cropPixels.y, cropPixels.width, cropPixels.height,

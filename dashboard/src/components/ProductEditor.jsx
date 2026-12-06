@@ -81,20 +81,39 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
+  const spec = IMAGE_SPECS.product;
   const pickImages = async (e) => {
-    const files = Array.from(e.target.files || []);
+    const picked = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!files.length) return;
+    if (!picked.length) return;
     setImageError('');
+    const room = spec.maxPhotos - form.images.length;
+    if (room <= 0) {
+      setImageError(`A product can have up to ${spec.maxPhotos} photos. Remove one to add another.`);
+      return;
+    }
+    const files = picked.slice(0, room);
     const added = [];
-    for (const file of files) {
+    for (const [i, file] of files.entries()) {
       try {
-        const cropped = await cropFile(file, { aspect: IMAGE_SPECS.product.aspect, cropShape: 'rect', label: 'Product image' });
+        const cropped = await cropFile(file, {
+          aspect: spec.aspect,
+          cropShape: 'rect',
+          label: 'Product photo',
+          hint: spec.hint,
+          maxWidth: spec.outputWidth,
+          maxHeight: spec.outputHeight,
+          goodWidth: spec.goodWidth,
+          step: files.length > 1 ? `${i + 1} of ${files.length}` : '',
+        });
         added.push({ file: cropped, preview: URL.createObjectURL(cropped) });
       } catch (err) {
         if (err.message !== 'cancelled') setImageError(err.message);
         break;
       }
+    }
+    if (picked.length > room) {
+      setImageError(`Only ${room} more photo${room === 1 ? '' : 's'} fit (max ${spec.maxPhotos}), so the rest were skipped.`);
     }
     if (added.length) setForm((f) => ({ ...f, images: [...f.images, ...added] }));
   };
@@ -228,12 +247,22 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
             </section>
 
             <section className="form-section">
-              <div className="form-section-title"><Images size={15} /> Images</div>
+              <div className="form-section-title row between">
+                <span className="row gap-xs"><Images size={15} /> Photos</span>
+                <span className="muted xs">{form.images.length} / {spec.maxPhotos}</span>
+              </div>
+              <div className="photo-spec">
+                <div className="photo-spec-frame" aria-hidden="true"><span>9:16</span></div>
+                <div>
+                  <strong>Full-screen photos (like an Instagram Story)</strong>
+                  <div className="muted xs">Best size <b>1080 × 1920 px</b> (portrait 9:16). You can add up to {spec.maxPhotos} photos. Any photo you pick opens a cropper so it fits 9:16 exactly.</div>
+                </div>
+              </div>
               <div className="image-tiles">
                 {form.images.map((img, idx) => (
                   <div key={img.preview || img.url} className="image-tile">
                     <ImageBox src={img.preview || img.url} rounded={0} style={{ width: '100%', height: '100%' }} />
-                    {idx === 0 ? <span className="cover-badge">Cover</span> : null}
+                    {idx === 0 ? <span className="cover-badge">Cover</span> : <span className="cover-badge num">{idx + 1}</span>}
                     <div className="tile-actions">
                       <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} aria-label="Move left" title={idx === 1 ? 'Make cover' : 'Move left'}>
                         {idx === 1 ? <Star size={13} /> : <ArrowLeft size={13} />}
@@ -247,15 +276,18 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                     </div>
                   </div>
                 ))}
-                <button type="button" className="image-tile add" onClick={() => fileRef.current?.click()} disabled={saving}>
-                  <span className="stack gap-xs" style={{ alignItems: 'center' }}>
-                    <ImagePlus size={20} />
-                    Add images
-                  </span>
-                </button>
+                {form.images.length < spec.maxPhotos ? (
+                  <button type="button" className="image-tile add" onClick={() => fileRef.current?.click()} disabled={saving}>
+                    <span className="stack gap-xs" style={{ alignItems: 'center' }}>
+                      <ImagePlus size={20} />
+                      Add photos
+                      <span className="xs muted">1080×1920</span>
+                    </span>
+                  </button>
+                ) : null}
               </div>
               <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={pickImages} />
-              <span className="field-hint">{IMAGE_SPECS.product.hint} The first image is the cover. New images upload when you save.</span>
+              <span className="field-hint">The first photo is the cover (shown on product cards). Use the arrows to change the order. New photos upload when you save.</span>
               {imageError ? <span className="field-error">{imageError}</span> : null}
             </section>
 
@@ -282,7 +314,7 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
           <aside className="editor-aside">
             <p className="eyebrow">Preview</p>
             <div className="preview-card">
-              <ImageBox src={coverSrc} rounded={0} style={{ width: '100%', aspectRatio: '4 / 5' }} />
+              <ImageBox src={coverSrc} rounded={0} style={{ width: '100%', aspectRatio: '9 / 16' }} />
               <div className="product-card-body">
                 <div className="row between gap-sm">
                   <span className="sku">{form.sku || editing?.sku || editing?.id || 'Auto SKU'}</span>

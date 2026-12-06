@@ -1,5 +1,22 @@
 # Dashboard changelog
 
+## 1.7.0 (2026-12-06)
+Needs backend 1.6.0. Works with app 1.5.2 (taller full-screen photos on the product page); older apps still show the photos fine.
+
+**Clear outlines everywhere (admin and store)**
+- Page background a touch greyer so white cards stand out; every card, field, button, tab bar, table and photo spot now has a visible edge.
+- Number cards have a coloured top line; card titles have a line under them.
+- Tables have a frame and a shaded header; rows you can click turn pink with a bar on the left when you point at them.
+- Sidebar: the open page has a pink bar; links show an edge when you point at them.
+- Icon-only buttons (edit, delete, arrows) show a small black label with what they do when you point at them.
+- Keyboard focus is always visible.
+
+**Full-screen product photos (9:16, like Instagram Story)**
+- Product editor shows a size guide: best size 1080 × 1920 px (portrait 9:16), up to 10 photos, with a counter (e.g. 3 / 10).
+- Every photo opens a taller cropper fixed to 9:16, shows "1 of 3" when you pick several, and warns if the chosen part is too small (blurry full screen).
+- Saved photos are scaled to at most 1080 × 1920, so they upload and load fast.
+- Photo tiles are numbered (Cover, 2, 3…); the preview shows the cover full height (9:16).
+
 ## 1.6.0 (2026-12-06)
 Needs backend 1.5.0. No app update needed (the app already pays once for items from several stores).
 
