@@ -1,6 +1,6 @@
-# How to test the dashboard update (version 1.3.0)
+# How to test the dashboard update (version 1.5.0)
 
-This dashboard version needs the backend from version 1.2.0 (same repository, `backend/` folder).
+This dashboard version needs the backend from version 1.4.0 (same repository, `backend/` folder).
 You don't need to read code. Follow the steps in order.
 
 ## 1. Start the practice backend (one terminal window)
@@ -9,7 +9,7 @@ You don't need to read code. Follow the steps in order.
    ```
    git clone https://github.com/geekytamer/lavish-backend---frontend.git
    cd lavish-backend---frontend
-   git checkout claude/project-thread-k0vp6e
+   git checkout claude/project-thread-cxy8ct
    cd backend
    npm install
    SEED_DEMO_DATA=1 DB_PATH=./practice.sqlite JWT_SECRET=test CORS_ORIGIN=http://localhost:5173 npm start
@@ -19,6 +19,8 @@ You don't need to read code. Follow the steps in order.
    `DB_PATH=./practice.sqlite npm run seed:users`
    This makes the admin `admin@lavish.test` / `changeme123` and one merchant per demo store,
    for example `v-atelier@lavish.test` / `vendor123`.
+4. Optional, to see the store charts filled in: `DB_PATH=./practice.sqlite npm run seed:activity`
+   adds about two months of DEMO orders, visits and reviews to the practice store "Atelier Nova" (only works on a practice database).
 
 The practice database only has sample data marked DEMO. Your real data is never touched.
 
@@ -30,7 +32,7 @@ VITE_API_BASE_URL=http://localhost:4000/api npm run dev
 ```
 (Windows PowerShell: `$env:VITE_API_BASE_URL="http://localhost:4000/api"; npm run dev`)
 
-Open http://localhost:5173 in your browser. The bottom of the left menu should say **Version 1.2.0**.
+Open http://localhost:5173 in your browser. The bottom of the left menu should say **Version 1.5.0**.
 
 ## 3. Check as the super admin (`admin@lavish.test` / `changeme123`)
 1. **Dashboard**: cards show revenue, orders, merchants and customers. With an empty practice database they show 0 and "No orders yet", never made-up numbers.
@@ -56,6 +58,8 @@ Open http://localhost:5173 in your browser. The bottom of the left menu should s
 6. Type `/users` at the end of the address bar. You should see "You don't have access to this page".
 7. Make the browser window narrow (or open it on your phone): the menu moves behind the ☰ button and nothing runs off the screen.
 8. **New in 1.3.0 (Instagram)**: **Store profile** → **Edit store** → type `bad name!` in **Instagram** and press Save. A red message appears. Now paste `https://www.instagram.com/atelier.muscat/` and Save. The contact card shows **Instagram @atelier.muscat** with an **Open** button that opens the Instagram page. Clear the field and save: the Instagram row disappears.
+
+9. **New in 1.5.0 (store dashboard)**: on **Dashboard**, tap **7 days**, **30 days**, **90 days**, **12 months**; the cards and chart change, and each card shows ▲ or ▼ with a % compared with the period before. Use the chart's drop-down to switch between Sales, Your earnings, Orders, Store visits and Product views. Tap a line in **Needs your attention** and it opens the right page. In **Running low**, tap a product and its editor opens. Check the funnel, Most viewed products, Who buys from you, reviews, and **Your money from Lavish** at the bottom.
 
 ## 5. A customer cannot use the dashboard
 Sign in with a customer account from the app. You should see "This account cannot access the dashboard".

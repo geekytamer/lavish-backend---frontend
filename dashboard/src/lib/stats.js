@@ -75,9 +75,9 @@ function orderCounts(orders) {
   };
 }
 
-export async function fetchVendorStats(api, vendorId) {
+export async function fetchVendorStats(api, vendorId, days = 30) {
   try {
-    return await api.get(`/vendors/${vendorId}/stats`);
+    return await api.get(`/vendors/${vendorId}/stats?days=${days}`);
   } catch (err) {
     if (!isMissingEndpoint(err)) throw err;
   }
@@ -184,4 +184,12 @@ export async function fetchAdminStats(api) {
     lowStockProducts: products.filter((p) => stockOf(p) < LOW_STOCK).slice(0, 6),
     _source: 'client',
   };
+}
+
+/** Change from the previous period, in %. null when there is nothing to compare. */
+export function percentChange(current, previous) {
+  const c = Number(current) || 0;
+  const p = Number(previous) || 0;
+  if (!p) return c ? null : 0;
+  return ((c - p) / p) * 100;
 }

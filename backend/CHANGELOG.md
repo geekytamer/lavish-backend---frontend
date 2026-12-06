@@ -2,6 +2,11 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.4.0 — 2026-12-06
+- Store dashboard numbers: `GET /vendors/:id/stats?days=7..365` (the store itself or admin) now also returns `period` and `previous` (sales, orders, items, buyers, earnings after commission, store visits, product views, add-to-cart, visit-to-order %) for the chosen period and the one before it, `traffic.byDay`, `mostViewed` products (views, carts, sold), `salesByCategory`, `stockAlerts` (active products with 5 or fewer left), `customers` (buyers and repeat buyers) and `rating` (average, 1-5 star counts, 3 latest reviews). Every query is limited to the store's own data; other stores get 403.
+- New practice-only script `npm run seed:activity` (needs DB_PATH, refuses data.sqlite) fills a demo store with orders, visits and reviews for testing.
+- Nothing in the database changes. Existing fields are unchanged.
+
 ## 1.3.0 — 2026-12-06
 - New: `GET /admin/insights?days=7..365` (admin): money (sales, commission, stores' share, delivery fees, tax, discounts, buyers), every store's numbers (orders, sales, commission, earnings, visits, visit-to-order %, all-time balance owed), app traffic per day (app opens, unique visitors, store visits, product views, add-to-cart), top stores and products by visits, ads totals and estimated ad income.
 - New: platform commission. `GET/PATCH /admin/settings { commissionRate }` (default %, starts at 0) and `PATCH /admin/vendors/:id/commission { commissionRate | null }` (store's own rate). Store stats (`/vendors/:id/stats`) now include `commission`, `earnings`, and the balance after commission. The rate is hidden from the public store list.

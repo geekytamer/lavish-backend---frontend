@@ -1,5 +1,17 @@
 # Dashboard changelog
 
+## 1.5.0 (2026-12-06)
+Needs backend 1.4.0. No app update needed.
+
+**Store (merchant) dashboard redesigned**
+- Pick 7 days, 30 days, 90 days or 12 months. The top cards show sales, earnings after the Lavish fee, paid orders and store visits, each with ▲/▼ % compared with the period before.
+- One chart with a picker: sales, earnings, orders, store visits or product views per day.
+- "Needs your attention" list: new orders, out-of-stock and draft products, missing store profile details. Each line opens the right page.
+- Visit-to-order funnel (store visits → product views → added to cart → paid orders), most viewed products, stock running low (tap to edit the product), buyers and repeat buyers, sales by category, reviews with star breakdown and latest comments, and a money summary (sales, Lavish fee, earnings, paid to you, still to be paid).
+- Store logo and approval status shown in the welcome banner.
+- Products page: links like `/products?edit=<id>` open that product's editor.
+- Vendors still only see their own store. Adding and editing products, orders, invoices and store profile work as before.
+
 ## 1.4.0 (2026-12-06)
 Needs backend 1.3.0. Matches customer app 1.5.1.
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Edit, LayoutGrid, List, Package, PackageCheck, Plus, Search, Trash2, Wallet } from 'lucide-react';
@@ -165,6 +165,17 @@ export function ProductsPage() {
     setForm(productToForm(product, role === 'vendor' ? vendorId : undefined));
     setEditorOpen(true);
   };
+
+  // Links like /products?edit=<id> (from the dashboard's stock alerts) open that product.
+  const editParam = params.get('edit');
+  useEffect(() => {
+    if (!editParam || !products.data) return;
+    const found = products.data.find((p) => String(p.id) === editParam);
+    params.delete('edit');
+    setParams(params, { replace: true });
+    if (found) openEdit(found);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editParam, products.data]);
 
   function closeEditor() {
     form.images.forEach((img) => img.preview && URL.revokeObjectURL(img.preview));
