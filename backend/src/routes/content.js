@@ -6,28 +6,68 @@ const { serializeVendor, serializeProduct } = require('../lib/serialize');
 const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
 const { estimateSpend, derivePromoStatus, isServable } = require('../lib/ads');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
+const { getSetting, setSetting } = require('../lib/settings');
 
 const router = express.Router();
 
 // ---------------------------------------------------------------------------
 // Serializers + settings helpers (home page curation)
 // ---------------------------------------------------------------------------
-function getSetting(db, key, fallback) {
-  const row = db.get('SELECT value FROM app_settings WHERE key = ?', [key]);
-  return row ? row.value : fallback;
-}
+// Home page sections, in the order the app shows them. The admin can reorder,
+// hide, and retitle each one (titles are optional, English and Arabic).
+const HOME_SECTION_KEYS = ['banners', 'categories', 'brands', 'featured', 'new_arrivals'];
 
-function setSetting(db, key, value) {
-  db.run(
-    'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-    [key, String(value)],
-  );
+function homeSections(db) {
+  let saved = [];
+  try {
+    saved = JSON.parse(getSetting(db, 'home_sections', '[]'));
+  } catch (e) {
+    saved = [];
+  }
+  if (!Array.isArray(saved)) saved = [];
+  const newArrivalsOn = getSetting(db, 'new_arrivals_enabled', '1') !== '0';
+  const out = [];
+  const seen = new Set();
+  saved.forEach((sec) => {
+    if (!sec || !HOME_SECTION_KEYS.includes(sec.key) || seen.has(sec.key)) return;
+    seen.add(sec.key);
+    out.push(sec);
+  });
+  // Sections missing from the saved list keep their default place at the end.
+  HOME_SECTION_KEYS.forEach((key) => {
+    if (!seen.has(key)) out.push({ key, visible: true });
+  });
+  return out.map((sec) => ({
+    key: sec.key,
+    // The older on/off switch for New arrivals stays the source of truth for it.
+    visible: sec.key === 'new_arrivals' ? newArrivalsOn : sec.visible !== false,
+    titleEn: typeof sec.titleEn === 'string' ? sec.titleEn : '',
+    titleAr: typeof sec.titleAr === 'string' ? sec.titleAr : '',
+  }));
 }
 
 function homeSettings(db) {
   return {
     newArrivalsEnabled: getSetting(db, 'new_arrivals_enabled', '1') !== '0',
+    sections: homeSections(db),
   };
+}
+
+function cleanSections(input) {
+  if (!Array.isArray(input)) return null;
+  const seen = new Set();
+  const out = [];
+  input.forEach((sec) => {
+    if (!sec || !HOME_SECTION_KEYS.includes(sec.key) || seen.has(sec.key)) return;
+    seen.add(sec.key);
+    out.push({
+      key: sec.key,
+      visible: sec.visible !== false,
+      titleEn: String(sec.titleEn || '').trim().slice(0, 60),
+      titleAr: String(sec.titleAr || '').trim().slice(0, 60),
+    });
+  });
+  return out;
 }
 
 // The public home feed only includes live stores/products; the admin curation
@@ -299,7 +339,14 @@ router.get('/home-settings', requireAuth(['admin']), (req, res) => {
 
 router.patch('/home-settings', requireAuth(['admin']), (req, res) => {
   const db = req.app.locals.db;
-  const { newArrivalsEnabled } = req.body || {};
+  const { newArrivalsEnabled, sections } = req.body || {};
+  if (sections != null) {
+    const clean = cleanSections(sections);
+    if (!clean) return res.status(400).json({ error: 'sections must be a list' });
+    setSetting(db, 'home_sections', JSON.stringify(clean));
+    const na = clean.find((sec) => sec.key === 'new_arrivals');
+    if (na && newArrivalsEnabled == null) setSetting(db, 'new_arrivals_enabled', na.visible ? '1' : '0');
+  }
   if (newArrivalsEnabled != null) {
     setSetting(db, 'new_arrivals_enabled', newArrivalsEnabled ? '1' : '0');
   }

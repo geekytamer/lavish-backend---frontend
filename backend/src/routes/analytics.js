@@ -1,8 +1,33 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
+const { bumpDaily, today } = require('../lib/traffic');
 
 const router = express.Router();
+
+// App opened (sent by the app on launch and when it comes back to the
+// foreground). Counts "opens" (at most one per device every 30 minutes) and
+// "visitors" (each device once per day). Devices are told apart by the
+// X-Client-Id header (a random id the app keeps), else by IP address.
+router.post('/app/open', (req, res) => {
+    if (!rateLimit(req)) return res.status(429).json({ error: 'Too many requests' });
+    const db = req.app.locals.db;
+    const client = clientId(req);
+    try {
+        let counted = false;
+        if (firstSeen(`app:open:${client}`, 30 * 60 * 1000)) {
+            bumpDaily(db, 'app', 'app', 'opens');
+            counted = true;
+        }
+        if (firstSeen(`app:visitor:${today()}:${client}`, 26 * 60 * 60 * 1000)) {
+            bumpDaily(db, 'app', 'app', 'visitors');
+        }
+        res.json({ ok: true, counted });
+    } catch (err) {
+        console.error('App open tracking failed', err);
+        res.status(500).json({ error: 'Could not record event' });
+    }
+});
 
 router.post('/:entityType/:id/:action', (req, res) => {
     const { entityType, id, action } = req.params;
@@ -28,7 +53,8 @@ router.post('/:entityType/:id/:action', (req, res) => {
     try {
         const table = entityType;
         // validEntities and validActions are strict allowlists, so this is safe from SQL injection
-        db.run(`UPDATE ${table} SET ${action} = COALESCE(${action}, 0) + 1 WHERE id = ?`, [id]);
+        const result = db.run(`UPDATE ${table} SET ${action} = COALESCE(${action}, 0) + 1 WHERE id = ?`, [id]);
+        if (result) bumpDaily(db, entityType, id, action);
         res.json({ ok: true });
     } catch (err) {
         console.error('Analytics update failed', err);

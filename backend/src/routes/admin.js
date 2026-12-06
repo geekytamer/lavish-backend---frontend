@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
-const { adminStats } = require('../lib/stats');
+const { adminStats, adminInsights } = require('../lib/stats');
+const { setSetting, defaultCommissionRate } = require('../lib/settings');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -29,6 +30,39 @@ router.get('/overview', v.handle(async (req, res) => {
 router.get('/stats', v.handle(async (req, res) => {
   const days = Math.min(Math.max(Number(req.query.days) || 30, 7), 365);
   res.json(adminStats(req.app.locals.db, { days }));
+}));
+
+// Full statistics for the admin Statistics page: money, every store, app
+// traffic and ads, for the last `days` days (see adminInsights in lib/stats.js).
+router.get('/insights', v.handle(async (req, res) => {
+  const days = Math.min(Math.max(Number(req.query.days) || 30, 7), 365);
+  res.json(adminInsights(req.app.locals.db, { days }));
+}));
+
+// Platform settings that only the admin controls.
+router.get('/settings', v.handle(async (req, res) => {
+  res.json({ commissionRate: defaultCommissionRate(req.app.locals.db) });
+}));
+
+router.patch('/settings', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const { commissionRate } = req.body || {};
+  if (commissionRate != null) {
+    const rate = v.number('commissionRate', commissionRate, { min: 0, max: 100 });
+    setSetting(db, 'commission_rate', rate);
+  }
+  res.json({ commissionRate: defaultCommissionRate(db) });
+}));
+
+// Give one store its own commission %, or `null` to use the platform default.
+router.patch('/vendors/:id/commission', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const existing = db.get('SELECT id FROM vendors WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Vendor not found' });
+  const raw = (req.body || {}).commissionRate;
+  const rate = raw == null || raw === '' ? null : v.number('commissionRate', raw, { min: 0, max: 100 });
+  db.run('UPDATE vendors SET commission_rate = ?, updated_at = ? WHERE id = ?', [rate, new Date().toISOString(), req.params.id]);
+  res.json({ id: req.params.id, commissionRate: rate, defaultRate: defaultCommissionRate(db) });
 }));
 
 module.exports = router;

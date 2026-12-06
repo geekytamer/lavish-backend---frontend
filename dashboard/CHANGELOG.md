@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.4.0 (2026-12-06)
+Needs backend 1.3.0. Matches customer app 1.5.1.
+
+**New**
+- Statistics page (admin, in the menu under Dashboard): pick 7 days, 30 days, 90 days or 12 months and see sales, your commission, stores' share, delivery fees, ad income, money still owed to stores, buyers, app visitors and opens, store visits and product views; a daily traffic chart; top stores by visits; top products by views; ads performance; and a table of every store (orders, sales, commission, earnings, visits, visit-to-order %, still owed) with search, sorting and CSV download.
+- Commission: tap "Your commission" to set the default %, or tap a store's % in the table to give it its own rate (empty = default).
+- Home layout (App content & ads → Home layout): put the home sections in any order, hide any of them, and give categories, brands, featured items and new arrivals your own English/Arabic titles. A preview shows what the app will show. Featured items list shows the store name next to each product.
+
 ## 1.3.0 (2026-12-06)
 Needs backend 1.2.0. Matches customer app 1.5.0.
 

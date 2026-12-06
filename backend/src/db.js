@@ -183,6 +183,19 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
+  // Daily activity counters (app opens, unique visitors, store visits,
+  // product views...) so the admin dashboard can chart traffic over time.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS analytics_daily (
+      day TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      count INTEGER DEFAULT 0,
+      PRIMARY KEY (day, entity_type, entity_id, action)
+    );
+  `);
+
   ensureColumns();
   ensureIndexes();
   seedIfNeeded();
@@ -431,6 +444,8 @@ function ensureColumns() {
     "ALTER TABLE orders ADD COLUMN user_id TEXT",
     "ALTER TABLE orders ADD COLUMN paid_at TEXT",
     "ALTER TABLE orders ADD COLUMN stock_restored INTEGER DEFAULT 0",
+    // --- 1.3.0: per-store commission override (NULL = platform default) ---
+    "ALTER TABLE vendors ADD COLUMN commission_rate REAL",
   ];
   statements.forEach((sql) => {
     try {
