@@ -4,7 +4,18 @@ import { clsx } from 'clsx';
  * KPI tile. `value` may be a node (e.g. formatted currency). Pass `loading`
  * to show a skeleton instead of a misleading zero while data loads.
  */
-export function StatCard({ label, value, hint, icon: Icon, tone = 'neutral', highlight = false, loading = false, onClick }) {
+function Delta({ value, label }) {
+  if (value == null) return <span className="delta new">New</span>;
+  const r = Math.round(value);
+  const dir = r > 0 ? 'up' : r < 0 ? 'down' : 'flat';
+  return (
+    <span className={clsx('delta', dir)} title={label}>
+      {dir === 'up' ? '▲' : dir === 'down' ? '▼' : '•'} {Math.abs(r)}%
+    </span>
+  );
+}
+
+export function StatCard({ label, value, hint, icon: Icon, tone = 'neutral', highlight = false, loading = false, onClick, delta, deltaLabel = 'vs the period before' }) {
   const finalTone = highlight ? (tone === 'neutral' ? 'accent' : tone) : tone;
   const Tag = onClick ? 'button' : 'div';
   return (
@@ -26,7 +37,12 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'neutral', hig
       ) : (
         <div className="stat-value">{value}</div>
       )}
-      {hint ? <div className="stat-hint truncate">{hint}</div> : null}
+      {hint || (delta !== undefined && !loading) ? (
+        <div className="stat-hint row gap-xs" style={{ minWidth: 0 }}>
+          {delta !== undefined && !loading ? <Delta value={delta} label={deltaLabel} /> : null}
+          {hint ? <span className="truncate">{hint}</span> : null}
+        </div>
+      ) : null}
     </Tag>
   );
 }

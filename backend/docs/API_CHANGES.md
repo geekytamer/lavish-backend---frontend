@@ -115,3 +115,8 @@ See `backend/CHANGELOG.md` 1.3.0 for the endpoint list. Commission is a % of eac
 (line totals, before promo-code discounts); store earnings = sales − commission; "still owed" = all-time earnings − paid payouts.
 Visits per day exist only from this version on; older visits remain in the all-time `vendors.clicks` / `products.clicks` counters.
 Schema: `analytics_daily(day, entity_type, entity_id, action, count)` and `vendors.commission_rate REAL NULL`, both created at startup.
+
+## 1.4.0 additions (store dashboard)
+`GET /vendors/:id/stats?days=N` gains `days`, `from`, `period`, `previous`, `traffic`, `customers`, `mostViewed`,
+`salesByCategory`, `stockAlerts` and `rating` (see `backend/CHANGELOG.md` 1.4.0). "previous" is the N days just before
+the period. Traffic counts come from `analytics_daily`, so visits before 1.3.0 are not in the daily numbers.

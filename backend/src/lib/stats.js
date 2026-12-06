@@ -116,6 +116,7 @@ function vendorStats(db, vendorId, { days = 30, now = new Date() } = {}) {
 
   const paidRevenue = round3(rev.revenue);
   const rate = commissionRateFor(db, vendorId);
+  const insights = vendorPeriodInsights(db, vendorId, { days, now, rate, dayList });
   const commission = round3((paidRevenue * rate) / 100);
   const earnings = round3(paidRevenue - commission);
   return {
@@ -140,6 +141,170 @@ function vendorStats(db, vendorId, { days = 30, now = new Date() } = {}) {
     revenueByDay: zeroFill(byDay, dayList),
     topProducts,
     recentActivity,
+    ...insights,
+  };
+}
+
+// Extra numbers for the store's own dashboard (1.4.0): this period compared
+// with the one before it, daily store traffic, the visit-to-order funnel,
+// most viewed products, sales by category, stock alerts and ratings.
+// Everything is filtered by vendorId, so a store only ever sees its own data.
+function vendorPeriodInsights(db, vendorId, { days, now, rate, dayList }) {
+  const from = dayList[0];
+  const prevFrom = lastNDays(days * 2, now)[0];
+  const ids = db.all('SELECT id, name, stock_quantity, status, category_id FROM products WHERE vendor_id = ?', [vendorId]);
+  const productById = Object.fromEntries(ids.map((p) => [p.id, p]));
+
+  const salesBetween = (start, end) => db.get(
+    `SELECT SUM(oi.line_total) AS sales, SUM(oi.quantity) AS items, COUNT(DISTINCT oi.order_id) AS orders,
+            COUNT(DISTINCT LOWER(o.customer_email)) AS customers
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      WHERE oi.vendor_id = ? AND o.payment_status = 'paid'
+        AND substr(o.created_at, 1, 10) >= ? AND (? IS NULL OR substr(o.created_at, 1, 10) < ?)`,
+    [vendorId, start, end, end],
+  ) || {};
+
+  // Traffic for this store: store page visits plus its products' views and carts.
+  const traffic = db.all(
+    `SELECT day, entity_type AS type, entity_id AS id, action, SUM(count) AS count
+       FROM analytics_daily
+      WHERE day >= ? AND ((entity_type = 'vendors' AND entity_id = ?)
+         OR (entity_type = 'products' AND entity_id IN (SELECT id FROM products WHERE vendor_id = ?)))
+      GROUP BY day, entity_type, entity_id, action`,
+    [prevFrom, vendorId, vendorId],
+  );
+  const byDay = Object.fromEntries(dayList.map((d) => [d, { date: d, storeVisits: 0, productViews: 0, carts: 0 }]));
+  const cur = { storeVisits: 0, productViews: 0, carts: 0 };
+  const prev = { storeVisits: 0, productViews: 0, carts: 0 };
+  const perProduct = {};
+  traffic.forEach((r) => {
+    let key = null;
+    if (r.type === 'vendors' && r.action === 'clicks') key = 'storeVisits';
+    if (r.type === 'products' && r.action === 'clicks') key = 'productViews';
+    if (r.type === 'products' && r.action === 'carts') key = 'carts';
+    if (!key) return;
+    if (r.day < from) { prev[key] += r.count; return; }
+    cur[key] += r.count;
+    if (byDay[r.day]) byDay[r.day][key] += r.count;
+    if (r.type === 'products') {
+      const pp = (perProduct[r.id] = perProduct[r.id] || { views: 0, carts: 0 });
+      pp[key === 'productViews' ? 'views' : 'carts'] += r.count;
+    }
+  });
+
+  const s = salesBetween(from, null);
+  const ps = salesBetween(prevFrom, from);
+  const sales = round3(s.sales);
+  const prevSales = round3(ps.sales);
+  const commission = round3((sales * rate) / 100);
+  const prevCommission = round3((prevSales * rate) / 100);
+
+  const repeat = db.get(
+    `SELECT COUNT(*) AS n FROM (
+       SELECT LOWER(o.customer_email) AS email
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE oi.vendor_id = ? AND o.payment_status = 'paid' AND o.customer_email IS NOT NULL
+        GROUP BY email HAVING COUNT(DISTINCT oi.order_id) > 1)`,
+    [vendorId],
+  )?.n || 0;
+  const allCustomers = db.get(
+    `SELECT COUNT(DISTINCT LOWER(o.customer_email)) AS n
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      WHERE oi.vendor_id = ? AND o.payment_status = 'paid'`,
+    [vendorId],
+  )?.n || 0;
+
+  const soldInPeriod = Object.fromEntries(db.all(
+    `SELECT oi.product_id AS id, SUM(oi.quantity) AS sold
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      WHERE oi.vendor_id = ? AND o.payment_status = 'paid' AND substr(o.created_at, 1, 10) >= ?
+      GROUP BY oi.product_id`,
+    [vendorId, from],
+  ).map((r) => [r.id, r.sold]));
+
+  const mostViewed = Object.entries(perProduct)
+    .filter(([id, v]) => productById[id] && v.views > 0)
+    .sort((a, b) => b[1].views - a[1].views)
+    .slice(0, 6)
+    .map(([id, v]) => ({
+      id,
+      name: productById[id].name,
+      views: v.views,
+      carts: v.carts,
+      sold: soldInPeriod[id] || 0,
+    }));
+
+  const salesByCategory = db.all(
+    `SELECT COALESCE(c.name, 'No category') AS cat, SUM(oi.line_total) AS sales, SUM(oi.quantity) AS items
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       LEFT JOIN products p ON p.id = oi.product_id
+       LEFT JOIN categories c ON c.id = p.category_id
+      WHERE oi.vendor_id = ? AND o.payment_status = 'paid' AND substr(o.created_at, 1, 10) >= ?
+      GROUP BY cat ORDER BY sales DESC LIMIT 6`,
+    [vendorId, from],
+  ).map((r) => ({ name: r.cat, sales: round3(r.sales), items: r.items }));
+
+  const stockAlerts = ids
+    .filter((p) => (p.status == null || p.status === 'active') && (Number(p.stock_quantity) || 0) <= LOW_STOCK)
+    .sort((a, b) => (Number(a.stock_quantity) || 0) - (Number(b.stock_quantity) || 0))
+    .slice(0, 8)
+    .map((p) => ({ id: p.id, name: p.name, stock: Number(p.stock_quantity) || 0 }));
+
+  const rating = db.get(
+    `SELECT COUNT(*) AS count, AVG(r.rating) AS average
+       FROM reviews r JOIN products p ON p.id = r.product_id WHERE p.vendor_id = ?`,
+    [vendorId],
+  ) || {};
+  const ratingBreakdown = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [n, 0]));
+  db.all(
+    `SELECT r.rating AS stars, COUNT(*) AS n FROM reviews r JOIN products p ON p.id = r.product_id
+      WHERE p.vendor_id = ? GROUP BY r.rating`,
+    [vendorId],
+  ).forEach((r) => { if (ratingBreakdown[r.stars] != null) ratingBreakdown[r.stars] = r.n; });
+  const latestReviews = db.all(
+    `SELECT r.id, r.rating, r.comment, r.user_name AS userName, r.created_at AS createdAt, p.name AS productName
+       FROM reviews r JOIN products p ON p.id = r.product_id
+      WHERE p.vendor_id = ? ORDER BY datetime(r.created_at) DESC LIMIT 3`,
+    [vendorId],
+  );
+
+  const totals = db.get('SELECT clicks FROM vendors WHERE id = ?', [vendorId]) || {};
+  const pct = (a, b) => (b ? round3((a / b) * 100) : 0);
+
+  return {
+    days,
+    from,
+    period: {
+      sales,
+      orders: s.orders || 0,
+      itemsSold: s.items || 0,
+      customers: s.customers || 0,
+      commission,
+      earnings: round3(sales - commission),
+      aov: s.orders ? round3(sales / s.orders) : 0,
+      ...cur,
+      conversion: pct(s.orders || 0, cur.storeVisits),
+    },
+    previous: {
+      sales: prevSales,
+      orders: ps.orders || 0,
+      itemsSold: ps.items || 0,
+      customers: ps.customers || 0,
+      earnings: round3(prevSales - prevCommission),
+      aov: ps.orders ? round3(prevSales / ps.orders) : 0,
+      ...prev,
+    },
+    traffic: { byDay: dayList.map((d) => byDay[d]), allTimeStoreVisits: totals.clicks || 0 },
+    customers: { total: allCustomers, repeat },
+    mostViewed,
+    salesByCategory,
+    stockAlerts,
+    rating: {
+      count: rating.count || 0,
+      average: rating.count ? Math.round(rating.average * 10) / 10 : 0,
+      breakdown: ratingBreakdown,
+      latest: latestReviews,
+    },
   };
 }
 

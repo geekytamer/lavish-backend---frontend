@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -9,6 +9,7 @@
     "test": "node --test",
     "lint": "echo \"Add your linter (eslint) here\"",
     "seed:users": "node scripts/seed-users.js",
+    "seed:activity": "node scripts/seed-demo-activity.js",
     "fix:media": "node scripts/normalize-media.js"
   },
   "keywords": [],
