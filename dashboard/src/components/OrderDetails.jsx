@@ -1,4 +1,6 @@
-import { FileText, Mail, MapPin, Phone, Printer } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { FileText, Mail, MapPin, Phone, Printer, Split } from 'lucide-react';
+import { useApiClient } from '../lib/api.js';
 import { Modal } from './Modal.jsx';
 import { StatusPill } from './StatusPill.jsx';
 import { formatCurrency, formatDateTime, shortId } from '../lib/formatters.jsx';
@@ -94,7 +96,79 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
           <div className="grand"><span>{isAdmin ? 'Total charged' : 'Your total'}</span><span>{formatCurrency(total)}</span></div>
           {!isAdmin ? <p className="muted xs">Your items only. Shipping, tax and discounts are handled by Lavish.</p> : null}
         </div>
+
+        <MoneySplit orderId={order.id} isAdmin={isAdmin} paid={order.payment_status === 'paid'} />
       </div>
     </Modal>
+  );
+}
+
+const payoutLabel = {
+  not_paid_yet: ['Customer has not paid', 'amber'],
+  to_pay: ['To pay', 'info'],
+  paid_out: ['Paid to store', 'success'],
+};
+
+/**
+ * Who gets what from this order. Admin: every store's share and what Lavish
+ * keeps. Store: only its own share after commission.
+ */
+function MoneySplit({ orderId, isAdmin, paid }) {
+  const api = useApiClient();
+  const q = useQuery({
+    queryKey: ['order-split', api.base, orderId],
+    queryFn: () => api.get(`/orders/${orderId}`).then((d) => d.order?.split || null),
+  });
+  const split = q.data;
+  if (q.isLoading || !split || !split.vendors?.length) return null;
+  return (
+    <div className="card subtle">
+      <div className="card-head">
+        <div>
+          <p className="eyebrow row gap-xs"><Split size={13} /> Money split</p>
+          <h3>{isAdmin ? (split.vendors.length > 1 ? `${split.vendors.length} stores in this order` : 'Store share') : 'Your share'}</h3>
+        </div>
+      </div>
+      <div className="data-table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              {isAdmin ? <th>Store</th> : null}
+              <th className="num">Sales</th>
+              <th className="num">Store discount</th>
+              <th className="num">Commission</th>
+              <th className="num">{isAdmin ? 'Store gets' : 'You get'}</th>
+              <th>Payout</th>
+            </tr>
+          </thead>
+          <tbody>
+            {split.vendors.map((v) => {
+              const [label, tone] = payoutLabel[v.payoutStatus] || [v.payoutStatus, 'info'];
+              return (
+                <tr key={v.vendorId}>
+                  {isAdmin ? <td className="font-bold truncate">{v.name}</td> : null}
+                  <td className="num">{formatCurrency(v.sales)}</td>
+                  <td className="num">{v.discount ? formatCurrency(-v.discount) : '—'}</td>
+                  <td className="num">{formatCurrency(-v.commission)} <span className="muted xs">({v.commissionRate}%)</span></td>
+                  <td className="num font-bold">{formatCurrency(v.net)}</td>
+                  <td><span className={`pill ${tone}`}>{label}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {isAdmin && split.lavish ? (
+        <div className="invoice-totals">
+          <div><span className="muted">Stores get</span><span>{formatCurrency(split.storesGet)}</span></div>
+          <div><span className="muted">Lavish commission</span><span>{formatCurrency(split.lavish.commission)}</span></div>
+          <div><span className="muted">Delivery fee</span><span>{formatCurrency(split.lavish.shipping)}</span></div>
+          <div><span className="muted">Tax</span><span>{formatCurrency(split.lavish.tax)}</span></div>
+          {split.lavish.discount ? <div><span className="muted">Lavish-wide discount</span><span>{formatCurrency(-split.lavish.discount)}</span></div> : null}
+          <div className="grand"><span>Lavish keeps</span><span>{formatCurrency(split.lavish.keeps)}</span></div>
+          {!paid ? <p className="muted xs">Nothing is owed until the customer has paid.</p> : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

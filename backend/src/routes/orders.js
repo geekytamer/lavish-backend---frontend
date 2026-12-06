@@ -5,6 +5,7 @@ const { serializeProduct } = require('../lib/serialize');
 const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
 const { sendStatusUpdate } = require('../services/email');
 const v = require('../lib/validate');
+const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
 
 const router = express.Router();
 
@@ -23,6 +24,11 @@ function groupReceipts(items) {
     receipts[item.vendor_id].subtotal += item.line_total;
   });
   return receipts;
+}
+
+// Internal money fields (commission, payout link) are only for admins/stores.
+function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, ...item }) {
+  return item;
 }
 
 function ownsOrder(user, order) {
@@ -61,7 +67,11 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
   items.forEach((item) => {
     (byOrder[item.order_id] = byOrder[item.order_id] || []).push(item);
   });
-  const formatted = orderRows.map((row) => ({ ...row, vendorReceipts: groupReceipts(byOrder[row.id] || []) }));
+  const admin = user && user.role === 'admin';
+  const formatted = orderRows.map((row) => {
+    const rowItems = byOrder[row.id] || [];
+    return { ...row, vendorReceipts: groupReceipts(admin ? rowItems : rowItems.map(customerItem)) };
+  });
   const total = totalRow?.count || 0;
   res.json({ orders: formatted, total, hasMore: offset + orderRows.length < total, nextOffset: offset + orderRows.length });
 }));
@@ -140,6 +150,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // store's items. Invalid coupons are ignored (as before) rather than failing.
   let discountAmount = 0;
   let appliedCoupon = null;
+  let couponVendorId = null;
   if (couponCode) {
     const coupon = db.get('SELECT * FROM coupons WHERE code = ? AND active = 1', [String(couponCode).toUpperCase()]);
     const expired = coupon?.expiry_date && new Date(coupon.expiry_date) < new Date();
@@ -151,6 +162,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
           : coupon.discount_value;
         discountAmount = round3(Math.max(0, Math.min(discountAmount, base)));
         appliedCoupon = coupon.code;
+        couponVendorId = coupon.vendor_id || null;
       }
     }
   }
@@ -160,6 +172,16 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   const taxAmount = round3(discountedSubtotal * TAX_RATE);
   const shippingFee = SHIPPING_FEES[shippingOption];
   const total = round3(discountedSubtotal + taxAmount + shippingFee);
+
+  // Freeze each store's commission % now, and give a store coupon's discount
+  // to that store's lines (a Lavish-wide coupon is paid by Lavish).
+  const rateFor = currentRates(db);
+  Object.entries(vendorReceipts).forEach(([vId, receipt]) => {
+    receipt.items.forEach((it) => { it.commissionRate = rateFor(vId); it.discountShare = 0; });
+  });
+  if (couponVendorId && discountAmount > 0 && vendorReceipts[couponVendorId]) {
+    allocateDiscount(vendorReceipts[couponVendorId].items, discountAmount);
+  }
 
   const user = req.user;
   const email = (customerEmail && String(customerEmail).trim()) || user?.email || '';
@@ -178,9 +200,11 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
           exec(
-            `INSERT INTO order_items (order_id, product_id, quantity, color, size, line_total, status, vendor_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [orderId, it.productId, it.quantity, it.color || null, it.size || null, it.lineTotal, 'pending', it.vendorId],
+            `INSERT INTO order_items (order_id, product_id, quantity, color, size, line_total, status, vendor_id,
+                                      commission_rate, discount_share)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [orderId, it.productId, it.quantity, it.color || null, it.size || null, it.lineTotal, 'pending', it.vendorId,
+              it.commissionRate, it.discountShare || 0],
           );
         });
       });
@@ -212,7 +236,11 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       paymentStatus: 'initiated',
       status: 'pending',
       createdAt: now,
-      vendorReceipts,
+      // Commission is internal: the customer only gets items and subtotals.
+      vendorReceipts: Object.fromEntries(Object.entries(vendorReceipts).map(([vId, r]) => [vId, {
+        subtotal: r.subtotal,
+        items: r.items.map(({ commissionRate: _r, discountShare: _s, ...it }) => it),
+      }])),
     },
   });
 }));
@@ -262,9 +290,18 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
       },
     });
   }
-  if (vendorView && !isAdmin(req) && !ownsOrder(user, orderRow)) {
-    items = items.filter((i) => i.vendor_id === user.vendorId);
+  if (isAdmin(req)) {
+    // One invoice for the customer; `split` shows each store's share and Lavish's.
+    return res.json({ order: { ...orderRow, items, vendorReceipts: groupReceipts(items), split: orderSplit(db, orderRow, items) } });
   }
+  if (vendorView && !ownsOrder(user, orderRow)) {
+    items = items.filter((i) => i.vendor_id === user.vendorId);
+    const split = orderSplit(db, orderRow, items, { forVendorId: user.vendorId });
+    // A store only sees its own part: never the customer's full total or other stores.
+    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, ...own } = orderRow;
+    return res.json({ order: { ...own, items, vendorReceipts: groupReceipts(items), split } });
+  }
+  items = items.map(customerItem);
   res.json({ order: { ...orderRow, items, vendorReceipts: groupReceipts(items) } });
 }));
 

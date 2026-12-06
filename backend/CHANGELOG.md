@@ -2,6 +2,14 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.5.0 — 2026-12-06
+- One order with items from several stores is still paid once (unchanged). New: every order line now keeps the store's commission % from the moment it was ordered, and a store coupon's discount is charged to that store's lines (a Lavish-wide coupon is paid by Lavish).
+- `GET /orders/:id`: admins get `split` (each store's sales, store discount, commission, what the store gets, payout status, and what Lavish keeps: commission + delivery + tax - Lavish discount). A store gets only its own lines and its own `split`, and no longer sees the customer's full total, tax or delivery fee. Customers never see commission fields.
+- New `GET /payouts/statement?period=week|month&date=YYYY-MM-DD` (admin: all stores, store: itself only): per store paid orders, sales, discount, commission, what it gets, already paid, to pay, and older unpaid money. Oman time, weeks start Monday. Only paid orders count; cancelled lines are left out.
+- New `POST /payouts/settle { vendorId, period, date, includeOlder?, reference?, note? }` (admin): records a paid payout for exactly the unpaid sales in that period and links them, so the same sale can never be paid twice. Setting such a payout to cancelled/failed frees its sales again.
+- New `GET /payouts/:id/lines`: the sales a payout covers (admin, or the store itself).
+- Database: new columns `order_items.commission_rate`, `discount_share`, `payout_id` and `payouts.period_type`, `period_start`, `period_end`, `sales`, `commission`, `items_count`, `reference`, `note` (added automatically; nothing existing changes). Older orders use the store's current commission %.
+
 ## 1.4.0 — 2026-12-06
 - Store dashboard numbers: `GET /vendors/:id/stats?days=7..365` (the store itself or admin) now also returns `period` and `previous` (sales, orders, items, buyers, earnings after commission, store visits, product views, add-to-cart, visit-to-order %) for the chosen period and the one before it, `traffic.byDay`, `mostViewed` products (views, carts, sold), `salesByCategory`, `stockAlerts` (active products with 5 or fewer left), `customers` (buyers and repeat buyers) and `rating` (average, 1-5 star counts, 3 latest reviews). Every query is limited to the store's own data; other stores get 403.
 - New practice-only script `npm run seed:activity` (needs DB_PATH, refuses data.sqlite) fills a demo store with orders, visits and reviews for testing.

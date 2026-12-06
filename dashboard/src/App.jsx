@@ -41,6 +41,7 @@ export default function App() {
               <Route path="/invoices" element={<InvoicesPage />} />
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/payouts" element={<PayoutsPage />} />
 
               <Route element={<RequireRole roles={['vendor']} />}>
                 <Route path="/vendor/profile" element={<VendorProfilePage />} />
@@ -50,7 +51,6 @@ export default function App() {
                 <Route path="/statistics" element={<StatisticsPage />} />
                 <Route path="/vendors" element={<VendorsPage />} />
                 <Route path="/vendors/:id" element={<VendorProfilePage />} />
-                <Route path="/payouts" element={<PayoutsPage />} />
                 <Route path="/content" element={<ContentPage />} />
                 <Route path="/coupons" element={<CouponsPage />} />
                 <Route path="/reviews" element={<ReviewsPage />} />
