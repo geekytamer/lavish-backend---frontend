@@ -47,6 +47,7 @@ const vendorNav = [
   { to: '/products', label: 'Products', icon: Package },
   { to: '/orders', label: 'Orders', icon: Receipt },
   { to: '/invoices', label: 'Invoices', icon: FileText },
+  { to: '/payouts', label: 'My payments', icon: Wallet },
   { to: '/vendor/profile', label: 'Store profile', icon: Store },
 ];
 

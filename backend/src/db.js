@@ -446,6 +446,18 @@ function ensureColumns() {
     "ALTER TABLE orders ADD COLUMN stock_restored INTEGER DEFAULT 0",
     // --- 1.3.0: per-store commission override (NULL = platform default) ---
     "ALTER TABLE vendors ADD COLUMN commission_rate REAL",
+    // --- 1.5.0: money split per store and period payouts ---
+    "ALTER TABLE order_items ADD COLUMN commission_rate REAL",
+    "ALTER TABLE order_items ADD COLUMN discount_share REAL DEFAULT 0",
+    "ALTER TABLE order_items ADD COLUMN payout_id TEXT",
+    "ALTER TABLE payouts ADD COLUMN period_type TEXT",
+    "ALTER TABLE payouts ADD COLUMN period_start TEXT",
+    "ALTER TABLE payouts ADD COLUMN period_end TEXT",
+    "ALTER TABLE payouts ADD COLUMN sales REAL",
+    "ALTER TABLE payouts ADD COLUMN commission REAL",
+    "ALTER TABLE payouts ADD COLUMN items_count INTEGER",
+    "ALTER TABLE payouts ADD COLUMN reference TEXT",
+    "ALTER TABLE payouts ADD COLUMN note TEXT",
   ];
   statements.forEach((sql) => {
     try {

@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.6.0 (2026-12-06)
+Needs backend 1.5.0. No app update needed (the app already pays once for items from several stores).
+
+**Orders from several stores and store payouts**
+- Order / invoice details: new "Money split" box. Admin sees every store in the order with sales, store discount, commission, what each store gets and whether it is paid to the store, plus what Lavish keeps. A store sees only its own share ("You get").
+- Payouts page redesigned: Weekly / Monthly switch with arrows to move between periods; cards for sales, Lavish commission, what stores get and what is still to pay; a table per store with a "Pay" button that records the payment (with bank reference and note) for exactly that period's sales; option to include older unpaid money; payment history with "Sales" (which orders a payout covers) and "Undo"; CSV export. Other payments (bonus/correction) are still possible.
+- Stores get a new "My payments" page: their weekly/monthly sales, commission, what they get, what is waiting, and the payments received.
+
 ## 1.5.0 (2026-12-06)
 Needs backend 1.4.0. No app update needed.
 
