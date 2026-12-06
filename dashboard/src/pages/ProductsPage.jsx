@@ -1,466 +1,394 @@
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, useMemo } from 'react';
-import { Trash2, Plus, Images, Edit, Search } from 'lucide-react';
-import { useApiClient } from '../lib/api.js';
-import { useApp } from '../context/AppContext.jsx';
+import { AlertTriangle, Edit, LayoutGrid, List, Package, PackageCheck, Plus, Search, Trash2, Wallet } from 'lucide-react';
+import { useApiClient, uploadFile } from '../lib/api.js';
+import { useApp } from '../context/app-context.js';
+import { useToast } from '../context/toast-context.js';
 import { formatCurrency } from '../lib/formatters.jsx';
-import { IMAGE_SPECS } from '../lib/images.js';
-import { Modal } from '../components/Modal.jsx';
-import { useImageCropper } from '../components/ImageCropper.jsx';
+import { LOW_STOCK, productImage, productSku, productStatus, stockOf } from '../lib/catalog.js';
 import { StatCard } from '../components/StatCard.jsx';
+import { StatusPill } from '../components/StatusPill.jsx';
+import { ImageBox } from '../components/ImageBox.jsx';
+import { ColorDots } from '../components/Pickers.jsx';
+import { SearchBox, Segmented } from '../components/Segmented.jsx';
+import { ConfirmDialog } from '../components/Modal.jsx';
+import { EmptyState, ErrorState, Skeleton } from '../components/States.jsx';
+import { ProductEditor } from '../components/ProductEditor.jsx';
+import { emptyProductForm, productToForm } from '../lib/productForm.js';
+
+function StockPill({ product }) {
+  const stock = stockOf(product);
+  if (stock <= 0) return <span className="pill danger">Out of stock</span>;
+  if (stock < LOW_STOCK) return <span className="pill amber">{stock} left</span>;
+  return <span className="pill success">{stock} in stock</span>;
+}
 
 export function ProductsPage() {
   const api = useApiClient();
-  const { role, vendorId } = useApp();
+  const { role, vendorId, isAdmin } = useApp();
+  const { notify } = useToast();
   const qc = useQueryClient();
-  const fileInputRef = useRef(null);
-  const [form, setForm] = useState({
-    vendorId: '',
-    categoryId: '',
-    name: '',
-    price: '',
-    description: '',
-    imageUrl: '',
-    gallery: [],
-    sizes: '',
-    colors: '',
-    tags: '',
-    stockQuantity: '',
-  });
-  const [pendingFiles, setPendingFiles] = useState([]);
-  const [previewUrls, setPreviewUrls] = useState([]);
-  const [imageError, setImageError] = useState('');
-  const [editing, setEditing] = useState(null);
-  const [showModal, setShowModal] = useState(false);
+  const [params, setParams] = useSearchParams();
+
   const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const [stockFilter, setStockFilter] = useState(params.get('stock') || 'all');
+  const [category, setCategory] = useState('');
+  const [vendorFilter, setVendorFilter] = useState('');
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem('lavish.productsView') || 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
 
-  useEffect(() => {
-    return () => previewUrls.forEach((url) => URL.revokeObjectURL(url));
-  }, [previewUrls]);
+  const [editorOpen, setEditorOpen] = useState(params.get('new') === '1');
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(() => emptyProductForm(role === 'vendor' ? vendorId : ''));
+  const [serverError, setServerError] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
 
+  const productsKey = ['products', api.base, role, vendorId];
   const products = useQuery({
-    queryKey: ['products', api.base, role, vendorId],
+    queryKey: productsKey,
     queryFn: () =>
-      role === 'vendor' && vendorId
-        ? api.get(`/products?vendorId=${vendorId}`).then((d) => d.products || [])
-        : api.get('/products').then((d) => d.products || []),
+      api.get(role === 'vendor' ? `/products?vendorId=${encodeURIComponent(vendorId)}` : '/products').then((d) => d.products || []),
   });
   const vendors = useQuery({
     queryKey: ['vendors', api.base],
     queryFn: () => api.get('/vendors').then((d) => d.vendors || []),
-    enabled: role !== 'vendor',
+    enabled: isAdmin,
   });
   const categories = useQuery({
     queryKey: ['categories', api.base],
     queryFn: () => api.get('/content/categories').then((d) => d.categories || []),
   });
 
+  const list = useMemo(() => products.data || [], [products.data]);
+  const vendorName = useMemo(() => Object.fromEntries((vendors.data || []).map((v) => [v.id, v.name])), [vendors.data]);
+  const categoryName = useMemo(() => Object.fromEntries((categories.data || []).map((c) => [c.id, c.name])), [categories.data]);
+
+  const insights = useMemo(() => {
+    const active = list.filter((p) => productStatus(p) === 'active').length;
+    const lowStock = list.filter((p) => stockOf(p) > 0 && stockOf(p) < LOW_STOCK).length;
+    const outOfStock = list.filter((p) => stockOf(p) <= 0).length;
+    const totalValue = list.reduce((sum, p) => sum + Number(p.price || 0) * stockOf(p), 0);
+    const byStatus = list.reduce((acc, p) => ({ ...acc, [productStatus(p)]: (acc[productStatus(p)] || 0) + 1 }), {});
+    return { count: list.length, active, lowStock, outOfStock, totalValue, byStatus };
+  }, [list]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return list.filter((p) => {
+      if (status !== 'all' && productStatus(p) !== status) return false;
+      if (category && (p.category_id || p.categoryId) !== category) return false;
+      if (vendorFilter && (p.vendor_id || p.vendorId) !== vendorFilter) return false;
+      if (stockFilter === 'out' && stockOf(p) > 0) return false;
+      if (stockFilter === 'low' && !(stockOf(p) > 0 && stockOf(p) < LOW_STOCK)) return false;
+      if (!q) return true;
+      return [p.name, p.sku, p.id, vendorName[p.vendor_id]].some((v) => (v || '').toLowerCase().includes(q));
+    });
+  }, [list, search, status, category, vendorFilter, stockFilter, vendorName]);
+
+  const setViewPersist = (v) => {
+    setView(v);
+    try {
+      localStorage.setItem('lavish.productsView', v);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const saveProduct = useMutation({
     mutationFn: async () => {
-      const uploadedUrls = [];
-      for (const file of pendingFiles) {
-        const res = await api.upload('/upload', file);
-        uploadedUrls.push(res.file?.url || res.file?.path);
+      // Upload new images first, keeping the order the merchant arranged.
+      const urls = [];
+      for (const img of form.images) {
+        urls.push(img.file ? await uploadFile(api, img.file) : img.url);
       }
       const payload = {
         vendorId: role === 'vendor' ? vendorId : form.vendorId,
         categoryId: form.categoryId || null,
-        name: form.name,
-        description: form.description,
+        name: form.name.trim(),
+        sku: form.sku.trim() || undefined,
+        status: form.status,
+        description: form.description.trim(),
         price: Number(form.price),
         stockQuantity: Number(form.stockQuantity),
-        imageUrl: form.imageUrl || uploadedUrls[0] || '',
-        gallery: [...form.gallery, ...uploadedUrls],
-        sizes: form.sizes ? form.sizes.split(',').map((s) => s.trim()).filter(Boolean) : [],
-        colors: form.colors ? form.colors.split(',').map((c) => c.trim()).filter(Boolean) : [],
-        tags: form.tags ? form.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+        imageUrl: urls[0] || '',
+        gallery: urls,
+        sizes: form.sizes,
+        colors: form.colors.map((c) => c.name),
+        colorSwatches: form.colors.filter((c) => c.hex).map((c) => ({ name: c.name, hex: c.hex })),
+        tags: form.tags,
       };
-      if (editing) {
-        return api.patch(`/products/${editing.id}`, payload);
-      }
-      return api.post('/products', payload);
+      return editing ? api.patch(`/products/${editing.id}`, payload) : api.post('/products', payload);
     },
+    onMutate: () => setServerError(null),
     onSuccess: () => {
-      resetForm();
-      qc.invalidateQueries({ queryKey: ['products', api.base, role, vendorId] });
+      notify({ type: 'success', message: editing ? 'Product updated.' : 'Product created.' });
+      closeEditor();
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['vendor-stats'] });
     },
+    onError: (err) =>
+      setServerError({ message: err?.data?.error || err.message || 'Could not save the product.', status: err.status, field: err.field }),
   });
 
   const deleteProduct = useMutation({
     mutationFn: (id) => api.del(`/products/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['products', api.base] }),
+    onSuccess: (res) => {
+      notify({
+        type: 'success',
+        message: res?.hidden ? 'This product has orders, so it was hidden instead of deleted. Its sales history is kept.' : 'Product deleted.',
+        duration: res?.hidden ? 6000 : 3500,
+      });
+      setToDelete(null);
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['vendor-stats'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message || 'Could not delete the product.' }),
   });
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const payloadVendorId = role === 'vendor' ? vendorId : form.vendorId;
-    setForm((f) => ({ ...f, vendorId: payloadVendorId || '' }));
-    saveProduct.mutate();
-  };
-
-  const { cropFile, cropperModal } = useImageCropper();
-
-  const handleImageSelect = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (!files.length) return;
-    setImageError('');
-    // Crop each selected image to 9:16 in sequence.
-    const cropped = [];
-    try {
-      for (const file of files) {
-        cropped.push(await cropFile(file, { aspect: IMAGE_SPECS.product.aspect, cropShape: 'rect', label: 'Product image' }));
-      }
-    } catch (err) {
-      if (err.message !== 'cancelled') setImageError(err.message);
-    }
-    if (cropped.length === 0) return;
-    previewUrls.forEach((url) => URL.revokeObjectURL(url));
-    setPendingFiles(cropped);
-    setPreviewUrls(cropped.map((file) => URL.createObjectURL(file)));
-  };
-
-  const startNew = () => {
-    resetForm();
-    setForm((f) => ({ ...f, vendorId: role === 'vendor' ? vendorId : '' }));
-    setShowModal(true);
-  };
-
-  const startEdit = (product) => {
-    setEditing(product);
-    setForm({
-      vendorId: role === 'vendor' ? vendorId : product.vendor_id || product.vendorId || '',
-      categoryId: product.category_id || product.categoryId || '',
-      name: product.name || '',
-      price: product.price || '',
-      description: product.description || '',
-      imageUrl: product.imageUrl || product.image_url || '',
-      gallery: product.gallery || [],
-      sizes: (product.sizes || []).join(','),
-      colors: (product.colors || []).join(','),
-      tags: (product.tags || []).join(','),
-      stockQuantity: product.stock_quantity || 0,
-    });
-    setPendingFiles([]);
-    setPreviewUrls(product.gallery || []);
-    setShowModal(true);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const resetForm = () => {
+  const openNew = () => {
     setEditing(null);
-    setForm({
-      vendorId: role === 'vendor' ? vendorId : '',
-      categoryId: '',
-      name: '',
-      price: '',
-      description: '',
-      imageUrl: '',
-      gallery: [],
-      sizes: '',
-      colors: '',
-      tags: '',
-      stockQuantity: '',
-    });
-    setPendingFiles([]);
-    previewUrls.forEach((url) => URL.revokeObjectURL(url));
-    setPreviewUrls([]);
-    setImageError('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    setShowModal(false);
+    setServerError(null);
+    setForm(emptyProductForm(role === 'vendor' ? vendorId : vendorFilter));
+    setEditorOpen(true);
   };
-  const insights = useMemo(() => {
-    const list = products.data || [];
-    const lowStock = list.filter(p => (p.stock_quantity || 0) > 0 && (p.stock_quantity || 0) < 5).length;
-    const outOfStock = list.filter(p => (p.stock_quantity || 0) === 0).length;
-    const totalValue = list.reduce((sum, p) => sum + (Number(p.price || 0) * (p.stock_quantity || 0)), 0);
-    return { count: list.length, lowStock, outOfStock, totalValue };
-  }, [products.data]);
 
-  const filteredProducts = (products.data || []).filter((p) =>
-    p.name?.toLowerCase().includes(search.toLowerCase()) ||
-    p.id?.toLowerCase().includes(search.toLowerCase())
+  const openEdit = (product) => {
+    setEditing(product);
+    setServerError(null);
+    setForm(productToForm(product, role === 'vendor' ? vendorId : undefined));
+    setEditorOpen(true);
+  };
+
+  function closeEditor() {
+    form.images.forEach((img) => img.preview && URL.revokeObjectURL(img.preview));
+    setEditorOpen(false);
+    setEditing(null);
+    if (params.get('new')) {
+      params.delete('new');
+      setParams(params, { replace: true });
+    }
+  }
+
+  const statusOptions = [
+    { value: 'all', label: 'All', count: list.length },
+    { value: 'active', label: 'Active', count: insights.byStatus.active || 0 },
+    { value: 'draft', label: 'Draft', count: insights.byStatus.draft || 0 },
+    { value: 'hidden', label: 'Hidden', count: insights.byStatus.hidden || 0 },
+  ];
+
+  const renderActions = (p) => (
+    <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+      <button type="button" className="icon-btn" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
+        <Edit size={15} />
+      </button>
+      <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={`Delete ${p.name}`} title="Delete">
+        <Trash2 size={15} />
+      </button>
+    </div>
   );
 
   return (
     <div className="stack gap-lg">
-      <div className="grid cards-4 gap-md">
-        <StatCard label="Active SKUs" value={insights.count} hint="Catalog size" />
-        <StatCard label="Low Stock" value={insights.lowStock} hint="Needs refill soon" highlight={insights.lowStock > 0} tone="amber" />
-        <StatCard label="Out of Stock" value={insights.outOfStock} hint="Immediate action" highlight={insights.outOfStock > 0} tone="danger" />
-        <StatCard label="Inv. Value" value={formatCurrency(insights.totalValue)} hint="Gross stock price" />
+      <div className="cards-4 grid">
+        <StatCard label="Products" value={insights.count} hint={`${insights.active} active`} icon={Package} loading={products.isLoading} />
+        <StatCard label="Active" value={insights.active} hint="Visible in the app" icon={PackageCheck} tone="success" loading={products.isLoading} />
+        <StatCard
+          label="Stock alerts"
+          value={insights.lowStock + insights.outOfStock}
+          hint={`${insights.outOfStock} out · ${insights.lowStock} low`}
+          icon={AlertTriangle}
+          tone={insights.lowStock + insights.outOfStock ? 'danger' : 'neutral'}
+          loading={products.isLoading}
+          onClick={() => setStockFilter(insights.outOfStock ? 'out' : 'low')}
+        />
+        <StatCard label="Stock value" value={formatCurrency(insights.totalValue)} hint="Price × quantity in stock" icon={Wallet} loading={products.isLoading} />
       </div>
 
       <div className="card">
         <div className="card-head">
           <div>
-            <p className="eyebrow">Products</p>
-            <h3>Catalog</h3>
+            <p className="eyebrow">Catalog</p>
+            <h3>{filtered.length === list.length ? `${list.length} products` : `${filtered.length} of ${list.length} products`}</h3>
           </div>
-          <div className="inline gap-md">
-            <div className="search-box">
-              <Search size={16} className="muted" />
-              <input
-                className="search-input"
-                placeholder="Search products..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-            </div>
-            <button className="btn primary small" onClick={startNew}>
-              <Plus size={14} /> New
+          <div className="row gap-sm wrap">
+            <Segmented
+              ariaLabel="View"
+              value={view}
+              onChange={setViewPersist}
+              options={[
+                { value: 'grid', label: 'Grid', icon: LayoutGrid },
+                { value: 'table', label: 'Table', icon: List },
+              ]}
+            />
+            <button type="button" className="btn brand" onClick={openNew}>
+              <Plus size={16} /> Add product
             </button>
           </div>
         </div>
-        <div className="table">
-          <div className="table-head">
-            <span>Product</span>
-            <span>Vendor</span>
-            <span>Category</span>
-            <span>Price</span>
-            <span>Stock</span>
-            <span>Gallery</span>
-            <span>Sizes</span>
-            <span>Colors</span>
-            <span>Tags</span>
-            <span />
-            <span />
-          </div>
-          {filteredProducts.map((product) => (
-            <div key={product.id} className="table-row">
-              <span>
-                <div className="mono pill subtle">{product.id}</div>
-                <div>{product.name}</div>
-              </span>
-              <span>{product.vendor_id || product.vendorId}</span>
-              <span>{product.category_id || product.categoryId || '—'}</span>
-              <span>{formatCurrency(product.price)}</span>
-              <span>
-                {product.stock_quantity === 0 ? (
-                  <span className="pill danger">Out of stock</span>
-                ) : product.stock_quantity < 5 ? (
-                  <span className="pill amber">Low: {product.stock_quantity}</span>
-                ) : (
-                  <span className="pill success">{product.stock_quantity} in stock</span>
-                )}
-              </span>
-              <span className="tags">
-                {(product.gallery || []).slice(0, 3).map((url) => (
-                  <img key={url} src={url} alt="" className="thumb" />
-                ))}
-              </span>
-              <span className="tags">
-                {(product.sizes || []).map((s) => (
-                  <span key={s} className="pill subtle">
-                    {s}
-                  </span>
-                ))}
-              </span>
-              <span className="tags">
-                {(product.colors || []).map((c) => (
-                  <span key={c} className="pill info">
-                    {c}
-                  </span>
-                ))}
-              </span>
-              <span className="tags">
-                {(product.tags || []).map((t) => (
-                  <span key={t} className="pill subtle">
-                    {t}
-                  </span>
-                ))}
-              </span>
-              <span>
-                <button className="icon-btn" onClick={() => startEdit(product)}>
-                  <Edit size={14} />
-                </button>
-              </span>
-              <span>
-                <button
-                  className="icon-btn danger"
-                  onClick={() => {
-                    if (window.confirm('Delete this product?')) deleteProduct.mutate(product.id);
-                  }}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </span>
-            </div>
-          ))}
-          {products.isLoading ? <div className="empty">Loading products...</div> : null}
-          {!products.isLoading && (products.data || []).length === 0 ? (
-            <div className="empty">No products yet.</div>
-          ) : null}
-        </div>
-      </div>
 
-      <Modal
-        open={showModal}
-        title={editing ? 'Edit product' : 'New product'}
-        onClose={resetForm}
-        footer={
-          <>
-            <button className="btn ghost" onClick={resetForm}>
-              Cancel
-            </button>
-            <button className="btn primary" onClick={handleSubmit} disabled={saveProduct.isPending}>
-              <Plus size={14} />
-              {saveProduct.isPending ? 'Saving...' : 'Save product'}
-            </button>
-          </>
-        }
-      >
-        {role === 'vendor' ? (
-          <p className="muted">Vendor: {vendorId || 'unknown'}</p>
-        ) : (
-          <label className="label">
-            Vendor
-            <select
-              className="input"
-              required
-              value={form.vendorId}
-              onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}
-            >
-              <option value="">Select vendor</option>
-              {(vendors.data || []).map((vendor) => (
-                <option key={vendor.id} value={vendor.id}>
-                  {vendor.name}
-                </option>
+        <div className="stack gap-md" style={{ marginBottom: 16 }}>
+          <Segmented options={statusOptions} value={status} onChange={setStatus} ariaLabel="Filter by status" />
+          <div className="toolbar">
+            <SearchBox value={search} onChange={setSearch} placeholder="Search name, SKU or ID" icon={Search} />
+            <select className="input" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+              <option value="">All categories</option>
+              {(categories.data || []).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
-          </label>
-        )}
-        <label className="label">
-          Category
-          <select
-            className="input"
-            value={form.categoryId}
-            onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
-          >
-            <option value="">Unassigned</option>
-            {(categories.data || []).map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="label">
-          Name
-          <input
-            className="input"
-            required
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-          />
-        </label>
-        <label className="label">
-          Price
-          <input
-            className="input"
-            type="number"
-            step="0.01"
-            required
-            value={form.price}
-            onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-          />
-        </label>
-        <label className="label">
-          Stock Quantity
-          <input
-            className="input"
-            type="number"
-            min="0"
-            required
-            value={form.stockQuantity}
-            onChange={(e) => setForm((f) => ({ ...f, stockQuantity: e.target.value }))}
-          />
-        </label>
-        <label className="label">
-          Description
-          <textarea
-            className="input"
-            rows={2}
-            value={form.description}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-          />
-        </label>
-        <label className="label">
-          Image URL
-          <input
-            className="input"
-            value={form.imageUrl}
-            onChange={(e) => setForm((f) => ({ ...f, imageUrl: e.target.value }))}
-            placeholder="https://..."
-          />
-          <div className="inline">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              onChange={handleImageSelect}
-            />
-            <button
-              type="button"
-              className="upload-btn"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={saveProduct.isPending}
-            >
-              <Images size={16} />
-              Select images
-            </button>
-            {pendingFiles.length ? (
-              <span className="muted xs">{pendingFiles.length} selected · uploads on save</span>
+            <select className="input" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} aria-label="Stock">
+              <option value="all">Any stock</option>
+              <option value="low">Low stock</option>
+              <option value="out">Out of stock</option>
+            </select>
+            {isAdmin ? (
+              <select className="input" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} aria-label="Merchant">
+                <option value="">All merchants</option>
+                {(vendors.data || []).map((v) => (
+                  <option key={v.id} value={v.id}>{v.name}</option>
+                ))}
+              </select>
             ) : null}
           </div>
-          <span className="muted xs">{IMAGE_SPECS.product.hint}</span>
-          {imageError ? <p className="error">{imageError}</p> : null}
-          {form.imageUrl ? (
-            <div className="preview">
-              <img src={form.imageUrl} alt="Product" />
-            </div>
-          ) : null}
-          {previewUrls.length ? (
-            <div className="gallery-grid">
-              {previewUrls.map((url) => (
-                <img key={url} src={url} alt="" className="thumb" />
-              ))}
-            </div>
-          ) : null}
-        </label>
-        <label className="label">
-          Sizes (comma-separated)
-          <input
-            className="input"
-            value={form.sizes}
-            onChange={(e) => setForm((f) => ({ ...f, sizes: e.target.value }))}
+        </div>
+
+        {products.isLoading ? (
+          <div className="product-grid">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="product-card">
+                <Skeleton height={0} style={{ aspectRatio: '4 / 5', height: 'auto' }} radius={0} />
+                <div className="product-card-body">
+                  <Skeleton width="40%" />
+                  <Skeleton width="80%" />
+                  <Skeleton width="30%" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : products.isError ? (
+          <ErrorState error={products.error} onRetry={() => products.refetch()} />
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon={Package}
+            title="No products yet"
+            message="Add your first product with photos, sizes and colours. It appears in the app once it's active."
+            action={
+              <button type="button" className="btn brand" onClick={openNew}>
+                <Plus size={16} /> Add product
+              </button>
+            }
           />
-        </label>
-        <label className="label">
-          Colors (comma-separated)
-          <input
-            className="input"
-            value={form.colors}
-            onChange={(e) => setForm((f) => ({ ...f, colors: e.target.value }))}
-          />
-        </label>
-        <label className="label">
-          Tags (comma-separated)
-          <input
-            className="input"
-            value={form.tags}
-            onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-          />
-        </label>
-        {saveProduct.isError ? (
-          <p className="error">
-            {saveProduct.error?.data?.error || saveProduct.error?.message || 'Could not save product.'}
-          </p>
-        ) : null}
-      </Modal>
-      {cropperModal}
+        ) : filtered.length === 0 ? (
+          <EmptyState icon={Search} title="No matching products" message="Try a different search or clear the filters." compact />
+        ) : view === 'grid' ? (
+          <div className="product-grid">
+            {filtered.map((p) => (
+              <article key={p.id} className="product-card">
+                <ImageBox src={productImage(p)} alt={p.name} rounded={0}>
+                  <div className="product-card-badges">
+                    <StatusPill value={productStatus(p)} />
+                    <StockPill product={p} />
+                  </div>
+                </ImageBox>
+                <div className="product-card-body">
+                  <span className="sku" title={p.sku ? `SKU ${p.sku}` : `Product ID ${p.id}`}>{productSku(p)}</span>
+                  <div className="product-card-name clamp-2" title={p.name}>{p.name}</div>
+                  <div className="muted xs truncate">
+                    {[isAdmin ? vendorName[p.vendor_id] : null, categoryName[p.category_id]].filter(Boolean).join(' · ') || 'No category'}
+                  </div>
+                  <div className="product-card-foot">
+                    <strong>{formatCurrency(p.price)}</strong>
+                    <ColorDots colors={p.colors || []} swatches={p.color_swatches} max={4} />
+                  </div>
+                  {(p.sizes || []).length ? <div className="muted xs truncate">Sizes: {p.sizes.join(', ')}</div> : null}
+                  <div className="row between mt-xs">
+                    <button type="button" className="btn small" onClick={() => openEdit(p)}>
+                      <Edit size={14} /> Edit
+                    </button>
+                    <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={`Delete ${p.name}`}>
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>SKU</th>
+                  {isAdmin ? <th>Merchant</th> : null}
+                  <th>Category</th>
+                  <th>Status</th>
+                  <th className="num">Price</th>
+                  <th>Stock</th>
+                  <th>Sizes</th>
+                  <th>Colours</th>
+                  <th className="actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <div className="row gap-md" style={{ minWidth: 200 }}>
+                        <ImageBox src={productImage(p)} style={{ width: 40, height: 52 }} rounded={8} iconSize={16} />
+                        <span className="clamp-2 font-bold">{p.name}</span>
+                      </div>
+                    </td>
+                    <td><span className="sku">{productSku(p)}</span></td>
+                    {isAdmin ? <td className="truncate">{vendorName[p.vendor_id] || p.vendor_id}</td> : null}
+                    <td className="truncate">{categoryName[p.category_id] || '—'}</td>
+                    <td><StatusPill value={productStatus(p)} /></td>
+                    <td className="num">{formatCurrency(p.price)}</td>
+                    <td className="nowrap"><StockPill product={p} /></td>
+                    <td className="truncate" style={{ maxWidth: 140 }}>{(p.sizes || []).join(', ') || '—'}</td>
+                    <td><ColorDots colors={p.colors || []} swatches={p.color_swatches} /></td>
+                    <td className="actions">{renderActions(p)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <ProductEditor
+        key={editorOpen ? editing?.id || 'new' : 'closed'}
+        open={editorOpen}
+        editing={editing}
+        form={form}
+        setForm={setForm}
+        onClose={closeEditor}
+        onSave={() => saveProduct.mutate()}
+        saving={saveProduct.isPending}
+        serverError={serverError}
+        isAdmin={isAdmin}
+        vendors={vendors.data || []}
+        categories={categories.data || []}
+        products={list}
+      />
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this product?"
+        message={toDelete ? `"${toDelete.name}" will be removed from your catalog and the app. If it has already been ordered, it is hidden instead so your sales history stays intact.` : ''}
+        confirmLabel="Delete product"
+        danger
+        busy={deleteProduct.isPending}
+        onConfirm={() => deleteProduct.mutate(toDelete.id)}
+        onCancel={() => setToDelete(null)}
+      />
     </div>
   );
 }

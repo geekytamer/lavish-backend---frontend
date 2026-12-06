@@ -1,0 +1,39 @@
+# Dashboard changelog
+
+## 1.2.0 (2026-12-01)
+Needs backend 1.1.0.
+
+**New**
+- Promo codes page: live / paused / expired counts and tabs, search, on/off switch, copy code, code generator, percentage or fixed discount with checks (percentage up to 100, value above 0, no duplicate codes), optional minimum order, last day and single-store codes, live preview, confirm before delete.
+- Reviews page: average rating, rating breakdown bars, filters by stars and "needs attention", search, sorting, product and store shown on each review, confirm before removing.
+- Content & ads page in four tabs: ad campaigns as picture cards with real views, clicks and click rate, live / scheduled / paused / ended filters; campaign editor with banner preview, store and product pickers instead of typing IDs, date checks; home layout; categories as picture tiles with upload and crop; store tags. Every delete asks for confirmation and every save shows a message.
+
+## 1.1.0 (2026-12-01)
+Needs backend 1.1.0.
+
+**New**
+- Merchant dashboard home with paid revenue chart, order status chart, best sellers, recent orders and stock alerts, all from real data.
+- Super admin dashboard with platform revenue, orders, merchants (active / pending / suspended), customers, notifications and top merchants.
+- Product editor: SKU (auto-generated if empty, duplicates refused), status (active / draft / hidden), size chips with custom sizes, colour swatches with custom colours, 300-character description with counter, image ordering with a cover image, live preview.
+- Product catalog grid and table views with search and filters (status, category, stock, merchant).
+- Store profile: phone, WhatsApp/contact number, email, address and map pin, with validation; Call / WhatsApp / Email / Map buttons; empty fields hidden.
+- Invoices page: search, payment filters, date range, sorting, invoice view, print / save as PDF, CSV export.
+- Orders page: status and payment filters, date range, search by customer, phone or product, order details, merchants can update their own items' status.
+- Merchants page: invite with generated password, approve, put on hold, suspend with reason, reactivate.
+- Users page: roles, disable / enable accounts, names, last sign-in.
+
+**Fixes**
+- Printing a receipt crashed (`formatCurrencyStr` was missing) and printed "[object Object]" for prices.
+- Customer names and addresses were inserted into the printed receipt without escaping.
+- Customers could sign in to the dashboard; now only admins and merchants can.
+- An expired or revoked session left the dashboard full of errors; it now signs out with a message.
+- Data from one account could remain cached after signing in as another.
+- Admin-only pages were hidden from merchants but not blocked; they now show an access message (the API enforces the same rules).
+- Products without images showed a random stock photo; they now show a neutral placeholder.
+- Lint errors fixed.
+
+**Design**
+- New design system: consistent colours, typography, cards, tables, buttons, empty / loading / error states, toasts and confirmation dialogs.
+- Mobile and tablet layouts with a slide-out menu; long text stays inside its box.
+- Subtle animations that respect the "reduce motion" setting.
+- Pages load on demand, so the first load is smaller.

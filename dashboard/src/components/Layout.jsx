@@ -1,118 +1,146 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
+  FileText,
   LayoutDashboard,
+  LogOut,
+  Megaphone,
+  Menu,
+  MessageSquare,
+  Package,
   Receipt,
   Store,
-  Package,
-  Wallet,
-  Megaphone,
-  LogOut,
-  Link2,
   Tag,
-  MessageSquare,
-  Activity,
   Users,
+  Wallet,
 } from 'lucide-react';
-import { useApp } from '../context/AppContext.jsx';
+import { useApp } from '../context/app-context.js';
+import { version as appVersion } from '../../package.json';
 
 const adminNav = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/orders', label: 'Orders', icon: Receipt },
-  { to: '/vendors', label: 'Vendors', icon: Store },
-  { to: '/products', label: 'Products', icon: Package },
-  { to: '/payouts', label: 'Payouts', icon: Wallet },
-  { to: '/content', label: 'Content', icon: Megaphone },
-  { to: '/coupons', label: 'Coupons', icon: Tag },
-  { to: '/reviews', label: 'Reviews', icon: MessageSquare },
-  { to: '/users', label: 'Users', icon: Users },
+  { section: 'Overview' },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/analytics', label: 'Analytics', icon: Activity },
+  { section: 'Sales' },
+  { to: '/orders', label: 'Orders', icon: Receipt },
+  { to: '/invoices', label: 'Invoices', icon: FileText },
+  { to: '/payouts', label: 'Payouts', icon: Wallet },
+  { to: '/coupons', label: 'Coupons', icon: Tag },
+  { section: 'Marketplace' },
+  { to: '/vendors', label: 'Merchants', icon: Store },
+  { to: '/products', label: 'Products', icon: Package },
+  { to: '/reviews', label: 'Reviews', icon: MessageSquare },
+  { to: '/content', label: 'App content & ads', icon: Megaphone },
+  { section: 'People' },
+  { to: '/users', label: 'Users', icon: Users },
 ];
 
 const vendorNav = [
-  { to: '/vendor/profile', label: 'My brand', icon: Store },
+  { section: 'Overview' },
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/analytics', label: 'Analytics', icon: Activity },
+  { section: 'Store' },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/orders', label: 'Orders', icon: Receipt },
-  { to: '/analytics', label: 'Analytics', icon: Activity },
+  { to: '/invoices', label: 'Invoices', icon: FileText },
+  { to: '/vendor/profile', label: 'Store profile', icon: Store },
 ];
 
 const titles = {
-  '/': 'Overview',
+  '/': 'Dashboard',
   '/orders': 'Orders',
-  '/vendors': 'Vendors',
+  '/invoices': 'Invoices',
+  '/vendors': 'Merchants',
   '/products': 'Products',
   '/payouts': 'Payouts',
-  '/content': 'Content',
+  '/content': 'App content & ads',
+  '/coupons': 'Coupons',
+  '/reviews': 'Reviews',
   '/users': 'Users',
   '/analytics': 'Analytics',
+  '/vendor/profile': 'Store profile',
 };
 
 export default function Layout() {
-  const { logout, role, apiBase, setApiBase } = useApp();
-  const [draftBase, setDraftBase] = useState(apiBase);
-  const [savedAt, setSavedAt] = useState('');
+  const { logout, role, email } = useApp();
   const location = useLocation();
+  const qc = useQueryClient();
+  const [navOpen, setNavOpen] = useState(false);
+  const isAdmin = role === 'admin';
+
+  // Close the mobile drawer on navigation.
+  const [lastPath, setLastPath] = useState(location.pathname);
+  if (lastPath !== location.pathname) {
+    setLastPath(location.pathname);
+    setNavOpen(false);
+  }
+
+  const path = location.pathname;
+  const title = path.startsWith('/vendors/') ? 'Merchant profile' : titles[path] || 'Dashboard';
 
   useEffect(() => {
-    setDraftBase(apiBase);
-  }, [apiBase]);
-
-  const title = useMemo(() => {
-    const path = location.pathname;
-    if (path.startsWith('/vendors/') && path !== '/vendors') return 'Vendor Profile';
-    return titles[path] || 'Dashboard';
-  }, [location.pathname]);
-
-  const handleSaveBase = () => {
-    setApiBase(draftBase.trim() || apiBase);
-    setSavedAt('saved');
-    setTimeout(() => setSavedAt(''), 1600);
-  };
+    document.title = `${title} · Lavish ${isAdmin ? 'Admin' : 'Merchant'}`;
+  }, [title, isAdmin]);
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${navOpen ? 'open' : ''}`} aria-label="Main navigation">
         <Link to="/" className="brand">
-          <div className="brand-mark">LF</div>
-          <div>
-            <div className="brand-title">Lavish Fashion</div>
-            <div className="brand-subtitle">Commerce Command</div>
+          <div className="brand-mark">L</div>
+          <div style={{ minWidth: 0 }}>
+            <div className="brand-title">Lavish</div>
+            <div className="brand-subtitle">{isAdmin ? 'Super admin' : 'Merchant dashboard'}</div>
           </div>
         </Link>
         <nav className="nav">
-          {(role === 'vendor' ? vendorNav : adminNav).map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <Icon size={18} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {(isAdmin ? adminNav : vendorNav).map((item) =>
+            item.section ? (
+              <div key={item.section} className="nav-section">
+                {item.section}
+              </div>
+            ) : (
+              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+                <item.icon size={18} />
+                <span className="truncate">{item.label}</span>
+              </NavLink>
+            ),
+          )}
         </nav>
-        <div style={{ marginTop: 'auto' }}>
-          <button className="nav-link danger-hover" onClick={logout} style={{ width: '100%', border: 'none', background: 'none', cursor: 'pointer' }}>
+        <div className="sidebar-foot">
+          <button type="button" className="nav-link danger-hover" onClick={() => {
+              qc.clear();
+              logout();
+            }} style={{ width: '100%', border: 'none', background: 'none', cursor: 'pointer', font: 'inherit' }}>
             <LogOut size={18} />
             <span>Sign out</span>
           </button>
+          <div className="muted xs" style={{ padding: '0 12px' }}>Version {appVersion}</div>
         </div>
       </aside>
+      {navOpen ? <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" /> : null}
       <div className="main">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">{role === 'admin' ? 'Administration' : 'Vendor Dashboard'}</p>
-            <h1 className="page-title">{title}</h1>
+          <div className="topbar-left">
+            <button type="button" className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label="Open menu">
+              <Menu size={18} />
+            </button>
+            <div style={{ minWidth: 0 }}>
+              <p className="eyebrow">{isAdmin ? 'Super admin' : 'Merchant'}</p>
+              <h1 className="page-title truncate">{title}</h1>
+            </div>
           </div>
           <div className="topbar-actions">
-            <div className="api-control" style={{ opacity: 0.6 }}>
-              {/* Hidden or subtle API control */}
-            </div>
-            <div className="user-chip">
-              <div className="avatar">{role?.[0]?.toUpperCase()}</div>
-              <div>
-                <div className="chip-subtitle" style={{ fontSize: '14px' }}>{role === 'admin' ? 'Store Admin' : 'Vendor Partner'}</div>
+            <div className="user-chip" title={email || undefined}>
+              <div className="avatar">{(email || role || '?')[0].toUpperCase()}</div>
+              <div style={{ minWidth: 0, maxWidth: 200 }}>
+                <div className="chip-subtitle truncate">{email || (isAdmin ? 'Admin' : 'Merchant')}</div>
               </div>
             </div>
           </div>
         </header>
-        <main className="page">
+        <main className="page" key={path}>
           <Outlet />
         </main>
       </div>

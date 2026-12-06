@@ -1,43 +1,59 @@
-import { format, parseISO, startOfWeek } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
 
-export const formatCurrency = (value = 0) => {
-  const num = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
-  return (
-    <span className="currency-wrap" style={{ whiteSpace: 'nowrap' }}>
-      {num} <img src="/omr_symbol.png" alt="OMR" style={{ height: '0.9em', verticalAlign: 'baseline', opacity: 0.8 }} />
-    </span>
-  );
+const toNumber = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
 };
 
-export const formatCurrencyStr = (value = 0) => {
-  const num = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
-  return `${num} OMR`;
+const moneyFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+/** Plain string amount, e.g. "12.50 OMR". Safe for print windows, titles and tooltips. */
+export const formatCurrencyStr = (value = 0) => `${moneyFormat.format(toNumber(value))} OMR`;
+
+/** Amount with the OMR symbol image, for in-app display. */
+export const formatCurrency = (value = 0) => (
+  <span className="currency-wrap" style={{ whiteSpace: 'nowrap' }}>
+    {moneyFormat.format(toNumber(value))}{' '}
+    <img src="/omr_symbol.png" alt="OMR" style={{ height: '0.8em', verticalAlign: 'baseline', opacity: 0.75 }} />
+  </span>
+);
+
+const toDate = (value) => {
+  if (!value) return null;
+  const date = typeof value === 'string' ? parseISO(value) : new Date(value);
+  return isValid(date) ? date : null;
 };
 
 export const formatDateTime = (value) => {
-  if (!value) return '—';
-  const date = typeof value === 'string' ? parseISO(value) : value;
-  return format(date, 'MMM d, HH:mm');
+  const date = toDate(value);
+  return date ? format(date, 'MMM d, yyyy · HH:mm') : '—';
 };
 
 export const formatDate = (value) => {
-  if (!value) return '—';
-  const date = typeof value === 'string' ? parseISO(value) : value;
+  const date = toDate(value);
+  return date ? format(date, 'MMM d, yyyy') : '—';
+};
+
+export const formatShortDate = (value) => {
+  const date = toDate(value);
+  return date ? format(date, 'MMM d') : '—';
+};
+
+export const relativeTime = (value) => {
+  const date = toDate(value);
+  if (!date) return '';
+  const diff = (Date.now() - date.getTime()) / 1000;
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}d ago`;
   return format(date, 'MMM d');
 };
 
 export const compactNumber = (value = 0) =>
-  new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+  new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(toNumber(value));
 
-export const weeklyBuckets = (receipts = []) => {
-  const groups = {};
-  receipts.forEach((r) => {
-    const date = typeof r.created_at === 'string' ? parseISO(r.created_at) : new Date(r.created_at);
-    const weekStart = startOfWeek(date, { weekStartsOn: 1 });
-    const key = format(weekStart, 'yyyy-MM-dd');
-    groups[key] = groups[key] || { week: key, total: 0, count: 0 };
-    groups[key].total += Number(r.subtotal || r.amount || 0);
-    groups[key].count += 1;
-  });
-  return Object.values(groups).sort((a, b) => (a.week > b.week ? 1 : -1));
-};
+export const shortId = (id = '') => String(id).slice(0, 8).toUpperCase();
+
+export { toDate, toNumber };
+

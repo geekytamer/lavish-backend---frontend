@@ -1,56 +1,98 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { DEFAULT_API_BASE, STORAGE_KEYS } from '../lib/config.js';
-
-const AppContext = createContext(null);
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DASHBOARD_ROLES, DEFAULT_API_BASE, STORAGE_KEYS } from '../lib/config.js';
+import { AppContext } from './app-context.js';
 
 const safeGet = (key, fallback) => {
   try {
-    const value = localStorage.getItem(key);
-    return value ?? fallback;
-  } catch (e) {
+    return localStorage.getItem(key) ?? fallback;
+  } catch {
     return fallback;
   }
 };
 
+const safeSet = (key, value) => {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // Storage can be blocked (private mode); the session still works in memory.
+  }
+};
+
+/** Reads the JWT payload without verifying it, only to spot an expired token early. */
+function tokenExpired(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export function AppProvider({ children }) {
-  const [token, setToken] = useState(() => safeGet(STORAGE_KEYS.token, ''));
+  const [token, setToken] = useState(() => {
+    const t = safeGet(STORAGE_KEYS.token, '');
+    return t && !tokenExpired(t) ? t : '';
+  });
   const [role, setRole] = useState(() => safeGet(STORAGE_KEYS.role, ''));
   const [vendorId, setVendorId] = useState(() => safeGet(STORAGE_KEYS.vendorId, ''));
+  const [email, setEmail] = useState(() => safeGet('lavish.email', ''));
+  const [signOutReason, setSignOutReason] = useState('');
 
   useEffect(() => {
-    try {
-      token ? localStorage.setItem(STORAGE_KEYS.token, token) : localStorage.removeItem(STORAGE_KEYS.token);
-      role ? localStorage.setItem(STORAGE_KEYS.role, role) : localStorage.removeItem(STORAGE_KEYS.role);
-      vendorId
-        ? localStorage.setItem(STORAGE_KEYS.vendorId, vendorId)
-        : localStorage.removeItem(STORAGE_KEYS.vendorId);
-    } catch (e) {
-      // ignore
-    }
-  }, [token, role, vendorId]);
+    safeSet(STORAGE_KEYS.token, token);
+    safeSet(STORAGE_KEYS.role, role);
+    safeSet(STORAGE_KEYS.vendorId, vendorId);
+    safeSet('lavish.email', email);
+  }, [token, role, vendorId, email]);
 
-  const login = async ({ email, password }) => {
-    const res = await fetch(`${DEFAULT_API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const message = data?.error || 'Login failed';
-      throw new Error(message);
-    }
-    setToken(data.token);
-    setRole(data.role || '');
-    setVendorId(data.vendorId || '');
-    return data;
-  };
-
-  const logout = () => {
+  const clearSession = useCallback(() => {
     setToken('');
     setRole('');
     setVendorId('');
-  };
+    setEmail('');
+  }, []);
+
+  const login = useCallback(async ({ email: loginEmail, password }) => {
+    const res = await fetch(`${DEFAULT_API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: loginEmail, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (data?.code === 'VENDOR_SUSPENDED') {
+        throw new Error('This store is suspended. Please contact Lavish support.');
+      }
+      throw new Error(data?.error || 'Login failed');
+    }
+    // Customers sign in through the mobile app; the dashboard is staff only.
+    if (!DASHBOARD_ROLES.includes(data.role)) {
+      throw new Error('This account cannot access the dashboard. Please use the Lavish app.');
+    }
+    if (data.role === 'vendor' && !data.vendorId) {
+      throw new Error('This merchant account is not linked to a store yet. Please contact Lavish support.');
+    }
+    setSignOutReason('');
+    setToken(data.token);
+    setRole(data.role);
+    setVendorId(data.vendorId || '');
+    setEmail(loginEmail);
+    return data;
+  }, []);
+
+  const logout = useCallback(() => {
+    setSignOutReason('');
+    clearSession();
+  }, [clearSession]);
+
+  const handleUnauthorized = useCallback(
+    (reason = 'expired') => {
+      setSignOutReason(reason);
+      clearSession();
+    },
+    [clearSession],
+  );
 
   const value = useMemo(
     () => ({
@@ -58,18 +100,17 @@ export function AppProvider({ children }) {
       token,
       role,
       vendorId,
+      email,
+      isAdmin: role === 'admin',
+      isVendor: role === 'vendor',
+      isAuthed: Boolean(token) && DASHBOARD_ROLES.includes(role),
+      signOutReason,
       login,
       logout,
-      isAuthed: Boolean(token),
+      handleUnauthorized,
     }),
-    [token, role, vendorId],
+    [token, role, vendorId, email, signOutReason, login, logout, handleUnauthorized],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
-}
-
-export function useApp() {
-  const ctx = useContext(AppContext);
-  if (!ctx) throw new Error('useApp must be used within AppProvider');
-  return ctx;
 }

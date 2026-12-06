@@ -1,58 +1,65 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import { RequireAuth, RequireRole } from './components/Guards.jsx';
+import { SkeletonRows } from './components/States.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
-import { OverviewPage } from './pages/OverviewPage.jsx';
-import { OrdersPage } from './pages/OrdersPage.jsx';
-import { VendorsPage } from './pages/VendorsPage.jsx';
-import { VendorProfilePage } from './pages/VendorProfilePage.jsx';
-import { ProductsPage } from './pages/ProductsPage.jsx';
-import { PayoutsPage } from './pages/PayoutsPage.jsx';
-import { ContentPage } from './pages/ContentPage.jsx';
-import { CouponsPage } from './pages/CouponsPage.jsx';
-import { ReviewsPage } from './pages/ReviewsPage.jsx';
-import { AnalyticsPage } from './pages/AnalyticsPage.jsx';
-import { UsersPage } from './pages/UsersPage.jsx';
-import { useApp } from './context/AppContext.jsx';
+import { useApp } from './context/app-context.js';
 
-function RequireAuth() {
-  const { token } = useApp();
-  if (!token) return <Navigate to="/login" replace />;
-  return <Outlet />;
+// Route-level code splitting keeps the first load small.
+const page = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const OverviewPage = page(() => import('./pages/OverviewPage.jsx'), 'OverviewPage');
+const MerchantOverviewPage = page(() => import('./pages/MerchantOverviewPage.jsx'), 'MerchantOverviewPage');
+const OrdersPage = page(() => import('./pages/OrdersPage.jsx'), 'OrdersPage');
+const InvoicesPage = page(() => import('./pages/InvoicesPage.jsx'), 'InvoicesPage');
+const VendorsPage = page(() => import('./pages/VendorsPage.jsx'), 'VendorsPage');
+const VendorProfilePage = page(() => import('./pages/VendorProfilePage.jsx'), 'VendorProfilePage');
+const ProductsPage = page(() => import('./pages/ProductsPage.jsx'), 'ProductsPage');
+const PayoutsPage = page(() => import('./pages/PayoutsPage.jsx'), 'PayoutsPage');
+const ContentPage = page(() => import('./pages/ContentPage.jsx'), 'ContentPage');
+const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
+const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
+const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
+const UsersPage = page(() => import('./pages/UsersPage.jsx'), 'UsersPage');
+
+function Home() {
+  const { isVendor } = useApp();
+  return isVendor ? <MerchantOverviewPage /> : <OverviewPage />;
 }
 
-function VendorHome() {
-  const { vendorId } = useApp();
-  if (!vendorId) return <Navigate to="/login" replace />;
-  return <VendorProfilePage />;
-}
-
-function App() {
-  const { role, vendorId } = useApp();
-  const isVendor = role === 'vendor';
+export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<AuthPage />} />
-        <Route element={<RequireAuth />}>
-          <Route element={<Layout />}>
-            <Route path="/" element={isVendor ? <VendorHome /> : <OverviewPage />} />
-            <Route path="/orders" element={<OrdersPage />} />
-            {!isVendor && <Route path="/vendors" element={<VendorsPage />} />}
-            {!isVendor && <Route path="/vendors/:id" element={<VendorProfilePage />} />}
-            <Route path="/vendor/profile" element={<VendorHome />} />
-            <Route path="/products" element={<ProductsPage />} />
-            {isVendor ? null : <Route path="/payouts" element={<PayoutsPage />} />}
-            {isVendor ? null : <Route path="/content" element={<ContentPage />} />}
-            {isVendor ? null : <Route path="/coupons" element={<CouponsPage />} />}
-            {isVendor ? null : <Route path="/reviews" element={<ReviewsPage />} />}
-            {isVendor ? null : <Route path="/users" element={<UsersPage />} />}
-            <Route path="/analytics" element={<AnalyticsPage />} />
-            <Route path="*" element={<Navigate to={isVendor ? '/vendor/profile' : '/'} replace />} />
+      <Suspense fallback={<div style={{ padding: 32 }}><SkeletonRows rows={6} /></div>}>
+        <Routes>
+          <Route path="/login" element={<AuthPage />} />
+          <Route element={<RequireAuth />}>
+            <Route element={<Layout />}>
+              <Route path="/" element={<Home />} />
+              <Route path="/orders" element={<OrdersPage />} />
+              <Route path="/invoices" element={<InvoicesPage />} />
+              <Route path="/products" element={<ProductsPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+
+              <Route element={<RequireRole roles={['vendor']} />}>
+                <Route path="/vendor/profile" element={<VendorProfilePage />} />
+              </Route>
+
+              <Route element={<RequireRole roles={['admin']} />}>
+                <Route path="/vendors" element={<VendorsPage />} />
+                <Route path="/vendors/:id" element={<VendorProfilePage />} />
+                <Route path="/payouts" element={<PayoutsPage />} />
+                <Route path="/content" element={<ContentPage />} />
+                <Route path="/coupons" element={<CouponsPage />} />
+                <Route path="/reviews" element={<ReviewsPage />} />
+                <Route path="/users" element={<UsersPage />} />
+              </Route>
+
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
           </Route>
-        </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
-
-export default App;
