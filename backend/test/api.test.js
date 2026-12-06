@@ -186,6 +186,18 @@ test('product SKU is generated, unique per store, and kept on edit', async () =>
   assert.strictEqual((await call('PATCH', `/api/products/${p1.body.product.id}`, { token: tokens.vendorB, body: { price: 1 } })).status, 403);
 });
 
+test('a product can have up to 10 photos', async () => {
+  const photos = (n) => Array.from({ length: n }, (_, i) => `/uploads/p${i}.jpg`);
+  const ok = await call('POST', '/api/products', { token: tokens.vendorA, body: { name: 'Story dress', price: 9, imageUrl: '/uploads/p0.jpg', gallery: photos(10) } });
+  assert.strictEqual(ok.status, 201);
+  assert.strictEqual(ok.body.product.gallery.length, 10);
+  const tooMany = await call('POST', '/api/products', { token: tokens.vendorA, body: { name: 'Too many', price: 9, gallery: photos(11) } });
+  assert.strictEqual(tooMany.status, 400);
+  assert.strictEqual(tooMany.body.field, 'gallery');
+  const patch = await call('PATCH', `/api/products/${ok.body.product.id}`, { token: tokens.vendorA, body: { gallery: photos(11) } });
+  assert.strictEqual(patch.status, 400);
+});
+
 test('draft products are hidden from the public catalog but visible to the owner', async () => {
   const draft = await call('POST', '/api/products', { token: tokens.vendorA, body: { name: 'Secret', price: 9, status: 'draft' } });
   const id = draft.body.product.id;

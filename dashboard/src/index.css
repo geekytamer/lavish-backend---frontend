@@ -2050,3 +2050,164 @@ textarea.input { resize: vertical; line-height: 1.5; }
 }
 .home-preview-section { display: grid; gap: 6px; }
 .home-preview-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ==========================================================================
+   1.7.0 "Clear outlines" layer
+   The look stays white and light, but every card, field, button, table and
+   clickable thing now has a visible edge so people can see where to click.
+   Kept in one block at the end so it is easy to tune.
+   ========================================================================== */
+
+:root {
+  --bg: #f1f1f5;            /* page a touch greyer so white cards stand out */
+  --border: #e0e0e7;        /* dividers, card edges */
+  --border-strong: #c9c9d3; /* fields, buttons, anything you can click */
+  --border-hover: #a9a9b6;
+  --focus-ring: 0 0 0 3px rgba(253, 58, 105, 0.22);
+}
+
+/* Cards and panels */
+.card,
+.product-card,
+.preview-card,
+.modal {
+  border: 1px solid var(--border-strong);
+}
+.card.subtle { border: 1px solid var(--border); }
+.card-head {
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.stat { border-top: 3px solid var(--border-strong); }
+.stat.accent { border-top-color: var(--brand); }
+.stat.success { border-top-color: var(--success); }
+.stat.amber { border-top-color: var(--warning); }
+.stat.danger { border-top-color: var(--danger); }
+.stat.info { border-top-color: var(--info); }
+.list-item { border-color: var(--border-strong); background: var(--panel); }
+.modal-head { border-bottom: 1px solid var(--border); }
+.modal-footer { border-top: 1px solid var(--border); }
+
+/* Sidebar: show the edge of each link and a bar on the open page */
+.sidebar { border-right: 1px solid var(--border-strong); }
+.nav-link { border: 1px solid transparent; }
+.nav-link:hover { border-color: var(--border); background: var(--panel-2); }
+.nav-link.active { border-color: #ffc9d6; box-shadow: inset 3px 0 0 var(--brand); }
+
+/* Buttons */
+.btn { border-color: var(--border-strong); box-shadow: 0 1px 0 rgba(20, 20, 26, 0.04); }
+.btn:hover:not(:disabled) { border-color: var(--border-hover); }
+.btn.ghost { border-color: var(--border); }
+.btn.ghost:hover:not(:disabled) { border-color: var(--border-strong); }
+.btn.primary, .btn.brand, .btn.danger.solid { box-shadow: 0 1px 2px rgba(20, 20, 26, 0.12); }
+.icon-btn { border-color: var(--border-strong); position: relative; }
+.icon-btn:hover:not(:disabled) { border-color: var(--border-hover); }
+
+/* Small label that pops up over icon-only buttons so people know what they do */
+.icon-btn[aria-label]:hover::after,
+.icon-btn[aria-label]:focus-visible::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* Fields */
+.input,
+.search-box,
+.input-group {
+  border-color: var(--border-strong);
+  background: var(--panel);
+}
+.input:hover:not(:disabled):not(:focus),
+.search-box:hover:not(:focus-within),
+.input-group:hover:not(:focus-within) { border-color: var(--border-hover); }
+.input::placeholder,
+.search-input::placeholder { color: #8a8a96; }
+.input:disabled { border-style: dashed; }
+.label { color: var(--ink-2); }
+.input-addon { border-right-color: var(--border-strong); }
+
+/* Tabs, chips, pills */
+.segmented { border-color: var(--border-strong); background: #ececf1; }
+.segmented button.active { border: 1px solid var(--border-strong); }
+.segmented button:not(.active):hover { background: rgba(255, 255, 255, 0.6); }
+.chip { border-color: var(--border-strong); }
+.pill.subtle { border-color: var(--border-strong); }
+
+/* Tables: outer frame, shaded header, clear rows */
+.table,
+.data-table-wrap {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.table-head,
+.data-table th {
+  background: var(--panel-2);
+  color: var(--muted);
+  border-bottom: 1px solid var(--border-strong);
+}
+.table-row:last-child { border-bottom: none; }
+.table-row.clickable:hover,
+.data-table tbody tr.clickable:hover {
+  background: var(--brand-soft);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+/* Anything clickable gets a hover edge */
+.clickable { cursor: pointer; }
+.product-card:hover { border-color: var(--border-hover); }
+
+/* Upload spots */
+.upload-btn,
+.image-tile.add { border: 1.5px dashed var(--border-hover); }
+.image-tile { border-color: var(--border-strong); }
+
+/* Keyboard focus is always visible */
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.chip:focus-visible,
+.nav-link:focus-visible,
+.segmented button:focus-visible,
+.table-row.clickable:focus-visible,
+.image-tile:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Product photo size guide (1.7.0) */
+.photo-spec {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  font-size: 13px;
+}
+.photo-spec-frame {
+  width: 27px;
+  height: 48px;
+  flex: 0 0 auto;
+  border: 2px solid var(--brand);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--brand-soft);
+}
+.photo-spec-frame span { font-size: 9px; font-weight: 800; color: var(--brand-ink); }
+.image-tile .cover-badge.num { background: rgba(20, 20, 26, 0.7); }

@@ -87,6 +87,16 @@ function readColors(body) {
   return { colors: undefined, swatches: undefined };
 }
 
+// A product can have up to MAX_PRODUCT_PHOTOS photos in total (cover + gallery).
+const MAX_PRODUCT_PHOTOS = 10;
+function checkPhotoCount(gallery) {
+  if (!Array.isArray(gallery)) return;
+  const count = new Set(gallery.filter(Boolean)).size;
+  if (count > MAX_PRODUCT_PHOTOS) {
+    throw new v.ValidationError('gallery', `A product can have at most ${MAX_PRODUCT_PHOTOS} photos`);
+  }
+}
+
 router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
   const body = req.body || {};
   const {
@@ -94,6 +104,7 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
     isFeatured = false, stockQuantity = 0, tags = [], status = 'active',
   } = body;
   if (!name || price == null || price === '') return res.status(400).json({ error: 'name and price required' });
+  checkPhotoCount(gallery);
   const resolvedVendorId = req.user.role === 'vendor' ? req.user.vendorId : vendorId;
   if (!resolvedVendorId) return res.status(400).json({ error: 'vendorId required' });
 
@@ -149,6 +160,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   const existing = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Product not found' });
   if (!ownsVendor(req, existing.vendor_id)) return res.status(403).json({ error: 'Forbidden' });
+  checkPhotoCount(gallery);
 
   const targetVendor = req.user.role === 'vendor' ? existing.vendor_id : (vendorId || existing.vendor_id);
   if (targetVendor !== existing.vendor_id && !db.get('SELECT id FROM vendors WHERE id = ?', [targetVendor])) {

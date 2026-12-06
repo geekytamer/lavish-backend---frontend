@@ -2,6 +2,9 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.6.0 — 2026-12-06
+- Product photos: a product can have up to 10 photos (cover + gallery). More than 10 is refused with `400 { field: "gallery" }` on create and edit. Nothing in the database changes.
+
 ## 1.5.0 — 2026-12-06
 - One order with items from several stores is still paid once (unchanged). New: every order line now keeps the store's commission % from the moment it was ordered, and a store coupon's discount is charged to that store's lines (a Lavish-wide coupon is paid by Lavish).
 - `GET /orders/:id`: admins get `split` (each store's sales, store discount, commission, what the store gets, payout status, and what Lavish keeps: commission + delivery + tax - Lavish discount). A store gets only its own lines and its own `split`, and no longer sees the customer's full total, tax or delivery fee. Customers never see commission fields.
