@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.10.0 (2026-12-07)
+Works with backend 1.7.0 (no server update needed). No app update needed.
+
+**Separate sign-in for each tab, and a separate admin address**
+- Each browser tab now keeps its own sign-in. You can have the admin in one tab and store A and store B in other tabs at the same time, and they no longer replace each other. Refreshing a tab keeps its account.
+- New "Keep me signed in on this computer" box (on by default). It only decides which account a brand new tab opens with; tabs already open are never changed. Signing out in one tab does not sign out the other tabs.
+- Admins now sign in at **dash.lavishlook.app/admin**. Store owners keep using **dash.lavishlook.app**.
+- The store sign-in page does not accept admin accounts, and the admin page does not accept store accounts (each shows a short message saying where to go). Admin pages do not exist at the store address at all.
+- After this update everyone signs in once more (old saved sign-ins are cleared).
+
 ## 1.9.1 (2026-12-07)
 Works with backend 1.7.0 (no server update needed). No app update needed.
 

@@ -1125,4 +1125,13 @@ export default {
   "Send reminders now for {0}": "أرسل التذكيرات الآن عن {0}",
   "Weeks end on Sunday night and months on the last day (Oman time). You get a notification and an email for each store to pay; each store gets its sales, the Lavish commission and what it will receive.": "ينتهي الأسبوع ليلة الأحد والشهر في آخر يوم (بتوقيت عُمان). يصلك إشعار وبريد لكل متجر يجب الدفع له، ويصل لكل متجر مبيعاته وعمولة لافيش والمبلغ الذي سيستلمه.",
   "Emails are off on the server right now (no email key), so only dashboard notifications are sent.": "البريد الإلكتروني متوقف في الخادم حالياً (لا يوجد مفتاح بريد)، لذلك تُرسل إشعارات لوحة التحكم فقط.",
+  "Lavish administration": "إدارة لافيش",
+  "Admin sign in": "دخول الإدارة",
+  "Store sign in": "دخول المتجر",
+  "Only for Lavish administrators.": "مخصص لمسؤولي لافيش فقط.",
+  "Keep me signed in on this computer": "أبقني مسجلاً على هذا الكمبيوتر",
+  "Each browser tab keeps its own sign-in, so you can open different accounts in different tabs.": "كل تبويب في المتصفح يحتفظ بتسجيل دخول خاص به، فيمكنك فتح حسابات مختلفة في تبويبات مختلفة.",
+  "Store owner? Sign in here": "صاحب متجر؟ سجّل الدخول هنا",
+  "This sign-in page is only for Lavish administrators. Store owners sign in at {0}": "صفحة الدخول هذه مخصصة لمسؤولي لافيش فقط. أصحاب المتاجر يسجلون الدخول من {0}",
+  "Administrators sign in at {0}": "يسجل المسؤولون الدخول من {0}",
 };

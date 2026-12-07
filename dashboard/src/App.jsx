@@ -5,6 +5,7 @@ import { RequireAuth, RequireRole } from './components/Guards.jsx';
 import { SkeletonRows } from './components/States.jsx';
 import { AuthPage } from './pages/AuthPage.jsx';
 import { useApp } from './context/app-context.js';
+import { ADMIN_BASE } from './lib/config.js';
 
 // Route-level code splitting keeps the first load small.
 const page = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
@@ -30,8 +31,11 @@ function Home() {
 }
 
 export default function App() {
+  const { portal } = useApp();
+  // Admins live under /admin, store owners at the root. The basename keeps
+  // every link inside the right door without changing each page.
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={portal === 'admin' ? ADMIN_BASE : undefined}>
       <Suspense fallback={<div style={{ padding: 32 }}><SkeletonRows rows={6} /></div>}>
         <Routes>
           <Route path="/login" element={<AuthPage />} />
@@ -45,10 +49,13 @@ export default function App() {
               <Route path="/payouts" element={<PayoutsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
 
+              {portal === 'store' ? (
               <Route element={<RequireRole roles={['vendor']} />}>
                 <Route path="/vendor/profile" element={<VendorProfilePage />} />
               </Route>
+              ) : null}
 
+              {portal === 'admin' ? (
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="/statistics" element={<StatisticsPage />} />
                 <Route path="/vendors" element={<VendorsPage />} />
@@ -58,6 +65,7 @@ export default function App() {
                 <Route path="/reviews" element={<ReviewsPage />} />
                 <Route path="/users" element={<UsersPage />} />
               </Route>
+              ) : null}
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
