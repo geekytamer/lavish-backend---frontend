@@ -6,6 +6,7 @@ import { StatusPill } from './StatusPill.jsx';
 import { formatCurrency, formatDateTime, shortId } from '../lib/formatters.jsx';
 import { invoiceNumber, invoiceTotals, paymentLabel, printInvoice } from '../lib/invoice.js';
 import { telHref } from '../lib/validation.js';
+import { t } from '../i18n/index.js';
 
 /** Order / invoice detail modal shared by the Orders and Invoices pages. */
 export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerExtra, storeName }) {
@@ -16,16 +17,16 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
     <Modal
       open
       size="wide"
-      title={asInvoice ? invoiceNumber(order.id) : `Order #${shortId(order.id)}`}
+      title={asInvoice ? invoiceNumber(order.id) : t("Order #{0}", { 0: shortId(order.id) })}
       subtitle={`${formatDateTime(order.created_at)} · ${order.id}`}
       onClose={onClose}
       footer={
         <>
           {footerExtra}
           <button type="button" className="btn" onClick={() => printInvoice(order, { isAdmin, storeName })}>
-            <Printer size={15} /> Print / save PDF
+            <Printer size={15} /> {t("Print / save PDF")}
           </button>
-          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+          <button type="button" className="btn primary" onClick={onClose}>{t("Done")}</button>
         </>
       }
     >
@@ -34,16 +35,16 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
           <div className="row gap-sm wrap">
             <StatusPill value={order.status} />
             <StatusPill value={order.payment_status} label={paymentLabel(order.payment_status)} />
-            {order.coupon_code ? <span className="pill brand">Coupon {order.coupon_code}</span> : null}
+            {order.coupon_code ? <span className="pill brand">{t("Coupon")} {order.coupon_code}</span> : null}
           </div>
           {asInvoice ? null : (
-            <span className="muted xs row gap-xs"><FileText size={13} /> Invoice {invoiceNumber(order.id)}</span>
+            <span className="muted xs row gap-xs"><FileText size={13} /> {t("Invoice")} {invoiceNumber(order.id)}</span>
           )}
         </div>
 
         <div className="grid two">
           <div className="card subtle">
-            <p className="eyebrow">Customer</p>
+            <p className="eyebrow">{t("Customer")}</p>
             <div className="contact-list mt-sm">
               {order.customer_email ? (
                 <a className="row gap-sm small-text break" href={`mailto:${order.customer_email}`}><Mail size={14} /> {order.customer_email}</a>
@@ -51,16 +52,16 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
               {order.customer_phone ? (
                 <a className="row gap-sm small-text" href={telHref(order.customer_phone)}><Phone size={14} /> {order.customer_phone}</a>
               ) : null}
-              {!order.customer_email && !order.customer_phone ? <span className="muted small-text">No contact details on this order.</span> : null}
+              {!order.customer_email && !order.customer_phone ? <span className="muted small-text">{t("No contact details on this order.")}</span> : null}
             </div>
           </div>
           <div className="card subtle">
-            <p className="eyebrow">Ship to</p>
+            <p className="eyebrow">{t("Ship to")}</p>
             <p className="row gap-sm small-text mt-sm break" style={{ alignItems: 'flex-start' }}>
               <MapPin size={14} style={{ flex: '0 0 auto', marginTop: 3 }} />
-              {order.shipping_address || 'No address on this order.'}
+              {order.shipping_address || t("No address on this order.")}
             </p>
-            {order.shipping_option ? <p className="muted xs mt-xs">Delivery: {order.shipping_option}</p> : null}
+            {order.shipping_option ? <p className="muted xs mt-xs">{t("Delivery:")} {order.shipping_option}</p> : null}
           </div>
         </div>
 
@@ -68,11 +69,11 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
           <table className="data-table">
             <thead>
               <tr>
-                <th>Item</th>
-                {isAdmin ? <th>Merchant</th> : null}
-                <th>Options</th>
-                <th className="num">Qty</th>
-                <th className="num">Amount</th>
+                <th>{t("Item")}</th>
+                {isAdmin ? <th>{t("Merchant")}</th> : null}
+                <th>{t("Options")}</th>
+                <th className="num">{t("Qty")}</th>
+                <th className="num">{t("Amount")}</th>
               </tr>
             </thead>
             <tbody>
@@ -93,8 +94,8 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
           {lines.map(([label, value]) => (
             <div key={label}><span className="muted">{label}</span><span>{formatCurrency(value)}</span></div>
           ))}
-          <div className="grand"><span>{isAdmin ? 'Total charged' : 'Your total'}</span><span>{formatCurrency(total)}</span></div>
-          {!isAdmin ? <p className="muted xs">Your items only. Shipping, tax and discounts are handled by Lavish.</p> : null}
+          <div className="grand"><span>{isAdmin ? t("Total charged") : t("Your total")}</span><span>{formatCurrency(total)}</span></div>
+          {!isAdmin ? <p className="muted xs">{t("Your items only. Shipping, tax and discounts are handled by Lavish.")}</p> : null}
         </div>
 
         <MoneySplit orderId={order.id} isAdmin={isAdmin} paid={order.payment_status === 'paid'} />
@@ -104,9 +105,9 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
 }
 
 const payoutLabel = {
-  not_paid_yet: ['Customer has not paid', 'amber'],
-  to_pay: ['To pay', 'info'],
-  paid_out: ['Paid to store', 'success'],
+  not_paid_yet: [t("Customer has not paid"), 'amber'],
+  to_pay: [t("To pay"), 'info'],
+  paid_out: [t("Paid to store"), 'success'],
 };
 
 /**
@@ -125,20 +126,20 @@ function MoneySplit({ orderId, isAdmin, paid }) {
     <div className="card subtle">
       <div className="card-head">
         <div>
-          <p className="eyebrow row gap-xs"><Split size={13} /> Money split</p>
-          <h3>{isAdmin ? (split.vendors.length > 1 ? `${split.vendors.length} stores in this order` : 'Store share') : 'Your share'}</h3>
+          <p className="eyebrow row gap-xs"><Split size={13} /> {t("Money split")}</p>
+          <h3>{isAdmin ? (split.vendors.length > 1 ? t("{0} stores in this order", { 0: split.vendors.length }) : t("Store share")) : t("Your share")}</h3>
         </div>
       </div>
       <div className="data-table-wrap">
         <table className="data-table">
           <thead>
             <tr>
-              {isAdmin ? <th>Store</th> : null}
-              <th className="num">Sales</th>
-              <th className="num">Store discount</th>
-              <th className="num">Commission</th>
-              <th className="num">{isAdmin ? 'Store gets' : 'You get'}</th>
-              <th>Payout</th>
+              {isAdmin ? <th>{t("Store")}</th> : null}
+              <th className="num">{t("Sales")}</th>
+              <th className="num">{t("Store discount")}</th>
+              <th className="num">{t("Commission")}</th>
+              <th className="num">{isAdmin ? t("Store gets") : t("You get")}</th>
+              <th>{t("Payout")}</th>
             </tr>
           </thead>
           <tbody>
@@ -160,13 +161,13 @@ function MoneySplit({ orderId, isAdmin, paid }) {
       </div>
       {isAdmin && split.lavish ? (
         <div className="invoice-totals">
-          <div><span className="muted">Stores get</span><span>{formatCurrency(split.storesGet)}</span></div>
-          <div><span className="muted">Lavish commission</span><span>{formatCurrency(split.lavish.commission)}</span></div>
-          <div><span className="muted">Delivery fee</span><span>{formatCurrency(split.lavish.shipping)}</span></div>
-          <div><span className="muted">Tax</span><span>{formatCurrency(split.lavish.tax)}</span></div>
-          {split.lavish.discount ? <div><span className="muted">Lavish-wide discount</span><span>{formatCurrency(-split.lavish.discount)}</span></div> : null}
-          <div className="grand"><span>Lavish keeps</span><span>{formatCurrency(split.lavish.keeps)}</span></div>
-          {!paid ? <p className="muted xs">Nothing is owed until the customer has paid.</p> : null}
+          <div><span className="muted">{t("Stores get")}</span><span>{formatCurrency(split.storesGet)}</span></div>
+          <div><span className="muted">{t("Lavish commission")}</span><span>{formatCurrency(split.lavish.commission)}</span></div>
+          <div><span className="muted">{t("Delivery fee")}</span><span>{formatCurrency(split.lavish.shipping)}</span></div>
+          <div><span className="muted">{t("Tax")}</span><span>{formatCurrency(split.lavish.tax)}</span></div>
+          {split.lavish.discount ? <div><span className="muted">{t("Lavish-wide discount")}</span><span>{formatCurrency(-split.lavish.discount)}</span></div> : null}
+          <div className="grand"><span>{t("Lavish keeps")}</span><span>{formatCurrency(split.lavish.keeps)}</span></div>
+          {!paid ? <p className="muted xs">{t("Nothing is owed until the customer has paid.")}</p> : null}
         </div>
       ) : null}
     </div>

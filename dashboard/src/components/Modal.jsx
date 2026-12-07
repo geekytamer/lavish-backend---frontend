@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { clsx } from 'clsx';
+import { t } from '../i18n/index.js';
 
 export function Modal({ open, title, subtitle, onClose, children, footer, size }) {
   const dialogRef = useRef(null);
@@ -36,7 +37,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size }
             <h4 className="truncate">{title}</h4>
             {subtitle ? <p className="muted xs truncate">{subtitle}</p> : null}
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t("Close")}>
             <X size={16} />
           </button>
         </div>
@@ -47,7 +48,7 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size }
   );
 }
 
-export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', danger = false, busy = false, onConfirm, onCancel }) {
+export function ConfirmDialog({ open, title, message, confirmLabel = t("Confirm"), danger = false, busy = false, onConfirm, onCancel }) {
   return (
     <Modal
       open={open}
@@ -57,7 +58,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
       footer={
         <>
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="button" className={clsx('btn', danger ? 'danger solid' : 'primary')} onClick={onConfirm} disabled={busy}>
             {busy ? <span className="spinner" /> : null}

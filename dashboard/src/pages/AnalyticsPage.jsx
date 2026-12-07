@@ -7,6 +7,7 @@ import { StatCard } from '../components/StatCard.jsx';
 import { HBarList } from '../components/Charts.jsx';
 import { SearchBox } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+import { t } from '../i18n/index.js';
 
 const sum = (list, key) => list.reduce((acc, x) => acc + (Number(x[key]) || 0), 0);
 
@@ -38,10 +39,10 @@ export function AnalyticsPage() {
   return (
     <div className="stack gap-lg">
       <div className="cards-4 grid">
-        <StatCard label="Product taps" value={totals.clicks} icon={MousePointerClick} tone="info" loading={loading} />
-        <StatCard label="Added to cart" value={totals.carts} hint={`${conversion}% of taps`} icon={ShoppingCart} tone="accent" loading={loading} />
-        <StatCard label="Likes" value={totals.likes} icon={Heart} tone="danger" loading={loading} />
-        <StatCard label="Shares" value={totals.shares} icon={Share2} tone="success" loading={loading} />
+        <StatCard label={t("Product taps")} value={totals.clicks} icon={MousePointerClick} tone="info" loading={loading} />
+        <StatCard label={t("Added to cart")} value={totals.carts} hint={t("{0}% of taps", { 0: conversion })} icon={ShoppingCart} tone="accent" loading={loading} />
+        <StatCard label={t("Likes")} value={totals.likes} icon={Heart} tone="danger" loading={loading} />
+        <StatCard label={t("Shares")} value={totals.shares} icon={Share2} tone="success" loading={loading} />
       </div>
 
       {analytics.isError ? (
@@ -51,28 +52,28 @@ export function AnalyticsPage() {
           <div className="card">
             <div className="card-head">
               <div>
-                <p className="eyebrow">Engagement</p>
-                <h3>Products</h3>
+                <p className="eyebrow">{t("Engagement")}</p>
+                <h3>{t("Products")}</h3>
               </div>
               <div className="row gap-sm wrap">
-                <SearchBox value={search} onChange={setSearch} placeholder="Search products" icon={Search} />
-                <select className="input" style={{ width: 'auto' }} value={sortKey} onChange={(e) => setSortKey(e.target.value)} aria-label="Sort by">
-                  <option value="clicks">Most taps</option>
-                  <option value="carts">Most carts</option>
-                  <option value="likes">Most likes</option>
-                  <option value="shares">Most shares</option>
+                <SearchBox value={search} onChange={setSearch} placeholder={t("Search products")} icon={Search} />
+                <select className="input" style={{ width: 'auto' }} value={sortKey} onChange={(e) => setSortKey(e.target.value)} aria-label={t("Sort by")}>
+                  <option value="clicks">{t("Most taps")}</option>
+                  <option value="carts">{t("Most carts")}</option>
+                  <option value="likes">{t("Most likes")}</option>
+                  <option value="shares">{t("Most shares")}</option>
                 </select>
               </div>
             </div>
             {loading ? (
               <SkeletonRows rows={5} />
             ) : !products.length ? (
-              <EmptyState icon={MousePointerClick} title="No product activity yet" message="Taps, likes, shares and carts from the app are counted here." compact />
+              <EmptyState icon={MousePointerClick} title={t("No product activity yet")} message={t("Taps, likes, shares and carts from the app are counted here.")} compact />
             ) : (
               <div className="data-table-wrap" style={{ maxHeight: 520 }}>
                 <table className="data-table">
                   <thead>
-                    <tr><th>Product</th><th className="num">Taps</th><th className="num">Carts</th><th className="num">Likes</th><th className="num">Shares</th></tr>
+                    <tr><th>{t("Product")}</th><th className="num">{t("Taps")}</th><th className="num">{t("Carts")}</th><th className="num">{t("Likes")}</th><th className="num">{t("Shares")}</th></tr>
                   </thead>
                   <tbody>
                     {rows.map((p) => (
@@ -92,14 +93,14 @@ export function AnalyticsPage() {
           <div className="card">
             <div className="card-head">
               <div>
-                <p className="eyebrow">Most viewed</p>
-                <h3>Top products</h3>
+                <p className="eyebrow">{t("Most viewed")}</p>
+                <h3>{t("Top products")}</h3>
               </div>
             </div>
             {loading ? <SkeletonRows rows={4} /> : top.length ? (
-              <HBarList rows={top.map((p) => ({ key: p.id, label: p.name, value: p.clicks, display: `${p.clicks} taps`, sub: `${p.carts || 0} carts` }))} />
+              <HBarList rows={top.map((p) => ({ key: p.id, label: p.name, value: p.clicks, display: t("{0} taps", { 0: p.clicks }), sub: t("{0} carts", { 0: p.carts || 0 }) }))} />
             ) : (
-              <EmptyState icon={MousePointerClick} title="No taps yet" compact />
+              <EmptyState icon={MousePointerClick} title={t("No taps yet")} compact />
             )}
           </div>
         </div>
@@ -109,16 +110,16 @@ export function AnalyticsPage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Engagement</p>
-              <h3>Merchants</h3>
+              <p className="eyebrow">{t("Engagement")}</p>
+              <h3>{t("Merchants")}</h3>
             </div>
           </div>
           {loading ? <SkeletonRows rows={3} /> : vendors.some((v) => v.clicks || v.shares) ? (
             <HBarList
-              rows={[...vendors].sort((a, b) => (b.clicks || 0) - (a.clicks || 0)).slice(0, 10).map((v) => ({ key: v.id, label: v.name, value: v.clicks || 0, display: `${v.clicks || 0} visits`, sub: `${v.shares || 0} shares` }))}
+              rows={[...vendors].sort((a, b) => (b.clicks || 0) - (a.clicks || 0)).slice(0, 10).map((v) => ({ key: v.id, label: v.name, value: v.clicks || 0, display: t("{0} visits", { 0: v.clicks || 0 }), sub: t("{0} shares", { 0: v.shares || 0 }) }))}
             />
           ) : (
-            <EmptyState icon={Share2} title="No store visits recorded yet" compact />
+            <EmptyState icon={Share2} title={t("No store visits recorded yet")} compact />
           )}
         </div>
       ) : null}

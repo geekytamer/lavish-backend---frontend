@@ -1,11 +1,12 @@
 import { clsx } from 'clsx';
+import { t } from '../i18n/index.js';
 
 /**
  * KPI tile. `value` may be a node (e.g. formatted currency). Pass `loading`
  * to show a skeleton instead of a misleading zero while data loads.
  */
 function Delta({ value, label }) {
-  if (value == null) return <span className="delta new">New</span>;
+  if (value == null) return <span className="delta new">{t("New")}</span>;
   const r = Math.round(value);
   const dir = r > 0 ? 'up' : r < 0 ? 'down' : 'flat';
   return (
@@ -15,14 +16,14 @@ function Delta({ value, label }) {
   );
 }
 
-export function StatCard({ label, value, hint, icon: Icon, tone = 'neutral', highlight = false, loading = false, onClick, delta, deltaLabel = 'vs the period before' }) {
+export function StatCard({ label, value, hint, icon: Icon, tone = 'neutral', highlight = false, loading = false, onClick, delta, deltaLabel = t("vs the period before") }) {
   const finalTone = highlight ? (tone === 'neutral' ? 'accent' : tone) : tone;
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
       className={clsx('card stat', finalTone)}
       onClick={onClick}
-      style={onClick ? { textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' } : undefined}
+      style={onClick ? { textAlign: 'start', cursor: 'pointer', font: 'inherit', color: 'inherit' } : undefined}
     >
       <div className="stat-top">
         <span className="stat-label truncate">{label}</span>

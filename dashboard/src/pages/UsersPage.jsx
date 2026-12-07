@@ -11,6 +11,7 @@ import { StatCard } from '../components/StatCard.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+import { t } from '../i18n/index.js';
 
 const emptyForm = { email: '', password: '', role: 'customer', vendorId: '', name: '' };
 
@@ -46,10 +47,10 @@ export function UsersPage() {
   const onError = (err) => notify({ type: 'error', message: err?.data?.error || err.message });
 
   const errors = {};
-  if (!form.email.trim() || validateEmail(form.email)) errors.email = validateEmail(form.email) || 'Enter an email.';
-  if (!editing && form.password.length < 8) errors.password = 'Use at least 8 characters.';
-  if (editing && form.password && form.password.length < 8) errors.password = 'Use at least 8 characters, or leave empty.';
-  if (form.role === 'vendor' && !form.vendorId) errors.vendorId = 'Choose the store this person manages.';
+  if (!form.email.trim() || validateEmail(form.email)) errors.email = validateEmail(form.email) || t("Enter an email.");
+  if (!editing && form.password.length < 8) errors.password = t("Use at least 8 characters.");
+  if (editing && form.password && form.password.length < 8) errors.password = t("Use at least 8 characters, or leave empty.");
+  if (form.role === 'vendor' && !form.vendorId) errors.vendorId = t("Choose the store this person manages.");
   const shown = touched ? errors : {};
 
   const save = useMutation({
@@ -59,7 +60,7 @@ export function UsersPage() {
       return editing ? api.patch(`/users/${editing.id}`, payload) : api.post('/users', payload);
     },
     onSuccess: () => {
-      notify({ type: 'success', message: editing ? 'User updated.' : 'User created.' });
+      notify({ type: 'success', message: editing ? t("User updated.") : t("User created.") });
       setOpen(false);
       invalidate();
     },
@@ -69,7 +70,7 @@ export function UsersPage() {
   const setStatus = useMutation({
     mutationFn: ({ user, status }) => api.patch(`/users/${user.id}`, { status }),
     onSuccess: (_d, { status }) => {
-      notify({ type: 'success', message: status === 'disabled' ? 'Account disabled. They can no longer sign in.' : 'Account enabled.' });
+      notify({ type: 'success', message: status === 'disabled' ? t("Account disabled. They can no longer sign in.") : t("Account enabled.") });
       invalidate();
     },
     onError,
@@ -78,7 +79,7 @@ export function UsersPage() {
   const remove = useMutation({
     mutationFn: (id) => api.del(`/users/${id}`),
     onSuccess: () => {
-      notify({ type: 'success', message: 'User deleted.' });
+      notify({ type: 'success', message: t("User deleted.") });
       setToDelete(null);
       invalidate();
     },
@@ -103,34 +104,34 @@ export function UsersPage() {
   return (
     <div className="stack gap-lg">
       <div className="cards-4 grid">
-        <StatCard label="All accounts" value={users.length} icon={Users} loading={usersQuery.isLoading} onClick={() => setTab('all')} />
-        <StatCard label="Customers" value={counts.customer || 0} icon={UserRound} tone="info" loading={usersQuery.isLoading} onClick={() => setTab('customer')} />
-        <StatCard label="Merchants" value={counts.vendor || 0} icon={Store} tone="success" loading={usersQuery.isLoading} onClick={() => setTab('vendor')} />
-        <StatCard label="Admins" value={counts.admin || 0} icon={ShieldCheck} tone="accent" loading={usersQuery.isLoading} onClick={() => setTab('admin')} />
+        <StatCard label={t("All accounts")} value={users.length} icon={Users} loading={usersQuery.isLoading} onClick={() => setTab('all')} />
+        <StatCard label={t("Customers")} value={counts.customer || 0} icon={UserRound} tone="info" loading={usersQuery.isLoading} onClick={() => setTab('customer')} />
+        <StatCard label={t("Merchants")} value={counts.vendor || 0} icon={Store} tone="success" loading={usersQuery.isLoading} onClick={() => setTab('vendor')} />
+        <StatCard label={t("Admins")} value={counts.admin || 0} icon={ShieldCheck} tone="accent" loading={usersQuery.isLoading} onClick={() => setTab('admin')} />
       </div>
 
       <div className="card">
         <div className="card-head">
           <div>
-            <p className="eyebrow">Accounts</p>
-            <h3>{filtered.length} users</h3>
+            <p className="eyebrow">{t("Accounts")}</p>
+            <h3>{filtered.length} {t("users")}</h3>
           </div>
-          <button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> Add user</button>
+          <button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> {t("Add user")}</button>
         </div>
         <div className="stack gap-md" style={{ marginBottom: 16 }}>
           <Segmented
-            ariaLabel="Role"
+            ariaLabel={t("Role")}
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'all', label: 'All', count: users.length },
-              { value: 'customer', label: 'Customers', count: counts.customer || 0 },
-              { value: 'vendor', label: 'Merchants', count: counts.vendor || 0 },
-              { value: 'admin', label: 'Admins', count: counts.admin || 0 },
-              { value: 'disabled', label: 'Disabled', count: users.filter((u) => u.status === 'disabled').length },
+              { value: 'all', label: t("All"), count: users.length },
+              { value: 'customer', label: t("Customers"), count: counts.customer || 0 },
+              { value: 'vendor', label: t("Merchants"), count: counts.vendor || 0 },
+              { value: 'admin', label: t("Admins"), count: counts.admin || 0 },
+              { value: 'disabled', label: t("Disabled"), count: users.filter((u) => u.status === 'disabled').length },
             ]}
           />
-          <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Email, name, phone or store" icon={Search} /></div>
+          <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder={t("Email, name, phone or store")} icon={Search} /></div>
         </div>
 
         {usersQuery.isLoading ? (
@@ -138,12 +139,12 @@ export function UsersPage() {
         ) : usersQuery.isError ? (
           <ErrorState error={usersQuery.error} onRetry={() => usersQuery.refetch()} />
         ) : !filtered.length ? (
-          <EmptyState icon={Users} title={users.length ? 'No matching users' : 'No users yet'} compact />
+          <EmptyState icon={Users} title={users.length ? t("No matching users") : t("No users yet")} compact />
         ) : (
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
-                <tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th><th>Last sign-in</th><th className="actions" /></tr>
+                <tr><th>{t("User")}</th><th>{t("Role")}</th><th>{t("Status")}</th><th>{t("Joined")}</th><th>{t("Last sign-in")}</th><th className="actions" /></tr>
               </thead>
               <tbody>
                 {filtered.map((u) => (
@@ -154,7 +155,7 @@ export function UsersPage() {
                       {u.phone ? <div className="muted xs">{u.phone}</div> : null}
                     </td>
                     <td>
-                      <span className={clsx('pill', u.role === 'admin' ? 'brand' : 'subtle')}>{u.role === 'vendor' ? 'merchant' : u.role}</span>
+                      <span className={clsx('pill', u.role === 'admin' ? 'brand' : 'subtle')}>{u.role === 'vendor' ? t("merchant") : t(u.role)}</span>
                       {u.role === 'vendor' ? <div className="muted xs truncate mt-xs">{vendorName[u.vendor_id] || u.vendor_id}</div> : null}
                     </td>
                     <td><StatusPill value={u.status || 'active'} /></td>
@@ -163,12 +164,12 @@ export function UsersPage() {
                     <td className="actions">
                       <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
                         {u.status === 'disabled' ? (
-                          <button type="button" className="btn small" onClick={() => setStatus.mutate({ user: u, status: 'active' })}><CheckCircle2 size={14} /> Enable</button>
+                          <button type="button" className="btn small" onClick={() => setStatus.mutate({ user: u, status: 'active' })}><CheckCircle2 size={14} /> {t("Enable")}</button>
                         ) : (
-                          <button type="button" className="btn small danger" onClick={() => setStatus.mutate({ user: u, status: 'disabled' })}><Ban size={14} /> Disable</button>
+                          <button type="button" className="btn small danger" onClick={() => setStatus.mutate({ user: u, status: 'disabled' })}><Ban size={14} /> {t("Disable")}</button>
                         )}
-                        <button type="button" className="icon-btn" title="Edit" aria-label={`Edit ${u.email}`} onClick={() => openForm(u)}><Edit size={15} /></button>
-                        <button type="button" className="icon-btn danger" title="Delete" aria-label={`Delete ${u.email}`} onClick={() => setToDelete(u)}><Trash2 size={15} /></button>
+                        <button type="button" className="icon-btn" title={t("Edit")} aria-label={t("Edit {0}", { 0: u.email })} onClick={() => openForm(u)}><Edit size={15} /></button>
+                        <button type="button" className="icon-btn danger" title={t("Delete")} aria-label={t("Delete {0}", { 0: u.email })} onClick={() => setToDelete(u)}><Trash2 size={15} /></button>
                       </div>
                     </td>
                   </tr>
@@ -181,36 +182,36 @@ export function UsersPage() {
 
       <Modal
         open={open}
-        title={editing ? 'Edit user' : 'Add user'}
+        title={editing ? t("Edit user") : t("Add user")}
         onClose={() => setOpen(false)}
         footer={
           <>
-            <button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button type="button" className="btn brand" onClick={submit} disabled={save.isPending}>{save.isPending ? <span className="spinner" /> : null} Save</button>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>{t("Cancel")}</button>
+            <button type="button" className="btn brand" onClick={submit} disabled={save.isPending}>{save.isPending ? <span className="spinner" /> : null} {t("Save")}</button>
           </>
         }
       >
-        <label className="label">Name<input className="input" value={form.name} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
+        <label className="label">{t("Name")}<input className="input" value={form.name} maxLength={100} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></label>
         <label className="label">
-          Email
+          {t("Email")}
           <input className={clsx('input', shown.email && 'invalid')} type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
           {shown.email ? <span className="field-error">{shown.email}</span> : null}
         </label>
         <label className="label">
-          {editing ? 'New password (leave empty to keep)' : 'Password'}
+          {editing ? t("New password (leave empty to keep)") : t("Password")}
           <input className={clsx('input', shown.password && 'invalid')} type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           {shown.password ? <span className="field-error">{shown.password}</span> : null}
         </label>
         <div className="label">
-          Role
-          <Segmented ariaLabel="Role" value={form.role} onChange={(role) => setForm((f) => ({ ...f, role }))} options={[{ value: 'customer', label: 'Customer' }, { value: 'vendor', label: 'Merchant' }, { value: 'admin', label: 'Admin' }]} />
-          {form.role === 'admin' ? <span className="field-hint">Admins can see and change everything on the platform.</span> : null}
+          {t("Role")}
+          <Segmented ariaLabel={t("Role")} value={form.role} onChange={(role) => setForm((f) => ({ ...f, role }))} options={[{ value: 'customer', label: t("Customer") }, { value: 'vendor', label: t("Merchant") }, { value: 'admin', label: t("Admin") }]} />
+          {form.role === 'admin' ? <span className="field-hint">{t("Admins can see and change everything on the platform.")}</span> : null}
         </div>
         {form.role === 'vendor' ? (
           <label className="label">
-            Store
+            {t("Store")}
             <select className={clsx('input', shown.vendorId && 'invalid')} value={form.vendorId} onChange={(e) => setForm((f) => ({ ...f, vendorId: e.target.value }))}>
-              <option value="">Choose a store</option>
+              <option value="">{t("Choose a store")}</option>
               {(vendorsQuery.data || []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
             {shown.vendorId ? <span className="field-error">{shown.vendorId}</span> : null}
@@ -220,9 +221,9 @@ export function UsersPage() {
 
       <ConfirmDialog
         open={Boolean(toDelete)}
-        title="Delete this account?"
-        message={toDelete ? `${toDelete.email} will be removed and can no longer sign in. Consider disabling instead if you may need it again.` : ''}
-        confirmLabel="Delete account"
+        title={t("Delete this account?")}
+        message={toDelete ? t("{0} will be removed and can no longer sign in. Consider disabling instead if you may need it again.", { 0: toDelete.email }) : ''}
+        confirmLabel={t("Delete account")}
         danger
         busy={remove.isPending}
         onConfirm={() => remove.mutate(toDelete.id)}

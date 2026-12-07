@@ -32,6 +32,7 @@ import { ImageBox } from '../components/ImageBox.jsx';
 import { StoreEditor } from '../components/StoreEditor.jsx';
 import { VendorStatusActions } from '../components/VendorStatusActions.jsx';
 import { EmptyState, ErrorState, Skeleton } from '../components/States.jsx';
+import { t } from '../i18n/index.js';
 
 function ContactRow({ icon, label, value, href, action, external }) {
   const Icon = icon;
@@ -89,7 +90,7 @@ export function VendorProfilePage() {
     },
     onMutate: () => setServerError(null),
     onSuccess: () => {
-      notify({ type: 'success', message: 'Store profile saved.' });
+      notify({ type: 'success', message: t("Store profile saved.") });
       closeEditor();
       qc.invalidateQueries({ queryKey: ['vendor-profile'] });
       qc.invalidateQueries({ queryKey: ['vendors'] });
@@ -100,7 +101,7 @@ export function VendorProfilePage() {
   const createPayout = useMutation({
     mutationFn: () => api.post('/payouts', { vendorId: resolvedId, amount: Number(payoutAmount) }),
     onSuccess: () => {
-      notify({ type: 'success', message: 'Payout recorded.' });
+      notify({ type: 'success', message: t("Payout recorded.") });
       setPayoutAmount('');
       qc.invalidateQueries({ queryKey: ['vendor-profile'] });
       qc.invalidateQueries({ queryKey: ['vendor-stats'] });
@@ -145,7 +146,7 @@ export function VendorProfilePage() {
     <div className="stack gap-lg">
       {isAdmin ? (
         <Link to="/vendors" className="btn ghost small self-start">
-          <ArrowLeft size={14} /> All merchants
+          <ArrowLeft size={14} /> {t("All merchants")}
         </Link>
       ) : null}
 
@@ -166,18 +167,18 @@ export function VendorProfilePage() {
                   ) : null}
                 </div>
                 {vendor.status === 'suspended' && vendor.status_reason ? (
-                  <p className="muted xs mt-xs">Suspended: {vendor.status_reason}</p>
+                  <p className="muted xs mt-xs">{t("Suspended:")} {vendor.status_reason}</p>
                 ) : null}
                 <div className="tags mt-sm">
-                  {(vendor.tags || []).map((t) => (
-                    <span key={t} className="pill subtle">{t}</span>
+                  {(vendor.tags || []).map((tItem) => (
+                    <span key={tItem} className="pill subtle">{tItem}</span>
                   ))}
                 </div>
               </div>
               <div className="row gap-sm wrap">
                 {isAdmin ? <VendorStatusActions vendor={vendor} /> : null}
                 <button type="button" className="btn primary" onClick={openEditor}>
-                  <Edit size={15} /> Edit store
+                  <Edit size={15} /> {t("Edit store")}
                 </button>
               </div>
             </div>
@@ -187,38 +188,38 @@ export function VendorProfilePage() {
       </div>
 
       <div className="cards-4 grid">
-        <StatCard label="Paid revenue" value={formatCurrency(s?.revenue?.paid)} icon={TrendingUp} tone="accent" loading={stats.isLoading} />
-        <StatCard label="Orders" value={s?.orders?.total ?? 0} hint={`${s?.orders?.pending ?? 0} pending`} icon={ShoppingBag} tone="info" loading={stats.isLoading} />
-        <StatCard label="Products" value={s?.products?.total ?? 0} hint={`${s?.products?.active ?? 0} active`} icon={Package} loading={stats.isLoading} />
-        <StatCard label="Balance" value={formatCurrency(s?.payouts?.balance)} hint={`${s?.revenue?.itemsSold ?? 0} items sold`} icon={Wallet} loading={stats.isLoading} />
+        <StatCard label={t("Paid revenue")} value={formatCurrency(s?.revenue?.paid)} icon={TrendingUp} tone="accent" loading={stats.isLoading} />
+        <StatCard label={t("Orders")} value={s?.orders?.total ?? 0} hint={t("{0} pending", { 0: s?.orders?.pending ?? 0 })} icon={ShoppingBag} tone="info" loading={stats.isLoading} />
+        <StatCard label={t("Products")} value={s?.products?.total ?? 0} hint={t("{0} active", { 0: s?.products?.active ?? 0 })} icon={Package} loading={stats.isLoading} />
+        <StatCard label={t("Balance")} value={formatCurrency(s?.payouts?.balance)} hint={t("{0} items sold", { 0: s?.revenue?.itemsSold ?? 0 })} icon={Wallet} loading={stats.isLoading} />
       </div>
 
       <div className="grid two">
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Contact</p>
-              <h3>How customers reach the store</h3>
+              <p className="eyebrow">{t("Contact")}</p>
+              <h3>{t("How customers reach the store")}</h3>
             </div>
           </div>
           {loading ? (
             <Skeleton height={120} radius={12} />
           ) : hasContact ? (
             <div className="contact-list">
-              {vendor.phone ? <ContactRow icon={Phone} label="Phone" value={vendor.phone} href={telHref(vendor.phone)} action="Call" /> : null}
-              {vendor.contact_number ? <ContactRow icon={MessageCircle} label="Contact number" value={vendor.contact_number} href={whatsapp} action="WhatsApp" external /> : null}
-              {vendor.email ? <ContactRow icon={Mail} label="Email" value={vendor.email} href={`mailto:${vendor.email}`} action="Email" /> : null}
-              {instaUrl ? <ContactRow icon={AtSign} label="Instagram" value={`@${vendor.instagram}`} href={instaUrl} action={<><ExternalLink size={13} /> Open</>} external /> : null}
+              {vendor.phone ? <ContactRow icon={Phone} label={t("Phone")} value={vendor.phone} href={telHref(vendor.phone)} action={t("Call")} /> : null}
+              {vendor.contact_number ? <ContactRow icon={MessageCircle} label={t("Contact number")} value={vendor.contact_number} href={whatsapp} action={t("WhatsApp")} external /> : null}
+              {vendor.email ? <ContactRow icon={Mail} label={t("Email")} value={vendor.email} href={`mailto:${vendor.email}`} action={t("Email")} /> : null}
+              {instaUrl ? <ContactRow icon={AtSign} label={t("Instagram")} value={`@${vendor.instagram}`} href={instaUrl} action={<><ExternalLink size={13} /> {t("Open")}</>} external /> : null}
               {vendor.location_text || mapUrl ? (
-                <ContactRow icon={MapPin} label="Location" value={vendor.location_text || `${vendor.latitude}, ${vendor.longitude}`} href={mapUrl} action={<><ExternalLink size={13} /> Map</>} external />
+                <ContactRow icon={MapPin} label={t("Location")} value={vendor.location_text || `${vendor.latitude}, ${vendor.longitude}`} href={mapUrl} action={<><ExternalLink size={13} /> {t("Map")}</>} external />
               ) : null}
             </div>
           ) : (
             <EmptyState
               icon={Phone}
-              title="No contact details yet"
-              message="Add a phone number, email or location so customers can reach the store."
-              action={<button type="button" className="btn" onClick={openEditor}><Plus size={14} /> Add contact details</button>}
+              title={t("No contact details yet")}
+              message={t("Add a phone number, email or location so customers can reach the store.")}
+              action={<button type="button" className="btn" onClick={openEditor}><Plus size={14} /> {t("Add contact details")}</button>}
               compact
             />
           )}
@@ -227,10 +228,10 @@ export function VendorProfilePage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Catalog</p>
-              <h3>Products</h3>
+              <p className="eyebrow">{t("Catalog")}</p>
+              <h3>{t("Products")}</h3>
             </div>
-            {!isAdmin ? <Link to="/products" className="btn small ghost">Manage</Link> : null}
+            {!isAdmin ? <Link to="/products" className="btn small ghost">{t("Manage")}</Link> : null}
           </div>
           {loading ? (
             <Skeleton height={120} radius={12} />
@@ -248,7 +249,7 @@ export function VendorProfilePage() {
               ))}
             </div>
           ) : (
-            <EmptyState icon={Package} title="No products yet" compact />
+            <EmptyState icon={Package} title={t("No products yet")} compact />
           )}
         </div>
       </div>
@@ -257,10 +258,10 @@ export function VendorProfilePage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Sales</p>
-              <h3>Recent orders</h3>
+              <p className="eyebrow">{t("Sales")}</p>
+              <h3>{t("Recent orders")}</h3>
             </div>
-            {!isAdmin ? <Link to="/orders" className="btn small ghost">All orders</Link> : null}
+            {!isAdmin ? <Link to="/orders" className="btn small ghost">{t("All orders")}</Link> : null}
           </div>
           {loading ? (
             <Skeleton height={120} radius={12} />
@@ -268,7 +269,7 @@ export function VendorProfilePage() {
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Order</th><th className="num">Amount</th><th>Payment</th><th>Date</th></tr>
+                  <tr><th>{t("Order")}</th><th className="num">{t("Amount")}</th><th>{t("Payment")}</th><th>{t("Date")}</th></tr>
                 </thead>
                 <tbody>
                   {data.receipts.slice(0, 10).map((r) => (
@@ -283,22 +284,22 @@ export function VendorProfilePage() {
               </table>
             </div>
           ) : (
-            <EmptyState icon={Receipt} title="No orders yet" compact />
+            <EmptyState icon={Receipt} title={t("No orders yet")} compact />
           )}
         </div>
 
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Payouts</p>
-              <h3>History</h3>
+              <p className="eyebrow">{t("Payouts")}</p>
+              <h3>{t("History")}</h3>
             </div>
           </div>
           {(data.payouts || []).length ? (
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
-                  <tr><th>Payout</th><th className="num">Amount</th><th>Status</th><th>Created</th></tr>
+                  <tr><th>{t("Payout")}</th><th className="num">{t("Amount")}</th><th>{t("Status")}</th><th>{t("Created")}</th></tr>
                 </thead>
                 <tbody>
                   {data.payouts.map((p) => (
@@ -313,16 +314,16 @@ export function VendorProfilePage() {
               </table>
             </div>
           ) : (
-            <EmptyState icon={Wallet} title="No payouts yet" compact />
+            <EmptyState icon={Wallet} title={t("No payouts yet")} compact />
           )}
           {isAdmin ? (
             <form className="row gap-sm mt-md" onSubmit={(e) => { e.preventDefault(); if (Number(payoutAmount) > 0) createPayout.mutate(); }}>
               <div className="input-group grow">
-                <span className="input-addon">OMR</span>
-                <input className="input" type="number" min="0" step="0.001" placeholder="Amount" value={payoutAmount} onChange={(e) => setPayoutAmount(e.target.value)} />
+                <span className="input-addon">{t("OMR")}</span>
+                <input className="input" type="number" min="0" step="0.001" placeholder={t("Amount")} value={payoutAmount} onChange={(e) => setPayoutAmount(e.target.value)} />
               </div>
               <button type="submit" className="btn primary" disabled={createPayout.isPending || !(Number(payoutAmount) > 0)}>
-                <Plus size={14} /> Record payout
+                <Plus size={14} /> {t("Record payout")}
               </button>
             </form>
           ) : null}

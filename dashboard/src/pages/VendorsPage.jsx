@@ -14,6 +14,7 @@ import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { VendorStatusActions } from '../components/VendorStatusActions.jsx';
 import { useImageCropper } from '../components/ImageCropper.jsx';
+import { t } from '../i18n/index.js';
 
 const emptyForm = {
   name: '',
@@ -37,10 +38,10 @@ const randomPassword = () => {
 
 function validateNew(form) {
   const e = {};
-  if (!form.name.trim()) e.name = 'Enter the store name.';
-  if (!form.email.trim()) e.email = 'Enter the email the merchant will sign in with.';
+  if (!form.name.trim()) e.name = t("Enter the store name.");
+  if (!form.email.trim()) e.email = t("Enter the email the merchant will sign in with.");
   else if (validateEmail(form.email)) e.email = validateEmail(form.email);
-  if (form.password.length < 8) e.password = 'Use at least 8 characters, or press Generate.';
+  if (form.password.length < 8) e.password = t("Use at least 8 characters, or press Generate.");
   if (validatePhone(form.phone)) e.phone = validatePhone(form.phone);
   if (validateEmail(form.contact_email)) e.contact_email = validateEmail(form.contact_email);
   if (validateInstagram(form.instagram)) e.instagram = validateInstagram(form.instagram);
@@ -111,7 +112,7 @@ export function VendorsPage() {
   const remove = useMutation({
     mutationFn: (id) => api.del(`/vendors/${id}`),
     onSuccess: () => {
-      notify({ type: 'success', message: 'Merchant deleted.' });
+      notify({ type: 'success', message: t("Merchant deleted.") });
       setToDelete(null);
       qc.invalidateQueries({ queryKey: ['vendors'] });
     },
@@ -119,7 +120,7 @@ export function VendorsPage() {
       setToDelete(null);
       notify({
         type: 'error',
-        message: err.code === 'VENDOR_HAS_ORDERS' ? 'This store has orders, so it cannot be deleted. Suspend it instead to keep its sales history.' : err?.data?.error || err.message,
+        message: err.code === 'VENDOR_HAS_ORDERS' ? t("This store has orders, so it cannot be deleted. Suspend it instead to keep its sales history.") : err?.data?.error || err.message,
         duration: 7000,
       });
     },
@@ -140,7 +141,7 @@ export function VendorsPage() {
     if (!file) return;
     setImageError('');
     try {
-      const cropped = await cropFile(file, kind === 'logo' ? { aspect: IMAGE_SPECS.logo.aspect, cropShape: 'round', label: 'Logo' } : { aspect: IMAGE_SPECS.cover.aspect, cropShape: 'rect', label: 'Cover image' });
+      const cropped = await cropFile(file, kind === 'logo' ? { aspect: IMAGE_SPECS.logo.aspect, cropShape: 'round', label: t("Logo") } : { aspect: IMAGE_SPECS.cover.aspect, cropShape: 'rect', label: t("Cover image") });
       setImages((p) => ({ ...p, [kind]: { file: cropped, preview: URL.createObjectURL(cropped) } }));
     } catch (err) {
       if (err.message !== 'cancelled') setImageError(err.message);
@@ -155,41 +156,41 @@ export function VendorsPage() {
 
   const copyCredentials = async () => {
     try {
-      await navigator.clipboard.writeText(`Lavish merchant dashboard\nEmail: ${created.email}\nPassword: ${created.password}`);
-      notify({ type: 'success', message: 'Sign-in details copied.' });
+      await navigator.clipboard.writeText(`${t('Lavish merchant dashboard')}\n${t('Email')}: ${created.email}\n${t('Password')}: ${created.password}`);
+      notify({ type: 'success', message: t("Sign-in details copied.") });
     } catch {
-      notify({ type: 'error', message: 'Could not copy. Please select the text and copy it manually.' });
+      notify({ type: 'error', message: t("Could not copy. Please select the text and copy it manually.") });
     }
   };
 
-  const toggleTag = (t) => set({ tags: form.tags.includes(t) ? form.tags.filter((x) => x !== t) : [...form.tags, t] });
+  const toggleTag = (tItem) => set({ tags: form.tags.includes(tItem) ? form.tags.filter((x) => x !== tItem) : [...form.tags, tItem] });
 
   return (
     <div className="stack gap-lg">
       <div className="card">
         <div className="card-head">
           <div>
-            <p className="eyebrow">Merchants</p>
-            <h3>{filtered.length === list.length ? `${list.length} stores` : `${filtered.length} of ${list.length} stores`}</h3>
+            <p className="eyebrow">{t("Merchants")}</p>
+            <h3>{filtered.length === list.length ? t("{0} stores", { 0: list.length }) : t("{0} of {1} stores", { 0: filtered.length, 1: list.length })}</h3>
           </div>
           <button type="button" className="btn brand" onClick={openCreate}>
-            <Plus size={16} /> Invite merchant
+            <Plus size={16} /> {t("Invite merchant")}
           </button>
         </div>
         <div className="stack gap-md" style={{ marginBottom: 16 }}>
           <Segmented
-            ariaLabel="Merchant status"
+            ariaLabel={t("Merchant status")}
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'all', label: 'All', count: list.length },
-              { value: 'active', label: 'Active', count: counts.active || 0 },
-              { value: 'pending', label: 'Pending approval', count: counts.pending || 0 },
-              { value: 'suspended', label: 'Suspended', count: counts.suspended || 0 },
+              { value: 'all', label: t("All"), count: list.length },
+              { value: 'active', label: t("Active"), count: counts.active || 0 },
+              { value: 'pending', label: t("Pending approval"), count: counts.pending || 0 },
+              { value: 'suspended', label: t("Suspended"), count: counts.suspended || 0 },
             ]}
           />
           <div className="toolbar">
-            <SearchBox value={search} onChange={setSearch} placeholder="Name, email, phone, area or tag" icon={Search} />
+            <SearchBox value={search} onChange={setSearch} placeholder={t("Name, email, phone, area or tag")} icon={Search} />
           </div>
         </div>
 
@@ -198,19 +199,19 @@ export function VendorsPage() {
         ) : vendors.isError ? (
           <ErrorState error={vendors.error} onRetry={() => vendors.refetch()} />
         ) : !list.length ? (
-          <EmptyState icon={Store} title="No merchants yet" message="Invite your first merchant. They get an email with their sign-in details." action={<button type="button" className="btn brand" onClick={openCreate}><Plus size={16} /> Invite merchant</button>} />
+          <EmptyState icon={Store} title={t("No merchants yet")} message={t("Invite your first merchant. They get an email with their sign-in details.")} action={<button type="button" className="btn brand" onClick={openCreate}><Plus size={16} /> {t("Invite merchant")}</button>} />
         ) : !filtered.length ? (
-          <EmptyState icon={Search} title="No matching merchants" compact />
+          <EmptyState icon={Search} title={t("No matching merchants")} compact />
         ) : (
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Store</th>
-                  <th>Status</th>
-                  <th>Contact</th>
-                  <th>Categories</th>
-                  <th className="num">Rating</th>
+                  <th>{t("Store")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Contact")}</th>
+                  <th>{t("Categories")}</th>
+                  <th className="num">{t("Rating")}</th>
                   <th className="actions" />
                 </tr>
               </thead>
@@ -234,16 +235,16 @@ export function VendorsPage() {
                           {v.email ? <span className="row gap-xs truncate" style={{ maxWidth: 220 }}><Mail size={12} /> {v.email}</span> : null}
                         </div>
                       ) : (
-                        <span className="muted xs">Not added</span>
+                        <span className="muted xs">{t("Not added")}</span>
                       )}
                     </td>
-                    <td><div className="tags" style={{ maxWidth: 220 }}>{(v.tags || []).slice(0, 3).map((t) => <span key={t} className="pill subtle">{t}</span>)}</div></td>
+                    <td><div className="tags" style={{ maxWidth: 220 }}>{(v.tags || []).slice(0, 3).map((tItem) => <span key={tItem} className="pill subtle">{tItem}</span>)}</div></td>
                     <td className="num">{v.rating ? Number(v.rating).toFixed(1) : '—'}</td>
                     <td className="actions" onClick={(e) => e.stopPropagation()}>
                       <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
                         <VendorStatusActions vendor={v} compact />
-                        <Link className="icon-btn" to={`/vendors/${v.id}`} title="Open profile" aria-label={`Open ${v.name}`}><Eye size={15} /></Link>
-                        <button type="button" className="icon-btn danger" title="Delete" aria-label={`Delete ${v.name}`} onClick={() => setToDelete(v)}><Trash2 size={15} /></button>
+                        <Link className="icon-btn" to={`/vendors/${v.id}`} title={t("Open profile")} aria-label={t("Open {0}", { 0: v.name })}><Eye size={15} /></Link>
+                        <button type="button" className="icon-btn danger" title={t("Delete")} aria-label={t("Delete {0}", { 0: v.name })} onClick={() => setToDelete(v)}><Trash2 size={15} /></button>
                       </div>
                     </td>
                   </tr>
@@ -257,20 +258,20 @@ export function VendorsPage() {
       <Modal
         open={createOpen}
         size="wide"
-        title={created ? 'Merchant invited' : 'Invite a merchant'}
-        subtitle={created ? undefined : 'Creates the store and its sign-in. The merchant receives an email with these details.'}
+        title={created ? t("Merchant invited") : t("Invite a merchant")}
+        subtitle={created ? undefined : t("Creates the store and its sign-in. The merchant receives an email with these details.")}
         onClose={() => setCreateOpen(false)}
         footer={
           created ? (
             <>
-              <button type="button" className="btn" onClick={() => navigate(`/vendors/${created.id}`)}>Open store</button>
-              <button type="button" className="btn primary" onClick={() => setCreateOpen(false)}>Done</button>
+              <button type="button" className="btn" onClick={() => navigate(`/vendors/${created.id}`)}>{t("Open store")}</button>
+              <button type="button" className="btn primary" onClick={() => setCreateOpen(false)}>{t("Done")}</button>
             </>
           ) : (
             <>
-              <button type="button" className="btn" onClick={() => setCreateOpen(false)} disabled={create.isPending}>Cancel</button>
+              <button type="button" className="btn" onClick={() => setCreateOpen(false)} disabled={create.isPending}>{t("Cancel")}</button>
               <button type="button" className="btn brand" onClick={submit} disabled={create.isPending}>
-                {create.isPending ? <span className="spinner" /> : <Plus size={15} />} Create store
+                {create.isPending ? <span className="spinner" /> : <Plus size={15} />} {t("Create store")}
               </button>
             </>
           )
@@ -278,72 +279,72 @@ export function VendorsPage() {
       >
         {created ? (
           <div className="stack gap-md">
-            <p className="success">{created.name} is ready.</p>
+            <p className="success">{created.name} {t("is ready.")}</p>
             <div className="card subtle">
-              <p className="eyebrow">Sign-in details</p>
+              <p className="eyebrow">{t("Sign-in details")}</p>
               <dl className="kv mt-sm">
-                <dt>Email</dt><dd>{created.email}</dd>
-                <dt>Password</dt><dd className="mono">{created.password}</dd>
+                <dt>{t("Email")}</dt><dd>{created.email}</dd>
+                <dt>{t("Password")}</dt><dd className="mono">{created.password}</dd>
               </dl>
-              <button type="button" className="btn small mt-md" onClick={copyCredentials}><Copy size={14} /> Copy details</button>
+              <button type="button" className="btn small mt-md" onClick={copyCredentials}><Copy size={14} /> {t("Copy details")}</button>
             </div>
-            <p className="muted xs">These were also emailed to the merchant. Ask them to change the password after signing in.</p>
+            <p className="muted xs">{t("These were also emailed to the merchant. Ask them to change the password after signing in.")}</p>
           </div>
         ) : (
           <>
             <section className="form-section">
-              <div className="form-section-title"><Store size={15} /> Store</div>
+              <div className="form-section-title"><Store size={15} /> {t("Store")}</div>
               <div className="form two">
                 <label className="label">
-                  Store name
+                  {t("Store name")}
                   <input className={clsx('input', shown.name && 'invalid')} value={form.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
                   {shown.name ? <span className="field-error">{shown.name}</span> : null}
                 </label>
                 <label className="label">
-                  Starts as
-                  <Segmented ariaLabel="Initial status" value={form.status} onChange={(v) => set({ status: v })} options={[{ value: 'active', label: 'Active' }, { value: 'pending', label: 'Pending approval' }]} />
+                  {t("Starts as")}
+                  <Segmented ariaLabel={t("Initial status")} value={form.status} onChange={(v) => set({ status: v })} options={[{ value: 'active', label: t("Active") }, { value: 'pending', label: t("Pending approval") }]} />
                 </label>
               </div>
               <label className="label">
-                Description
+                {t("Description")}
                 <textarea className="input" rows={2} maxLength={1000} value={form.description} onChange={(e) => set({ description: e.target.value })} />
               </label>
               <div className="label">
-                Categories
+                {t("Categories")}
                 <div className="chip-set">
-                  {(tagsQuery.data || []).map((t) => (
-                    <button key={t.name} type="button" className={clsx('chip', form.tags.includes(t.name) && 'selected')} onClick={() => toggleTag(t.name)}>{t.name}</button>
+                  {(tagsQuery.data || []).map((tItem) => (
+                    <button key={tItem.name} type="button" className={clsx('chip', form.tags.includes(tItem.name) && 'selected')} onClick={() => toggleTag(tItem.name)}>{tItem.name}</button>
                   ))}
-                  {form.tags.filter((t) => !(tagsQuery.data || []).some((x) => x.name === t)).map((t) => (
-                    <button key={t} type="button" className="chip selected" onClick={() => toggleTag(t)}>{t}<span className="chip-x"><X size={13} /></span></button>
+                  {form.tags.filter((tItem) => !(tagsQuery.data || []).some((x) => x.name === tItem)).map((tItem) => (
+                    <button key={tItem} type="button" className="chip selected" onClick={() => toggleTag(tItem)}>{tItem}<span className="chip-x"><X size={13} /></span></button>
                   ))}
                 </div>
                 <div className="row gap-sm">
-                  <input className="input" placeholder="Add a category" value={customTag} onChange={(e) => setCustomTag(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (customTag.trim()) toggleTag(customTag.trim()); setCustomTag(''); } }} />
+                  <input className="input" placeholder={t("Add a category")} value={customTag} onChange={(e) => setCustomTag(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (customTag.trim()) toggleTag(customTag.trim()); setCustomTag(''); } }} />
                 </div>
               </div>
               <div className="row gap-md wrap">
                 <ImageBox src={images.logo?.preview} rounded={999} style={{ width: 56, height: 56 }} />
-                <label className="btn small"><Plus size={14} /> Logo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { pick('logo', e.target.files[0]); e.target.value = ''; }} /></label>
+                <label className="btn small"><Plus size={14} /> {t("Logo")}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { pick('logo', e.target.files[0]); e.target.value = ''; }} /></label>
                 <ImageBox src={images.cover?.preview} rounded={10} style={{ width: 168, height: 56 }} />
-                <label className="btn small"><Plus size={14} /> Cover<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { pick('cover', e.target.files[0]); e.target.value = ''; }} /></label>
+                <label className="btn small"><Plus size={14} /> {t("Cover")}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { pick('cover', e.target.files[0]); e.target.value = ''; }} /></label>
               </div>
               {imageError ? <span className="field-error">{imageError}</span> : null}
             </section>
 
             <section className="form-section">
-              <div className="form-section-title"><KeyRound size={15} /> Merchant sign-in</div>
+              <div className="form-section-title"><KeyRound size={15} /> {t("Merchant sign-in")}</div>
               <div className="form two">
                 <label className="label">
-                  Sign-in email
-                  <input className={clsx('input', shown.email && 'invalid')} type="email" value={form.email} placeholder="owner@store.com" onChange={(e) => set({ email: e.target.value })} />
+                  {t("Sign-in email")}
+                  <input className={clsx('input', shown.email && 'invalid')} type="email" value={form.email} placeholder={t("owner@store.com")} onChange={(e) => set({ email: e.target.value })} />
                   {shown.email ? <span className="field-error">{shown.email}</span> : null}
                 </label>
                 <label className="label">
-                  Temporary password
+                  {t("Temporary password")}
                   <div className="input-group">
                     <input className="input mono" value={form.password} onChange={(e) => set({ password: e.target.value })} />
-                    <button type="button" className="btn ghost" style={{ borderRadius: 0 }} onClick={() => set({ password: randomPassword() })}>Generate</button>
+                    <button type="button" className="btn ghost" style={{ borderRadius: 0 }} onClick={() => set({ password: randomPassword() })}>{t("Generate")}</button>
                   </div>
                   {shown.password ? <span className="field-error">{shown.password}</span> : null}
                 </label>
@@ -351,29 +352,29 @@ export function VendorsPage() {
             </section>
 
             <section className="form-section">
-              <div className="form-section-title"><Phone size={15} /> Public contact (optional)</div>
+              <div className="form-section-title"><Phone size={15} /> {t("Public contact (optional)")}</div>
               <div className="form two">
                 <label className="label">
-                  Phone
+                  {t("Phone")}
                   <input className={clsx('input', shown.phone && 'invalid')} type="tel" placeholder="+968 9123 4567" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
                   {shown.phone ? <span className="field-error">{shown.phone}</span> : null}
                 </label>
                 <label className="label">
-                  Contact email
-                  <input className={clsx('input', shown.contact_email && 'invalid')} type="email" placeholder="hello@store.com" value={form.contact_email} onChange={(e) => set({ contact_email: e.target.value })} />
+                  {t("Contact email")}
+                  <input className={clsx('input', shown.contact_email && 'invalid')} type="email" placeholder={t("hello@store.com")} value={form.contact_email} onChange={(e) => set({ contact_email: e.target.value })} />
                   {shown.contact_email ? <span className="field-error">{shown.contact_email}</span> : null}
                 </label>
               </div>
               <label className="label">
-                Instagram
-                <input className={clsx('input', shown.instagram && 'invalid')} autoCapitalize="none" spellCheck={false} placeholder="@store or instagram.com/store" value={form.instagram} onChange={(e) => set({ instagram: e.target.value })} />
+                {t("Instagram")}
+                <input className={clsx('input', shown.instagram && 'invalid')} autoCapitalize="none" spellCheck={false} placeholder={t("@store or instagram.com/store")} value={form.instagram} onChange={(e) => set({ instagram: e.target.value })} />
                 {shown.instagram ? <span className="field-error">{shown.instagram}</span> : null}
               </label>
               <label className="label">
-                Area or address
-                <input className="input" maxLength={300} placeholder="e.g. Al Khuwair, Muscat" value={form.location_text} onChange={(e) => set({ location_text: e.target.value })} />
+                {t("Area or address")}
+                <input className="input" maxLength={300} placeholder={t("e.g. Al Khuwair, Muscat")} value={form.location_text} onChange={(e) => set({ location_text: e.target.value })} />
               </label>
-              <span className="field-hint">The merchant can add more contact details and a map pin from their store profile.</span>
+              <span className="field-hint">{t("The merchant can add more contact details and a map pin from their store profile.")}</span>
             </section>
 
             {create.isError ? <p className="error" role="alert">{create.error?.data?.error || create.error?.message}</p> : null}
@@ -383,9 +384,9 @@ export function VendorsPage() {
 
       <ConfirmDialog
         open={Boolean(toDelete)}
-        title={`Delete ${toDelete?.name || 'merchant'}?`}
-        message="This removes the store, its products and its sign-in. Stores that already have orders can't be deleted; suspend those instead."
-        confirmLabel="Delete store"
+        title={t("Delete {0}?", { 0: toDelete?.name || 'merchant' })}
+        message={t("This removes the store, its products and its sign-in. Stores that already have orders can't be deleted; suspend those instead.")}
+        confirmLabel={t("Delete store")}
         danger
         busy={remove.isPending}
         onConfirm={() => remove.mutate(toDelete.id)}

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import Cropper from 'react-easy-crop';
 import { getCroppedFile } from '../lib/images.js';
 import { Modal } from './Modal.jsx';
+import { t } from '../i18n/index.js';
 
 /**
  * Reusable image cropper. Returns:
@@ -20,10 +21,10 @@ export function useImageCropper() {
   const [busy, setBusy] = useState(false);
 
   const cropFile = useCallback(
-    (file, { aspect = 1, cropShape = 'rect', label = 'Image', hint = '', maxWidth, maxHeight, goodWidth, step = '' } = {}) =>
+    (file, { aspect = 1, cropShape = 'rect', label = t("Image"), hint = '', maxWidth, maxHeight, goodWidth, step = '' } = {}) =>
       new Promise((resolve, reject) => {
         if (!file || !file.type?.startsWith('image/')) {
-          reject(new Error('Only image files are allowed'));
+          reject(new Error(t("Only image files are allowed")));
           return;
         }
         setCrop({ x: 0, y: 0 });
@@ -58,15 +59,15 @@ export function useImageCropper() {
   const cropperModal = job ? (
     <Modal
       open
-      title={`Crop ${job.label.toLowerCase()}${job.step ? ` (${job.step})` : ''}`}
+      title={t("Crop {0}{1}", { 0: job.label.toLowerCase(), 1: job.step ? ` (${job.step})` : '' })}
       onClose={() => finish(null, new Error('cancelled'))}
       footer={
         <>
           <button className="btn ghost" onClick={() => finish(null, new Error('cancelled'))}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button className="btn primary" onClick={confirm} disabled={busy || !areaPixels}>
-            {busy ? 'Cropping…' : 'Use image'}
+            {busy ? t("Cropping…") : t("Use image")}
           </button>
         </>
       }
@@ -96,7 +97,7 @@ export function useImageCropper() {
         />
       </div>
       <label className="label" style={{ marginTop: 12 }}>
-        Zoom
+        {t("Zoom")}
         <input
           type="range"
           min={1}
@@ -106,12 +107,12 @@ export function useImageCropper() {
           onChange={(e) => setZoom(Number(e.target.value))}
         />
       </label>
-      <p className="muted xs">Drag to reposition · scroll or use the slider to zoom.</p>
+      <p className="muted xs">{t("Drag to reposition · scroll or use the slider to zoom.")}</p>
       {job.hint ? <p className="field-hint">{job.hint}</p> : null}
       {job.goodWidth && areaPixels && areaPixels.width < job.goodWidth ? (
         <p className="field-error">
-          This part of the photo is only {Math.round(areaPixels.width)}×{Math.round(areaPixels.height)} px, so it may look blurry full screen. Zoom out or use a bigger photo
-          {job.maxWidth && job.maxHeight ? ` (best ${job.maxWidth}×${job.maxHeight})` : ''}.
+          {t("This part of the photo is only")} {Math.round(areaPixels.width)}×{Math.round(areaPixels.height)} {t("px, so it may look blurry full screen. Zoom out or use a bigger photo")}
+          {job.maxWidth && job.maxHeight ? t(" (best {0}×{1})", { 0: job.maxWidth, 1: job.maxHeight }) : ''}.
         </p>
       ) : null}
     </Modal>

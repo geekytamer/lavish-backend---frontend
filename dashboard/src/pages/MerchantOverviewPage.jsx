@@ -28,12 +28,13 @@ import { AreaChart, DonutChart, HBarList } from '../components/Charts.jsx';
 import { Segmented } from '../components/Segmented.jsx';
 import { Avatar } from '../components/ImageBox.jsx';
 import { EmptyState, ErrorState, Skeleton } from '../components/States.jsx';
+import { t } from '../i18n/index.js';
 
 const PERIODS = [
-  { value: 7, label: '7 days' },
-  { value: 30, label: '30 days' },
-  { value: 90, label: '90 days' },
-  { value: 365, label: '12 months' },
+  { value: 7, label: t("7 days") },
+  { value: 30, label: t("30 days") },
+  { value: 90, label: t("90 days") },
+  { value: 365, label: t("12 months") },
 ];
 
 const plain = (n) => new Intl.NumberFormat('en').format(Number(n) || 0);
@@ -41,11 +42,11 @@ const pct = (n) => `${(Number(n) || 0).toLocaleString('en', { maximumFractionDig
 
 // Chart choices. `get` reads a value from the merged daily rows.
 const SERIES = [
-  { value: 'revenue', label: 'Sales', format: formatCurrencyStr, sub: 'orders', subKey: 'orders', color: 'var(--chart-1)' },
-  { value: 'earnings', label: 'Your earnings', format: formatCurrencyStr, sub: 'orders', subKey: 'orders', color: 'var(--chart-5)' },
-  { value: 'orders', label: 'Orders', format: plain, sub: 'store visits', subKey: 'storeVisits', color: 'var(--chart-2)' },
-  { value: 'storeVisits', label: 'Store visits', format: plain, sub: 'product views', subKey: 'productViews', color: 'var(--chart-3)' },
-  { value: 'productViews', label: 'Product views', format: plain, sub: 'added to cart', subKey: 'carts', color: 'var(--chart-6)' },
+  { value: 'revenue', label: t("Sales"), format: formatCurrencyStr, sub: 'orders', subKey: 'orders', color: 'var(--chart-1)' },
+  { value: 'earnings', label: t("Your earnings"), format: formatCurrencyStr, sub: 'orders', subKey: 'orders', color: 'var(--chart-5)' },
+  { value: 'orders', label: t("Orders"), format: plain, sub: t("store visits"), subKey: 'storeVisits', color: 'var(--chart-2)' },
+  { value: 'storeVisits', label: t("Store visits"), format: plain, sub: t("product views"), subKey: 'productViews', color: 'var(--chart-3)' },
+  { value: 'productViews', label: t("Product views"), format: plain, sub: t("added to cart"), subKey: 'carts', color: 'var(--chart-6)' },
 ];
 
 /** Visits → views → cart → orders, each bar sized against the first step. */
@@ -79,7 +80,7 @@ function Funnel({ steps }) {
 
 function Stars({ value, size = 14 }) {
   return (
-    <span className="stars" aria-label={`${value} out of 5`}>
+    <span className="stars" aria-label={t("{0} out of 5", { 0: value })}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Star key={n} size={size} className={n <= Math.round(value) ? 'on' : ''} />
       ))}
@@ -89,7 +90,7 @@ function Stars({ value, size = 14 }) {
 
 function Ratings({ rating }) {
   if (!rating?.count) {
-    return <EmptyState icon={Star} title="No reviews yet" message="Customer reviews of your products will show here." compact />;
+    return <EmptyState icon={Star} title={t("No reviews yet")} message={t("Customer reviews of your products will show here.")} compact />;
   }
   const max = Math.max(1, ...Object.values(rating.breakdown || {}));
   return (
@@ -98,7 +99,7 @@ function Ratings({ rating }) {
         <div className="rating-big">{rating.average.toFixed(1)}</div>
         <div className="stack gap-xs">
           <Stars value={rating.average} size={16} />
-          <span className="muted xs">{plain(rating.count)} reviews</span>
+          <span className="muted xs">{plain(rating.count)} {t("reviews")}</span>
         </div>
       </div>
       <div className="stack gap-xs">
@@ -117,7 +118,7 @@ function Ratings({ rating }) {
             <Stars value={r.rating} size={12} />
           </div>
           {r.comment ? <p className="small-text clamp-2" style={{ margin: '2px 0 0' }}>“{r.comment}”</p> : null}
-          <span className="muted xs">{r.userName || 'Customer'} · {relativeTime(r.createdAt)}</span>
+          <span className="muted xs">{r.userName || t("Customer")} · {relativeTime(r.createdAt)}</span>
         </div>
       ))}
     </div>
@@ -129,24 +130,24 @@ function todoList(s, vendor) {
   const items = [];
   const o = s?.orders || {};
   const p = s?.products || {};
-  if (o.pending) items.push({ done: false, text: `${o.pending} order${o.pending > 1 ? 's' : ''} waiting for you`, to: '/orders' });
-  if (p.outOfStock) items.push({ done: false, text: `${p.outOfStock} product${p.outOfStock > 1 ? 's are' : ' is'} out of stock`, to: '/products?stock=out' });
-  if (p.draft) items.push({ done: false, text: `${p.draft} draft product${p.draft > 1 ? 's' : ''} not in the app yet`, to: '/products' });
+  if (o.pending) items.push({ done: false, text: t(o.pending > 1 ? "{0} orders waiting for you" : "{0} order waiting for you", { 0: o.pending }), to: '/orders' });
+  if (p.outOfStock) items.push({ done: false, text: t(p.outOfStock > 1 ? "{0} products are out of stock" : "{0} product is out of stock", { 0: p.outOfStock }), to: '/products?stock=out' });
+  if (p.draft) items.push({ done: false, text: t(p.draft > 1 ? "{0} draft products not in the app yet" : "{0} draft product not in the app yet", { 0: p.draft }), to: '/products' });
   if (vendor) {
     const missing = [
-      !vendor.logo_url && 'logo',
-      !vendor.cover_image_url && 'cover photo',
-      !(vendor.contact_number || vendor.phone) && 'phone',
-      !vendor.instagram && 'Instagram',
-      !vendor.location_text && 'location',
-      !vendor.description && 'description',
+      !vendor.logo_url && t('logo'),
+      !vendor.cover_image_url && t("cover photo"),
+      !(vendor.contact_number || vendor.phone) && t('phone'),
+      !vendor.instagram && t("Instagram"),
+      !vendor.location_text && t('location'),
+      !vendor.description && t('description'),
     ].filter(Boolean);
     items.push(missing.length
-      ? { done: false, text: `Add your ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''} to the store profile`, to: '/vendor/profile' }
-      : { done: true, text: 'Store profile is complete', to: '/vendor/profile' });
+      ? { done: false, text: t("Add your {0}{1} to the store profile", { 0: missing.slice(0, 3).join(t(', ')), 1: missing.length > 3 ? '…' : '' }), to: '/vendor/profile' }
+      : { done: true, text: t("Store profile is complete"), to: '/vendor/profile' });
   }
-  if (!p.total) items.push({ done: false, text: 'Add your first product', to: '/products?new=1' });
-  if (!items.some((i) => !i.done)) items.unshift({ done: true, text: 'Nothing waiting. Great job!', to: '/orders' });
+  if (!p.total) items.push({ done: false, text: t("Add your first product"), to: '/products?new=1' });
+  if (!items.some((i) => !i.done)) items.unshift({ done: true, text: t("Nothing waiting. Great job!"), to: '/orders' });
   return items;
 }
 
@@ -186,7 +187,7 @@ export function MerchantOverviewPage() {
   const cur = s?.period || {};
   const prev = s?.previous || {};
   const rate = pay.commissionRate ?? 0;
-  const periodLabel = PERIODS.find((p) => p.value === days)?.label || `${days} days`;
+  const periodLabel = PERIODS.find((p) => p.value === days)?.label || t("{0} days", { 0: days });
 
   const trafficByDate = Object.fromEntries((s?.traffic?.byDay || []).map((d) => [d.date, d]));
   const daily = (s?.revenueByDay || []).map((d) => ({
@@ -211,61 +212,61 @@ export function MerchantOverviewPage() {
           {vendor ? <Avatar src={vendor.logo_url} name={vendor.name} size={56} /> : null}
           <div style={{ minWidth: 0 }}>
             <p className="eyebrow">
-              Store dashboard
-              {vendor && vendor.status !== 'active' ? <span className={`pill ${vendor.status === 'pending' ? 'amber' : 'danger'}`} style={{ marginLeft: 8 }}>{vendor.status === 'pending' ? 'Waiting for approval' : 'Suspended'}</span> : null}
+              {t("Store dashboard")}
+              {vendor && vendor.status !== 'active' ? <span className={`pill ${vendor.status === 'pending' ? 'amber' : 'danger'}`} style={{ marginLeft: 8 }}>{vendor.status === 'pending' ? t("Waiting for approval") : t("Suspended")}</span> : null}
             </p>
-            <h1 className="clamp-2">{vendor?.name ? `Welcome back, ${vendor.name}` : 'Welcome back'}</h1>
-            <p className="muted">Your store's sales, visitors and products. Only paid orders count as sales.</p>
+            <h1 className="clamp-2">{vendor?.name ? t("Welcome back, {0}", { 0: vendor.name }) : t("Welcome back")}</h1>
+            <p className="muted">{t("Your store's sales, visitors and products. Only paid orders count as sales.")}</p>
           </div>
         </div>
         <div className="row gap-sm wrap">
           <Link to="/products?new=1" className="btn brand">
-            <Plus size={16} /> Add product
+            <Plus size={16} /> {t("Add product")}
           </Link>
           <Link to="/orders" className="btn" style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', borderColor: 'rgba(255,255,255,0.2)' }}>
-            <Receipt size={16} /> Orders{orders.pending ? ` (${orders.pending} new)` : ''}
+            <Receipt size={16} /> {t("Orders")}{orders.pending ? t(" ({0} new)", { 0: orders.pending }) : ''}
           </Link>
         </div>
       </div>
 
       <div className="row between wrap gap-sm">
-        <h2 className="section-title" style={{ margin: 0 }}>Last {periodLabel}</h2>
-        <Segmented ariaLabel="Period" value={days} onChange={setDays} options={PERIODS} />
+        <h2 className="section-title" style={{ margin: 0 }}>{t("Last")} {periodLabel}</h2>
+        <Segmented ariaLabel={t("Period")} value={days} onChange={setDays} options={PERIODS} />
       </div>
 
       <div className="cards-4 grid">
         <StatCard
-          label="Sales"
+          label={t("Sales")}
           value={formatCurrency(hasPeriod ? cur.sales : s?.revenue?.paid)}
           delta={hasPeriod ? percentChange(cur.sales, prev.sales) : undefined}
-          hint={hasPeriod ? `${plain(cur.itemsSold)} items sold` : 'All time'}
+          hint={hasPeriod ? t("{0} items sold", { 0: plain(cur.itemsSold) }) : t("All time")}
           icon={TrendingUp}
           tone="accent"
           loading={loading}
         />
         <StatCard
-          label="Your earnings"
+          label={t("Your earnings")}
           value={formatCurrency(hasPeriod ? cur.earnings : pay.earnings ?? s?.revenue?.paid)}
           delta={hasPeriod ? percentChange(cur.earnings, prev.earnings) : undefined}
-          hint={rate ? `After ${pct(rate)} Lavish fee` : 'No Lavish fee'}
+          hint={rate ? t("After {0} Lavish fee", { 0: pct(rate) }) : t("No Lavish fee")}
           icon={Wallet}
           tone="success"
           loading={loading}
         />
         <StatCard
-          label="Paid orders"
+          label={t("Paid orders")}
           value={plain(hasPeriod ? cur.orders : orders.paid)}
           delta={hasPeriod ? percentChange(cur.orders, prev.orders) : undefined}
-          hint={`Avg. ${formatCurrencyStr(hasPeriod ? cur.aov : s?.revenue?.aov)}`}
+          hint={t("Avg. {0}", { 0: formatCurrencyStr(hasPeriod ? cur.aov : s?.revenue?.aov) })}
           icon={ShoppingBag}
           tone="info"
           loading={loading}
         />
         <StatCard
-          label="Store visits"
+          label={t("Store visits")}
           value={hasPeriod ? plain(cur.storeVisits) : '–'}
           delta={hasPeriod ? percentChange(cur.storeVisits, prev.storeVisits) : undefined}
-          hint={hasPeriod ? `${pct(cur.conversion)} became orders` : 'Needs server 1.4.0'}
+          hint={hasPeriod ? t("{0} became orders", { 0: pct(cur.conversion) }) : t("Needs server 1.4.0")}
           icon={Eye}
           tone="amber"
           loading={loading}
@@ -276,12 +277,12 @@ export function MerchantOverviewPage() {
         <div className="card">
           <div className="card-head wrap gap-sm">
             <div>
-              <p className="eyebrow">Every day</p>
+              <p className="eyebrow">{t("Every day")}</p>
               <h3>{seriesDef.label}</h3>
             </div>
             <div className="row gap-sm">
               {!loading ? <span className="pill brand">{seriesDef.format(chartTotal)}</span> : null}
-              <select className="input" style={{ width: 'auto' }} value={seriesDef.value} onChange={(e) => setSeries(e.target.value)} aria-label="Chart">
+              <select className="input" style={{ width: 'auto' }} value={seriesDef.value} onChange={(e) => setSeries(e.target.value)} aria-label={t("Chart")}>
                 {seriesOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
@@ -291,25 +292,25 @@ export function MerchantOverviewPage() {
           ) : hasChart ? (
             <AreaChart data={chart} valueFormat={seriesDef.format} subLabel={seriesDef.sub} color={seriesDef.color} />
           ) : (
-            <EmptyState icon={TrendingUp} title={`No ${seriesDef.label.toLowerCase()} in the last ${periodLabel}`} message="The chart fills in as customers visit and buy." compact />
+            <EmptyState icon={TrendingUp} title={t("No {0} in the last {1}", { 0: seriesDef.label.toLowerCase(), 1: periodLabel })} message={t("The chart fills in as customers visit and buy.")} compact />
           )}
         </div>
 
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">To do</p>
-              <h3>Needs your attention</h3>
+              <p className="eyebrow">{t("To do")}</p>
+              <h3>{t("Needs your attention")}</h3>
             </div>
           </div>
           {loading ? (
             <Skeleton height={160} radius={12} />
           ) : (
             <div className="todo-list">
-              {todos.map((t) => (
-                <Link key={t.text} to={t.to} className={`todo-item${t.done ? ' done' : ''}`}>
-                  {t.done ? <CheckCircle2 size={17} /> : <Circle size={17} />}
-                  <span>{t.text}</span>
+              {todos.map((tItem) => (
+                <Link key={tItem.text} to={tItem.to} className={`todo-item${tItem.done ? ' done' : ''}`}>
+                  {tItem.done ? <CheckCircle2 size={17} /> : <Circle size={17} />}
+                  <span>{tItem.text}</span>
                 </Link>
               ))}
             </div>
@@ -322,28 +323,28 @@ export function MerchantOverviewPage() {
           <div className="card">
             <div className="card-head">
               <div>
-                <p className="eyebrow">From visit to order</p>
-                <h3>How shoppers buy from you</h3>
+                <p className="eyebrow">{t("From visit to order")}</p>
+                <h3>{t("How shoppers buy from you")}</h3>
               </div>
             </div>
             <Funnel
               steps={[
-                { label: 'Store visits', value: cur.storeVisits, icon: Store, color: 'var(--chart-3)' },
-                { label: 'Product views', value: cur.productViews, icon: MousePointerClick, color: 'var(--chart-6)' },
-                { label: 'Added to cart', value: cur.carts, icon: ShoppingCart, color: 'var(--chart-4)' },
-                { label: 'Paid orders', value: cur.orders, icon: ShoppingBag, color: 'var(--chart-5)' },
+                { label: t("Store visits"), value: cur.storeVisits, icon: Store, color: 'var(--chart-3)' },
+                { label: t("Product views"), value: cur.productViews, icon: MousePointerClick, color: 'var(--chart-6)' },
+                { label: t("Added to cart"), value: cur.carts, icon: ShoppingCart, color: 'var(--chart-4)' },
+                { label: t("Paid orders"), value: cur.orders, icon: ShoppingBag, color: 'var(--chart-5)' },
               ]}
             />
-            <p className="muted xs" style={{ marginBottom: 0 }}>The small % is how many moved on from the step above.</p>
+            <p className="muted xs" style={{ marginBottom: 0 }}>{t("The small % is how many moved on from the step above.")}</p>
           </div>
 
           <div className="card">
             <div className="card-head">
               <div>
-                <p className="eyebrow">Most looked at</p>
-                <h3>Most viewed products</h3>
+                <p className="eyebrow">{t("Most looked at")}</p>
+                <h3>{t("Most viewed products")}</h3>
               </div>
-              <Link to="/analytics" className="btn small ghost">More</Link>
+              <Link to="/analytics" className="btn small ghost">{t("More")}</Link>
             </div>
             {(s.mostViewed || []).length ? (
               <HBarList
@@ -352,12 +353,12 @@ export function MerchantOverviewPage() {
                   key: p.id,
                   label: p.name,
                   value: p.views,
-                  display: `${plain(p.views)} views`,
-                  sub: `${plain(p.carts)} added to cart · ${plain(p.sold)} sold`,
+                  display: t("{0} views", { 0: plain(p.views) }),
+                  sub: t("{0} added to cart · {1} sold", { 0: plain(p.carts), 1: plain(p.sold) }),
                 }))}
               />
             ) : (
-              <EmptyState icon={Eye} title="No product views yet" message="When shoppers open your products in the app, they are counted here." compact />
+              <EmptyState icon={Eye} title={t("No product views yet")} message={t("When shoppers open your products in the app, they are counted here.")} compact />
             )}
           </div>
         </div>
@@ -367,10 +368,10 @@ export function MerchantOverviewPage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Best sellers (all time)</p>
-              <h3>Top products</h3>
+              <p className="eyebrow">{t("Best sellers (all time)")}</p>
+              <h3>{t("Top products")}</h3>
             </div>
-            <Link to="/products" className="btn small ghost">All products</Link>
+            <Link to="/products" className="btn small ghost">{t("All products")}</Link>
           </div>
           {loading ? (
             <Skeleton height={160} radius={12} />
@@ -378,39 +379,39 @@ export function MerchantOverviewPage() {
             <HBarList
               rows={s.topProducts.map((p) => ({
                 key: p.id,
-                label: p.name || 'Deleted product',
+                label: p.name || t("Deleted product"),
                 value: p.revenue,
                 display: formatCurrencyStr(p.revenue),
-                sub: `${p.quantity} sold${p.sku ? ` · ${p.sku}` : ''}`,
+                sub: t("{0} sold{1}", { 0: p.quantity, 1: p.sku ? ` · ${p.sku}` : '' }),
               }))}
             />
           ) : (
-            <EmptyState icon={Package} title="No sales yet" message="Your best-selling products will be ranked here." compact />
+            <EmptyState icon={Package} title={t("No sales yet")} message={t("Your best-selling products will be ranked here.")} compact />
           )}
         </div>
 
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Orders</p>
-              <h3>By status</h3>
+              <p className="eyebrow">{t("Orders")}</p>
+              <h3>{t("By status")}</h3>
             </div>
           </div>
           {loading ? (
             <Skeleton height={150} radius={12} />
           ) : orders.total ? (
             <DonutChart
-              centerLabel="orders"
+              centerLabel={t("orders")}
               segments={[
-                { label: 'Pending', value: orders.pending, color: 'var(--chart-4)' },
-                { label: 'Processing', value: orders.processing, color: 'var(--chart-2)' },
-                { label: 'Shipped', value: orders.shipped, color: 'var(--chart-3)' },
-                { label: 'Delivered', value: orders.delivered, color: 'var(--chart-5)' },
-                { label: 'Cancelled', value: orders.cancelled, color: 'var(--chart-1)' },
+                { label: t("Pending"), value: orders.pending, color: 'var(--chart-4)' },
+                { label: t("Processing"), value: orders.processing, color: 'var(--chart-2)' },
+                { label: t("Shipped"), value: orders.shipped, color: 'var(--chart-3)' },
+                { label: t("Delivered"), value: orders.delivered, color: 'var(--chart-5)' },
+                { label: t("Cancelled"), value: orders.cancelled, color: 'var(--chart-1)' },
               ]}
             />
           ) : (
-            <EmptyState icon={ShoppingBag} title="No orders yet" message="Orders appear here once customers buy from your store." compact />
+            <EmptyState icon={ShoppingBag} title={t("No orders yet")} message={t("Orders appear here once customers buy from your store.")} compact />
           )}
         </div>
       </div>
@@ -420,10 +421,10 @@ export function MerchantOverviewPage() {
           <div className="card">
             <div className="card-head">
               <div>
-                <p className="eyebrow">Stock</p>
-                <h3>Running low</h3>
+                <p className="eyebrow">{t("Stock")}</p>
+                <h3>{t("Running low")}</h3>
               </div>
-              <Link to="/products?stock=low" className="btn small ghost">See all</Link>
+              <Link to="/products?stock=low" className="btn small ghost">{t("See all")}</Link>
             </div>
             {(s.stockAlerts || []).length ? (
               <div className="activity">
@@ -433,34 +434,34 @@ export function MerchantOverviewPage() {
                       <AlertTriangle size={16} />
                     </span>
                     <span className="truncate font-bold small-text">{p.name}</span>
-                    <span className={`pill ${p.stock <= 0 ? 'danger' : 'amber'}`}>{p.stock <= 0 ? 'Out of stock' : `${p.stock} left`}</span>
+                    <span className={`pill ${p.stock <= 0 ? 'danger' : 'amber'}`}>{p.stock <= 0 ? t("Out of stock") : t("{0} left", { 0: p.stock })}</span>
                   </Link>
                 ))}
               </div>
             ) : (
-              <EmptyState icon={CheckCircle2} title="Stock looks good" message="Products with 5 or fewer left will show here." compact />
+              <EmptyState icon={CheckCircle2} title={t("Stock looks good")} message={t("Products with 5 or fewer left will show here.")} compact />
             )}
           </div>
 
           <div className="card">
             <div className="card-head">
               <div>
-                <p className="eyebrow">Customers</p>
-                <h3>Who buys from you</h3>
+                <p className="eyebrow">{t("Customers")}</p>
+                <h3>{t("Who buys from you")}</h3>
               </div>
             </div>
             <div className="cards-2 grid" style={{ gap: 10 }}>
-              <div className="mini-stat"><Users size={16} /><strong>{plain(cur.customers)}</strong><span className="muted xs">buyers, last {periodLabel}</span></div>
-              <div className="mini-stat"><Users size={16} /><strong>{plain(s.customers?.repeat)}</strong><span className="muted xs">came back and bought again</span></div>
+              <div className="mini-stat"><Users size={16} /><strong>{plain(cur.customers)}</strong><span className="muted xs">{t("buyers, last")} {periodLabel}</span></div>
+              <div className="mini-stat"><Users size={16} /><strong>{plain(s.customers?.repeat)}</strong><span className="muted xs">{t("came back and bought again")}</span></div>
             </div>
-            <p className="eyebrow" style={{ margin: '16px 0 8px' }}>Sales by category, last {periodLabel}</p>
+            <p className="eyebrow" style={{ margin: '16px 0 8px' }}>{t("Sales by category, last")} {periodLabel}</p>
             {(s.salesByCategory || []).length ? (
               <HBarList
                 color="var(--chart-2)"
-                rows={s.salesByCategory.map((c) => ({ key: c.name, label: c.name, value: c.sales, display: formatCurrencyStr(c.sales), sub: `${plain(c.items)} items` }))}
+                rows={s.salesByCategory.map((c) => ({ key: c.name, label: t(c.name), value: c.sales, display: formatCurrencyStr(c.sales), sub: t("{0} items", { 0: plain(c.items) }) }))}
               />
             ) : (
-              <p className="muted small-text" style={{ margin: 0 }}>No sales in this period yet.</p>
+              <p className="muted small-text" style={{ margin: 0 }}>{t("No sales in this period yet.")}</p>
             )}
           </div>
         </div>
@@ -470,10 +471,10 @@ export function MerchantOverviewPage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Activity</p>
-              <h3>Recent orders</h3>
+              <p className="eyebrow">{t("Activity")}</p>
+              <h3>{t("Recent orders")}</h3>
             </div>
-            <Link to="/orders" className="btn small ghost">All orders</Link>
+            <Link to="/orders" className="btn small ghost">{t("All orders")}</Link>
           </div>
           {loading ? (
             <Skeleton height={160} radius={12} />
@@ -486,10 +487,10 @@ export function MerchantOverviewPage() {
                   </span>
                   <div style={{ minWidth: 0 }}>
                     <div className="truncate font-bold small-text">
-                      {a.quantity}× {a.productName || 'Product'}
+                      {a.quantity}× {a.productName || t("Product")}
                     </div>
                     <div className="muted xs truncate">
-                      Order <span className="mono">#{shortId(a.orderId)}</span> · {relativeTime(a.createdAt)}
+                      {t("Order")} <span className="mono">#{shortId(a.orderId)}</span> · {relativeTime(a.createdAt)}
                     </div>
                   </div>
                   <div className="stack gap-xs" style={{ alignItems: 'flex-end' }}>
@@ -500,19 +501,19 @@ export function MerchantOverviewPage() {
               ))}
             </div>
           ) : (
-            <EmptyState icon={Receipt} title="No recent activity" message="New orders will show up here." compact />
+            <EmptyState icon={Receipt} title={t("No recent activity")} message={t("New orders will show up here.")} compact />
           )}
         </div>
 
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Reviews</p>
-              <h3>What customers say</h3>
+              <p className="eyebrow">{t("Reviews")}</p>
+              <h3>{t("What customers say")}</h3>
             </div>
           </div>
           {loading ? <Skeleton height={160} radius={12} /> : hasPeriod ? <Ratings rating={s.rating} /> : (
-            <EmptyState icon={Star} title="Reviews need server 1.4.0" compact />
+            <EmptyState icon={Star} title={t("Reviews need server 1.4.0")} compact />
           )}
         </div>
       </div>
@@ -520,18 +521,18 @@ export function MerchantOverviewPage() {
       <div className="card">
         <div className="card-head">
           <div>
-            <p className="eyebrow">Money (all time)</p>
-            <h3>Your money from Lavish</h3>
+            <p className="eyebrow">{t("Money (all time)")}</p>
+            <h3>{t("Your money from Lavish")}</h3>
           </div>
         </div>
         <div className="money-strip">
-          <div><span className="muted xs">Sales</span><strong>{formatCurrency(s?.revenue?.paid)}</strong></div>
-          <div><span className="muted xs">Lavish fee ({pct(rate)})</span><strong>− {formatCurrency(pay.commission || 0)}</strong></div>
-          <div><span className="muted xs">Your earnings</span><strong>{formatCurrency(pay.earnings ?? s?.revenue?.paid)}</strong></div>
-          <div><span className="muted xs">Already paid to you</span><strong>{formatCurrency(pay.paid)}</strong></div>
-          <div className="highlight"><span className="xs">Still to be paid</span><strong>{formatCurrency(pay.balance)}</strong></div>
+          <div><span className="muted xs">{t("Sales")}</span><strong>{formatCurrency(s?.revenue?.paid)}</strong></div>
+          <div><span className="muted xs">{t("Lavish fee (")}{pct(rate)})</span><strong>− {formatCurrency(pay.commission || 0)}</strong></div>
+          <div><span className="muted xs">{t("Your earnings")}</span><strong>{formatCurrency(pay.earnings ?? s?.revenue?.paid)}</strong></div>
+          <div><span className="muted xs">{t("Already paid to you")}</span><strong>{formatCurrency(pay.paid)}</strong></div>
+          <div className="highlight"><span className="xs">{t("Still to be paid")}</span><strong>{formatCurrency(pay.balance)}</strong></div>
         </div>
-        {pay.pending ? <p className="muted xs" style={{ marginBottom: 0 }}>{formatCurrencyStr(pay.pending)} is on its way to you.</p> : null}
+        {pay.pending ? <p className="muted xs" style={{ marginBottom: 0 }}>{formatCurrencyStr(pay.pending)} {t("is on its way to you.")}</p> : null}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { fetchAllOrders } from '../lib/stats.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Orders for the signed-in role, normalised to one shape:
@@ -39,7 +40,7 @@ export function useOrders() {
         : o.items || [];
       const items = rawItems.map((it) => ({
         ...it,
-        product_name: it.product_name || productName[it.product_id] || 'Removed product',
+        product_name: it.product_name || productName[it.product_id] || t("Removed product"),
         vendor_name: vendorName[it.vendor_id] || it.vendor_id,
       }));
       const itemsTotal = items.reduce((s, it) => s + (Number(it.line_total) || 0), 0);

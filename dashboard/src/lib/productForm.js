@@ -1,5 +1,6 @@
 import { colorHex } from './colors.js';
 import { DESCRIPTION_LIMIT } from './catalog.js';
+import { t } from '../i18n/index.js';
 
 const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
 
@@ -42,17 +43,17 @@ export function productToForm(product, vendorId) {
 
 export function validateProduct(form, { isAdmin, products = [], editingId }) {
   const errors = {};
-  if (!form.name.trim()) errors.name = 'Give the product a name.';
-  else if (form.name.trim().length > 120) errors.name = 'Keep the name under 120 characters.';
-  if (isAdmin && !form.vendorId) errors.vendorId = 'Choose the merchant this product belongs to.';
+  if (!form.name.trim()) errors.name = t("Give the product a name.");
+  else if (form.name.trim().length > 120) errors.name = t("Keep the name under 120 characters.");
+  if (isAdmin && !form.vendorId) errors.vendorId = t("Choose the merchant this product belongs to.");
   const price = Number(form.price);
-  if (form.price === '' || !Number.isFinite(price) || price <= 0) errors.price = 'Enter a price above 0.';
+  if (form.price === '' || !Number.isFinite(price) || price <= 0) errors.price = t("Enter a price above 0.");
   const stock = Number(form.stockQuantity);
-  if (!Number.isInteger(stock) || stock < 0) errors.stockQuantity = 'Stock must be a whole number, 0 or more.';
-  if (form.description.length > DESCRIPTION_LIMIT) errors.description = `Keep it under ${DESCRIPTION_LIMIT} characters.`;
+  if (!Number.isInteger(stock) || stock < 0) errors.stockQuantity = t("Stock must be a whole number, 0 or more.");
+  if (form.description.length > DESCRIPTION_LIMIT) errors.description = t("Keep it under {0} characters.", { 0: DESCRIPTION_LIMIT });
   const sku = form.sku.trim();
   if (sku) {
-    if (!SKU_RE.test(sku)) errors.sku = 'Use 2–40 letters, numbers, dots, dashes or underscores.';
+    if (!SKU_RE.test(sku)) errors.sku = t("Use 2–40 letters, numbers, dots, dashes or underscores.");
     else {
       const dup = products.find(
         (p) =>
@@ -60,7 +61,7 @@ export function validateProduct(form, { isAdmin, products = [], editingId }) {
           (p.sku || '').toLowerCase() === sku.toLowerCase() &&
           (p.vendor_id || p.vendorId) === form.vendorId,
       );
-      if (dup) errors.sku = `"${dup.name}" already uses this SKU.`;
+      if (dup) errors.sku = t("\"{0}\" already uses this SKU.", { 0: dup.name });
     }
   }
   return errors;

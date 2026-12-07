@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { formatCurrencyStr, formatShortDate, compactNumber } from '../lib/formatters.jsx';
+import { t } from '../i18n/index.js';
 
 // Lightweight SVG charts (no chart library). All of them only plot what they
 // are given; callers pass real API data.
@@ -32,8 +33,8 @@ export function AreaChart({ data = [], color = 'var(--chart-1)', valueFormat = f
       y: PAD.top + innerH - ((Number(d.value) || 0) / maxVal) * innerH,
       d,
     }));
-    const t = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ v: maxVal * f, y: PAD.top + innerH - f * innerH }));
-    return { points: pts, max: maxVal, ticks: t };
+    const tItem = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ v: maxVal * f, y: PAD.top + innerH - f * innerH }));
+    return { points: pts, max: maxVal, ticks: tItem };
   }, [data, height]);
 
   if (!data.length) return null;
@@ -61,7 +62,7 @@ export function AreaChart({ data = [], color = 'var(--chart-1)', valueFormat = f
       <svg
         viewBox={`0 0 ${W} ${height}`}
         role="img"
-        aria-label={`Chart with ${data.length} points, maximum ${valueFormat(max)}`}
+        aria-label={t("Chart with {0} points, maximum {1}", { 0: data.length, 1: valueFormat(max) })}
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
       >
@@ -71,11 +72,11 @@ export function AreaChart({ data = [], color = 'var(--chart-1)', valueFormat = f
             <stop offset="100%" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
-        {ticks.map((t) => (
-          <g key={t.y}>
-            <line className="grid-line" x1={PAD.left} x2={W - PAD.right} y1={t.y} y2={t.y} />
-            <text className="axis-label" x={PAD.left - 8} y={t.y + 4} textAnchor="end">
-              {compactNumber(t.v)}
+        {ticks.map((tItem) => (
+          <g key={tItem.y}>
+            <line className="grid-line" x1={PAD.left} x2={W - PAD.right} y1={tItem.y} y2={tItem.y} />
+            <text className="axis-label" x={PAD.left - 8} y={tItem.y + 4} textAnchor="end">
+              {compactNumber(tItem.v)}
             </text>
           </g>
         ))}
@@ -157,7 +158,7 @@ export function DonutChart({ segments = [], centerLabel = 'total', size = 150 })
             <span className="truncate">{s.label}</span>
             <span className="font-bold">
               {Number(s.value) || 0}
-              <span className="muted xs" style={{ marginLeft: 6, fontWeight: 500 }}>
+              <span className="muted xs" style={{ marginInlineStart: 6, fontWeight: 500 }}>
                 {total ? `${Math.round(((Number(s.value) || 0) / total) * 100)}%` : '0%'}
               </span>
             </span>

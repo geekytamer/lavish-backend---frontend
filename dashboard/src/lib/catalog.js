@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 export const SIZE_PRESETS = {
   Clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'],
   Shoes: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45'],
@@ -5,9 +7,9 @@ export const SIZE_PRESETS = {
 };
 
 export const PRODUCT_STATUSES = [
-  { value: 'active', label: 'Active', hint: 'Visible in the app' },
-  { value: 'draft', label: 'Draft', hint: 'Not visible yet' },
-  { value: 'hidden', label: 'Hidden', hint: 'Temporarily removed' },
+  { value: 'active', label: t('Active'), hint: t('Visible in the app') },
+  { value: 'draft', label: t('Draft'), hint: t('Not visible yet') },
+  { value: 'hidden', label: t('Hidden'), hint: t('Temporarily removed') },
 ];
 
 export const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
