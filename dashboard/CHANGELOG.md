@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.11.0 (2026-12-07)
+Works with backend 1.7.0 (no server update needed). Pairs with app 1.7.0+10.
+
+**Product photos of any size or shape, in high resolution**
+- Product photos no longer have to be 9:16. Portrait, square and landscape photos all work, and one product can mix them. No cropper opens when you add photos.
+- Each photo keeps its full quality up to 2560 px on the longest side (more than Full HD 1920×1080). Bigger photos are only made smaller, never cut, and files up to 20MB can be picked.
+- Optional "Crop" button on each new photo, with shapes Original, 1:1, 4:5, 3:4, 9:16 and 16:9.
+- Photo tiles show the whole photo and a small "Portrait / Square / Landscape" tag (with a warning sign if the photo is small and may look soft).
+- Product cards and the preview show the whole photo on a soft blurred background when its shape is very different from the card, instead of cutting it.
+
 ## 1.10.0 (2026-12-07)
 Works with backend 1.7.0 (no server update needed). No app update needed.
 

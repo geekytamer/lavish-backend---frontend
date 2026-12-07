@@ -303,7 +303,7 @@ export function ProductsPage() {
           <div className="product-grid">
             {filtered.map((p) => (
               <article key={p.id} className="product-card">
-                <ImageBox src={productImage(p)} alt={p.name} rounded={0}>
+                <ImageBox src={productImage(p)} alt={p.name} rounded={0} fit="smart">
                   <div className="product-card-badges">
                     <StatusPill value={productStatus(p)} />
                     <StockPill product={p} />

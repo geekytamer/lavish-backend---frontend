@@ -19,9 +19,13 @@ export function useImageCropper() {
   const [zoom, setZoom] = useState(1);
   const [areaPixels, setAreaPixels] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Optional shape choice (product photos): which entry of job.shapes is on,
+  // and the photo's own shape for the "Original" entry.
+  const [shape, setShape] = useState(null);
+  const [naturalAspect, setNaturalAspect] = useState(null);
 
   const cropFile = useCallback(
-    (file, { aspect = 1, cropShape = 'rect', label = t("Image"), hint = '', maxWidth, maxHeight, goodWidth, step = '' } = {}) =>
+    (file, { aspect = 1, cropShape = 'rect', label = t("Image"), hint = '', maxWidth, maxHeight, goodWidth, step = '', shapes = null } = {}) =>
       new Promise((resolve, reject) => {
         if (!file || !file.type?.startsWith('image/')) {
           reject(new Error(t("Only image files are allowed")));
@@ -30,7 +34,9 @@ export function useImageCropper() {
         setCrop({ x: 0, y: 0 });
         setZoom(1);
         setAreaPixels(null);
-        setJob({ src: URL.createObjectURL(file), aspect, cropShape, label, hint, maxWidth, maxHeight, goodWidth, step, fileName: file.name || 'image.jpg', resolve, reject });
+        setShape(shapes?.[0]?.value ?? null);
+        setNaturalAspect(null);
+        setJob({ src: URL.createObjectURL(file), aspect, cropShape, label, hint, maxWidth, maxHeight, goodWidth, step, shapes, fileName: file.name || 'image.jpg', resolve, reject });
       }),
     [],
   );
@@ -56,6 +62,11 @@ export function useImageCropper() {
     }
   };
 
+  // With a shape list, the chosen entry decides the frame; `aspect: null`
+  // means the photo's own shape (only zoom/trim, no forced shape).
+  const chosen = job?.shapes?.find((s) => s.value === shape);
+  const activeAspect = job?.shapes ? (chosen?.aspect ?? naturalAspect ?? 1) : job?.aspect;
+
   const cropperModal = job ? (
     <Modal
       open
@@ -77,7 +88,7 @@ export function useImageCropper() {
           position: 'relative',
           width: '100%',
           // Portrait photos get a taller box so the whole frame is visible.
-          height: job.aspect < 1 ? 'min(60vh, 520px)' : 320,
+          height: activeAspect < 1 ? 'min(60vh, 520px)' : 340,
           background: '#0f172a',
           borderRadius: 12,
           overflow: 'hidden',
@@ -87,15 +98,36 @@ export function useImageCropper() {
           image={job.src}
           crop={crop}
           zoom={zoom}
-          aspect={job.aspect}
+          aspect={activeAspect}
           cropShape={job.cropShape}
           showGrid={job.cropShape !== 'round'}
           restrictPosition
           onCropChange={setCrop}
           onZoomChange={setZoom}
           onCropComplete={(_area, pixels) => setAreaPixels(pixels)}
+          onMediaLoaded={(m) => m?.naturalWidth && m?.naturalHeight && setNaturalAspect(m.naturalWidth / m.naturalHeight)}
         />
       </div>
+      {job.shapes ? (
+        <div className="chip-set" role="radiogroup" aria-label={t("Photo shape")} style={{ marginTop: 12 }}>
+          {job.shapes.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              role="radio"
+              aria-checked={shape === s.value}
+              className={`chip${shape === s.value ? ' selected' : ''}`}
+              onClick={() => {
+                setShape(s.value);
+                setCrop({ x: 0, y: 0 });
+                setZoom(1);
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <label className="label" style={{ marginTop: 12 }}>
         {t("Zoom")}
         <input

@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Boxes, FileText, ImagePlus, Images, Minus, Palette, Plus, Ruler, Save, Star, Tag, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, Crop, FileText, ImagePlus, Images, Minus, Palette, Plus, Ruler, Save, Star, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
 import { ColorDots, ColorPicker, SizePicker } from './Pickers.jsx';
 import { Segmented } from './Segmented.jsx';
 import { useImageCropper } from './ImageCropper.jsx';
-import { IMAGE_SPECS } from '../lib/images.js';
+import { IMAGE_SPECS, PRODUCT_CROP_SHAPES, getImageSize, prepareProductPhoto, shapeName } from '../lib/images.js';
 import { DESCRIPTION_LIMIT, PRODUCT_STATUSES } from '../lib/catalog.js';
 import { validateProduct } from '../lib/productForm.js';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
@@ -64,7 +64,7 @@ function TagInput({ value, onChange }) {
 
 /**
  * Product create/edit modal. The parent owns saving; this component owns the
- * form, image picking (with 9:16 cropping) and the live preview.
+ * form, image picking (any photo shape, optional crop) and the live preview.
  */
 export function ProductEditor({ open, editing, form, setForm, onClose, onSave, saving, serverError, isAdmin, vendors = [], categories = [], products = [] }) {
   const fileRef = useRef(null);
@@ -83,6 +83,8 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
   const spec = IMAGE_SPECS.product;
+  // Photos keep their own shape (portrait, square, landscape, mixed). Big
+  // photos are only made smaller; cropping is optional, per photo.
   const pickImages = async (e) => {
     const picked = Array.from(e.target.files || []);
     e.target.value = '';
@@ -95,28 +97,49 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
     }
     const files = picked.slice(0, room);
     const added = [];
-    for (const [i, file] of files.entries()) {
+    const problems = [];
+    for (const file of files) {
       try {
-        const cropped = await cropFile(file, {
-          aspect: spec.aspect,
-          cropShape: 'rect',
-          label: t("Product photo"),
-          hint: spec.hint,
-          maxWidth: spec.outputWidth,
-          maxHeight: spec.outputHeight,
-          goodWidth: spec.goodWidth,
-          step: files.length > 1 ? t("{0} of {1}", { 0: i + 1, 1: files.length }) : '',
-        });
-        added.push({ file: cropped, preview: URL.createObjectURL(cropped) });
+        const ready = await prepareProductPhoto(file, spec);
+        added.push({ file: ready.file, original: file, preview: URL.createObjectURL(ready.file), width: ready.width, height: ready.height, small: ready.small });
       } catch (err) {
-        if (err.message !== 'cancelled') setImageError(err.message);
-        break;
+        problems.push(err.message);
       }
     }
     if (picked.length > room) {
-      setImageError(t('Only {room} more photo(s) fit (max {max}), so the rest were skipped.', { room, max: spec.maxPhotos }));
+      problems.push(t('Only {room} more photo(s) fit (max {max}), so the rest were skipped.', { room, max: spec.maxPhotos }));
     }
+    if (problems.length) setImageError(problems.join(' '));
     if (added.length) setForm((f) => ({ ...f, images: [...f.images, ...added] }));
+  };
+
+  // Optional crop of a new photo, always starting from the original file.
+  const cropImage = async (idx) => {
+    const img = form.images[idx];
+    if (!img?.file) return;
+    setImageError('');
+    try {
+      const cropped = await cropFile(img.original || img.file, {
+        cropShape: 'rect',
+        label: t("Product photo"),
+        hint: t("Pick a shape, or keep Original to only zoom in. Cropping is optional."),
+        maxWidth: spec.maxLongSide,
+        maxHeight: spec.maxLongSide,
+        goodWidth: spec.goodWidth,
+        shapes: PRODUCT_CROP_SHAPES,
+      });
+      const size = await getImageSize(cropped);
+      const ready = { file: cropped, width: size.width, height: size.height, small: size.width < spec.goodWidth };
+      setForm((f) => {
+        const next = [...f.images];
+        const old = next[idx];
+        if (old?.preview) URL.revokeObjectURL(old.preview);
+        next[idx] = { ...old, file: ready.file, preview: URL.createObjectURL(ready.file), width: ready.width, height: ready.height, small: ready.small };
+        return { ...f, images: next };
+      });
+    } catch (err) {
+      if (err.message !== 'cancelled') setImageError(err.message);
+    }
   };
 
   const moveImage = (idx, dir) =>
@@ -253,21 +276,35 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                 <span className="muted xs">{form.images.length} / {spec.maxPhotos}</span>
               </div>
               <div className="photo-spec">
-                <div className="photo-spec-frame" aria-hidden="true"><span>9:16</span></div>
+                <div className="photo-shapes" aria-hidden="true">
+                  <i style={{ width: 16, height: 26 }} />
+                  <i style={{ width: 20, height: 20 }} />
+                  <i style={{ width: 28, height: 17 }} />
+                </div>
                 <div>
-                  <strong>{t("Full-screen photos (like an Instagram Story)")}</strong>
-                  <div className="muted xs">{t("Best size")} <b>{t("1080 × 1920 px")}</b> {t("(portrait 9:16). You can add up to")} {spec.maxPhotos} {t("photos. Any photo you pick opens a cropper so it fits 9:16 exactly.")}</div>
+                  <strong>{t("Photos of any size or shape")}</strong>
+                  <div className="muted xs">{t("Portrait, square or landscape all work, and one product can mix them. Nothing is cut off: the app shows each photo whole. You can add up to {0} photos; use Crop on a photo only if you want to.", { 0: spec.maxPhotos })}</div>
                 </div>
               </div>
               <div className="image-tiles">
                 {form.images.map((img, idx) => (
                   <div key={img.preview || img.url} className="image-tile">
-                    <ImageBox src={img.preview || img.url} rounded={0} style={{ width: '100%', height: '100%' }} />
+                    <ImageBox src={img.preview || img.url} rounded={0} fit="contain" style={{ width: '100%', height: '100%' }} />
                     {idx === 0 ? <span className="cover-badge">{t("Cover")}</span> : <span className="cover-badge num">{idx + 1}</span>}
+                    {img.width ? (
+                      <span className="shape-tag" title={`${img.width}×${img.height}${img.small ? ' · ' + t("small photo, may look soft") : ''}`}>
+                        {img.small ? '⚠ ' : ''}{shapeName(img.width, img.height)}
+                      </span>
+                    ) : null}
                     <div className="tile-actions">
                       <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} aria-label={t("Move left")} title={idx === 1 ? t("Make cover") : t("Move left")}>
                         {idx === 1 ? <Star size={13} /> : <ArrowLeft size={13} />}
                       </button>
+                      {img.file ? (
+                        <button type="button" onClick={() => cropImage(idx)} aria-label={t("Crop photo")} title={t("Crop (optional)")}>
+                          <Crop size={13} />
+                        </button>
+                      ) : null}
                       <button type="button" onClick={() => removeImage(idx)} aria-label={t("Remove image")}>
                         <X size={13} />
                       </button>
@@ -282,7 +319,7 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                     <span className="stack gap-xs" style={{ alignItems: 'center' }}>
                       <ImagePlus size={20} />
                       {t("Add photos")}
-                      <span className="xs muted">1080×1920</span>
+                      <span className="xs muted">{t("Any size")}</span>
                     </span>
                   </button>
                 ) : null}
@@ -315,7 +352,7 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
           <aside className="editor-aside">
             <p className="eyebrow">{t("Preview")}</p>
             <div className="preview-card">
-              <ImageBox src={coverSrc} rounded={0} style={{ width: '100%', aspectRatio: '9 / 16' }} />
+              <ImageBox src={coverSrc} rounded={0} fit="smart" style={{ width: '100%', aspectRatio: '3 / 4' }} />
               <div className="product-card-body">
                 <div className="row between gap-sm">
                   <span className="sku">{form.sku || editing?.sku || editing?.id || t("Auto SKU")}</span>
