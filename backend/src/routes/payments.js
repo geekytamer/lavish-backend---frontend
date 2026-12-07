@@ -5,7 +5,7 @@ const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { createLimiter } = require('../lib/rateLimit');
 const { clientIp } = require('../lib/adGuard');
 const v = require('../lib/validate');
-const { sendOrderConfirmation, sendSaleNotification } = require('../services/email');
+const notify = require('../services/notify');
 
 const router = express.Router();
 
@@ -56,28 +56,9 @@ async function fetchThawaniPayment(order) {
   return { paid: true, state: 'paid', sessionId: data.session_id };
 }
 
+// Customer, stores and admins hear about a newly paid order (in-app, push, email).
 async function notifyPaid(db, orderId) {
-  const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
-  if (!order) return;
-  const items = db.all(
-    `SELECT oi.*, p.name AS product_name FROM order_items oi
-       LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?`,
-    [orderId],
-  );
-  if (order.customer_email) {
-    await sendOrderConfirmation({
-      email: order.customer_email, orderId: order.id, total: order.total, items, shippingAddress: order.shipping_address,
-    });
-  }
-  const vendorIds = [...new Set(items.map((i) => i.vendor_id))];
-  for (const vId of vendorIds) {
-    const vendor = db.get('SELECT name, email FROM vendors WHERE id = ?', [vId]);
-    if (vendor && vendor.email) {
-      await sendSaleNotification({
-        vendorEmail: vendor.email, vendorName: vendor.name, orderId: order.id, items: items.filter((i) => i.vendor_id === vId),
-      });
-    }
-  }
+  await notify.orderPaid(db, orderId);
 }
 
 function markPaid(db, order, sessionId) {

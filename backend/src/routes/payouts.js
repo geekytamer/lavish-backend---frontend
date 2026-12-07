@@ -3,6 +3,7 @@ const { v4: uuid } = require('uuid');
 const { requireAuth } = require('../middleware/auth');
 const v = require('../lib/validate');
 const { periodBounds, statement, unpaidLinesFor, lineMoney, currentRates } = require('../lib/payouts');
+const notify = require('../services/notify');
 
 const router = express.Router();
 const PAYOUT_STATUSES = ['pending', 'processing', 'paid', 'failed', 'cancelled'];
@@ -69,7 +70,9 @@ router.post('/settle', requireAuth(['admin']), v.handle(async (req, res) => {
     if (err instanceof PayoutError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
-  res.status(201).json({ payout: db.get('SELECT * FROM payouts WHERE id = ?', [id]) });
+  const payout = db.get('SELECT * FROM payouts WHERE id = ?', [id]);
+  notify.payoutPaid(db, payout).catch((e) => console.error('Payout notification failed', e?.message || e));
+  res.status(201).json({ payout });
 }));
 
 // The sales a payout covers. A store can only open its own payouts.

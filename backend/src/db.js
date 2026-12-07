@@ -196,6 +196,49 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
+  // --- 1.7.0: notifications (dashboard bell, app inbox, phone push) ---
+  // audience: 'customer' (user_id), 'vendor' (vendor_id) or 'admin' (shared).
+  // dedupe_key stops the same alert (e.g. a weekly payout reminder) twice.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      audience TEXT NOT NULL,
+      user_id TEXT,
+      vendor_id TEXT,
+      type TEXT NOT NULL,
+      title_en TEXT NOT NULL,
+      title_ar TEXT,
+      body_en TEXT,
+      body_ar TEXT,
+      data TEXT,
+      dedupe_key TEXT UNIQUE,
+      read_at TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+  // Phone push tokens (Firebase Cloud Messaging) per signed-in app user.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS device_tokens (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      platform TEXT,
+      lang TEXT,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  // Every order step a store (or admin) sets, with its optional note.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS order_status_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id TEXT NOT NULL,
+      vendor_id TEXT,
+      status TEXT NOT NULL,
+      note TEXT,
+      by_role TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
   ensureColumns();
   ensureIndexes();
   seedIfNeeded();
@@ -213,6 +256,10 @@ function ensureIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON orders(customer_email)',
     'CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)',
     'CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(audience, user_id, created_at)',
+    'CREATE INDEX IF NOT EXISTS idx_notifications_vendor ON notifications(audience, vendor_id, created_at)',
+    'CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id)',
+    'CREATE INDEX IF NOT EXISTS idx_status_history_order ON order_status_history(order_id)',
   ];
   statements.forEach((sql) => {
     try {
@@ -458,6 +505,9 @@ function ensureColumns() {
     "ALTER TABLE payouts ADD COLUMN items_count INTEGER",
     "ALTER TABLE payouts ADD COLUMN reference TEXT",
     "ALTER TABLE payouts ADD COLUMN note TEXT",
+    // --- 1.7.0: note on the current order step (e.g. "At the tailor") ---
+    "ALTER TABLE order_items ADD COLUMN status_note TEXT",
+    "ALTER TABLE order_items ADD COLUMN status_updated_at TEXT",
   ];
   statements.forEach((sql) => {
     try {

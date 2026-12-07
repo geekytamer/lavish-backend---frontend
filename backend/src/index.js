@@ -22,6 +22,10 @@ const reviewRoutes = require('./routes/reviews');
 const addressRoutes = require('./routes/addresses');
 const analyticsRoutes = require('./routes/analytics');
 const userRoutes = require('./routes/users');
+const notificationRoutes = require('./routes/notifications');
+const notify = require('./services/notify');
+const push = require('./services/push');
+const { emailEnabled } = require('./services/email');
 
 // Deep-link landing page: try the app, then fall back to the store listing.
 function openInAppPage(res, deepLink, label) {
@@ -80,7 +84,7 @@ function createApp() {
   app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
   const { version } = require('../package.json');
-  app.get('/health', (_req, res) => res.json({ ok: true, version }));
+  app.get('/health', (_req, res) => res.json({ ok: true, version, email: emailEnabled(), push: push.pushEnabled() }));
 
   app.use('/api/vendors', vendorRoutes);
   app.use('/api/products', productRoutes);
@@ -96,6 +100,7 @@ function createApp() {
   app.use('/api/addresses', addressRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/users', userRoutes);
+  app.use('/api/notifications', notificationRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {
@@ -147,6 +152,13 @@ async function start() {
   app.listen(config.port, () => {
     console.log(`Backend listening on http://localhost:${config.port}`);
   });
+  console.log(`[notifications] email ${emailEnabled() ? 'on' : 'off (no RESEND_API_KEY)'}, phone push ${push.pushEnabled() ? 'on' : 'off (no Firebase key)'}`);
+  // Weekly/monthly payout reminders: each finished period is reminded once.
+  if (config.reminderCheckMinutes > 0) {
+    const check = () => notify.runDueReminders(db).catch((e) => console.error('Payout reminders failed', e?.message || e));
+    setTimeout(check, 15000);
+    setInterval(check, config.reminderCheckMinutes * 60000).unref();
+  }
 }
 
 if (require.main === module) {
