@@ -2,7 +2,7 @@ const express = require('express');
 const { v4: uuid } = require('uuid');
 const { requireAuth } = require('../middleware/auth');
 const v = require('../lib/validate');
-const { periodBounds, statement, unpaidLinesFor, lineMoney, currentRates } = require('../lib/payouts');
+const { periodBounds, statement, unpaidLinesFor, lineMoney, currentRates, vendorStatement } = require('../lib/payouts');
 const notify = require('../services/notify');
 
 const router = express.Router();
@@ -32,6 +32,18 @@ router.get('/statement', requireAuth(['admin', 'vendor']), v.handle(async (req, 
   const vendorId = req.user.role === 'vendor' ? req.user.vendorId : (req.query.vendorId || undefined);
   if (req.user.role === 'vendor' && !vendorId) return res.status(403).json({ error: 'Forbidden' });
   res.json(statement(req.app.locals.db, { period, date, vendorId }));
+}));
+
+// One store's statement, order by order (like a bank statement): what each
+// paid order earned the store, the Lavish commission, and whether it is paid
+// out yet. Admin picks the store; a store only gets its own.
+router.get('/statement/orders', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
+  const { period, date } = periodArgs(req.query);
+  const vendorId = req.user.role === 'vendor' ? req.user.vendorId : req.query.vendorId;
+  if (!vendorId) return res.status(req.user.role === 'vendor' ? 403 : 400).json({ error: req.user.role === 'vendor' ? 'Forbidden' : 'vendorId is required' });
+  const result = vendorStatement(req.app.locals.db, { vendorId, period, date });
+  if (!result) return res.status(404).json({ error: 'Store not found' });
+  res.json(result);
 }));
 
 // Pay a store for a week/month in one step: records a paid payout for exactly

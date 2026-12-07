@@ -131,6 +131,26 @@ test('a store sees only its own statement', async () => {
   assert.strictEqual(denied.status, 403);
 });
 
+test('order-by-order statement for one store (admin and the store itself)', async () => {
+  const { status, body } = await call('GET', '/payouts/statement/orders?period=week&vendorId=v-a', admin);
+  assert.strictEqual(status, 200);
+  assert.strictEqual(body.vendor.name, 'Store A');
+  assert.strictEqual(body.orders.length, 1);
+  const o = body.orders[0];
+  assert.strictEqual(o.orderId, 'o-multi');
+  assert.strictEqual(o.status, 'to_pay');
+  assert.strictEqual(o.items[0].name, 'Dress');
+  assert.deepStrictEqual([o.sales, o.discount, o.commission, o.net, o.due], [20, 4, 3.2, 12.8, 12.8]);
+  assert.strictEqual(body.totals.due, 12.8);
+
+  // A store gets its own statement whatever vendorId it asks for.
+  const own = await call('GET', '/payouts/statement/orders?period=week&vendorId=v-b', vendorA);
+  assert.strictEqual(own.body.vendor.id, 'v-a');
+  assert.strictEqual((await call('GET', '/payouts/statement/orders?period=week', admin)).status, 400);
+  assert.strictEqual((await call('GET', '/payouts/statement/orders?period=week&vendorId=nope', admin)).status, 404);
+  assert.strictEqual((await call('GET', '/payouts/statement/orders?period=week&vendorId=v-a', customer)).status, 403);
+});
+
 test('paying a store for the week records it once and links the sales', async () => {
   const paid = await call('POST', '/payouts/settle', admin, { vendorId: 'v-a', period: 'week', reference: 'Bank 123' });
   assert.strictEqual(paid.status, 201);
