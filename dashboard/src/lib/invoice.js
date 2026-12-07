@@ -86,3 +86,54 @@ export function downloadCsv(filename, rows) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+const statementStatus = (s) => (s === 'paid_out' ? t("Paid out") : s === 'part_paid' ? t("Part paid") : t("To pay"));
+
+/**
+ * Opens a print-ready payout statement for one store (like a bank statement):
+ * each order with its items, sales, discount, commission and what the store
+ * gets. The browser's print dialog can save it as PDF.
+ */
+export function printStatement(data, { periodLabel } = {}) {
+  const win = window.open('', '_blank');
+  if (!win) return false;
+  const money = (v) => esc(formatCurrencyStr(v));
+  const orderRows = (orders) => orders.map((o) => `
+    <tr class="order"><td><strong>#${esc(shortId(o.orderId))}</strong><div class="muted">${esc(formatDateTime(o.date))}</div></td>
+      <td>${o.items.map((it) => `${esc(it.name || t('Removed product'))} × ${esc(it.quantity)}`).join('<br>')}</td>
+      <td class="num">${money(o.sales)}</td><td class="num">${o.discount ? money(-o.discount) : '—'}</td>
+      <td class="num">${o.commission ? money(-o.commission) : '—'}</td><td class="num"><strong>${money(o.net)}</strong></td>
+      <td><span class="status ${o.status === 'paid_out' ? 'paid' : ''}">${esc(statementStatus(o.status))}</span></td></tr>`).join('');
+  const tt = data.totals || {};
+  const head = `<tr><th>${t('Order')}</th><th>${t('Items')}</th><th class="num">${t('Sales')}</th><th class="num">${t('Discount')}</th><th class="num">${t('Commission')}</th><th class="num">${t('Store gets')}</th><th>${t('Status')}</th></tr>`;
+  win.document.write(`<!doctype html><html lang="${getLang()}" dir="${isRTL() ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(t('Statement'))} · ${esc(data.vendor?.name)}</title>
+<style>
+  body{font-family:'IBM Plex Sans Arabic',-apple-system,'Segoe UI',Roboto,sans-serif;color:#14141a;margin:0;padding:40px;font-size:13px}
+  .head{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #14141a;padding-bottom:18px;margin-bottom:20px}
+  .brand{font-size:22px;font-weight:800}.brand span{color:#fd3a69}h2{margin:0 0 4px;font-size:20px}h3{margin:24px 0 8px;font-size:15px}
+  .muted{color:#6b6b78;font-size:11px}
+  table{width:100%;border-collapse:collapse}th{text-align:start;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#6b6b78;border-bottom:1px solid #ddd;padding:6px 4px}
+  td{padding:8px 4px;border-bottom:1px solid #eee;vertical-align:top}.num{text-align:end;white-space:nowrap}
+  .status{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:#fff4e5;color:#92400e}.paid{background:#ecfdf3;color:#166534}
+  .sum{margin-top:24px;margin-inline-start:auto;width:320px}.sum div{display:flex;justify-content:space-between;padding:4px 0}
+  .sum .grand{font-weight:800;font-size:16px;border-top:2px solid #14141a;padding-top:8px;margin-top:4px}
+  @media print{body{padding:0}}
+</style></head><body>
+<div class="head"><div><div class="brand">Lavish<span>.</span></div><div class="muted">lavishlook.app</div></div>
+<div style="text-align:end"><h2>${t('Payout statement')}</h2><div><strong>${esc(data.vendor?.name)}</strong></div><div class="muted">${esc(periodLabel || '')}</div>
+<div class="muted">${t('Commission')}: ${esc(data.vendor?.commissionRate)}%</div></div></div>
+<table><thead>${head}</thead><tbody>${orderRows(data.orders || []) || `<tr><td colspan="7" class="muted">${t('No paid orders in this period.')}</td></tr>`}</tbody></table>
+${(data.olderOrders || []).length ? `<h3>${t('Older orders not paid yet')}</h3><table><thead>${head}</thead><tbody>${orderRows(data.olderOrders)}</tbody></table>` : ''}
+<div class="sum">
+  <div><span>${t('Sales')}</span><span>${money(tt.sales)}</span></div>
+  ${tt.discount ? `<div><span>${t('Store coupon discount')}</span><span>${money(-tt.discount)}</span></div>` : ''}
+  <div><span>${t('Lavish commission')}</span><span>${money(-tt.commission)}</span></div>
+  <div><span>${t('Store gets')}</span><span>${money(tt.net)}</span></div>
+  ${tt.paid ? `<div><span>${t('Already paid')}</span><span>${money(-tt.paid)}</span></div>` : ''}
+  ${tt.olderDue ? `<div><span>${t('Older unpaid')}</span><span>${money(tt.olderDue)}</span></div>` : ''}
+  <div class="grand"><span>${t('To pay')}</span><span>${money((tt.due || 0) + (tt.olderDue || 0))}</span></div>
+</div>
+<script>window.onload=function(){window.print()}</script></body></html>`);
+  win.document.close();
+  return true;
+}

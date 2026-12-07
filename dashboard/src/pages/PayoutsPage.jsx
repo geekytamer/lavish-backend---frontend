@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { BellRing, ChevronLeft, ChevronRight, CheckCircle, CheckCircle2, Clock, Download, Eye, Plus, Send, Wallet, XCircle } from 'lucide-react';
+import { BellRing, ChevronLeft, ChevronRight, CheckCircle, CheckCircle2, Clock, Download, Eye, FileText, Plus, Printer, Send, Wallet, XCircle } from 'lucide-react';
 import { useApiClient, buildQuery } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { useToast } from '../context/toast-context.js';
 import { formatCurrency, formatCurrencyStr, formatDate, formatDateTime, shortId } from '../lib/formatters.jsx';
-import { downloadCsv } from '../lib/invoice.js';
+import { downloadCsv, printStatement } from '../lib/invoice.js';
 import { StatCard } from '../components/StatCard.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { Segmented } from '../components/Segmented.jsx';
@@ -38,6 +38,7 @@ export function PayoutsPage() {
   const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : '');
   const [paying, setPaying] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [statementFor, setStatementFor] = useState(null);
   const [filterVendor, setFilterVendor] = useState('');
 
   const statement = useQuery({
@@ -159,10 +160,15 @@ export function PayoutsPage() {
                         <td className="num">{formatCurrency(r.net)}</td>
                         <td className="num">{formatCurrency(r.paid)}</td>
                         <td className="num font-bold">
-                          {formatCurrency(r.due)}
+                          <button type="button" className="link-btn font-bold" title={t("See the orders behind this amount")} onClick={() => setStatementFor(r)}>
+                            {formatCurrency(r.due)}
+                          </button>
                           {r.olderDue ? <div className="muted xs">+ {formatCurrency(r.olderDue)} {t("older")}</div> : null}
                         </td>
-                        <td className="actions">
+                        <td className="actions row gap-xs">
+                          <button type="button" className="btn small" onClick={() => setStatementFor(r)}>
+                            <FileText size={14} /> {t("Statement")}
+                          </button>
                           {owed > 0 ? (
                             <button type="button" className="btn small primary" onClick={() => setPaying(r)}>
                               <CheckCircle size={14} /> {t("Pay")}
@@ -176,6 +182,21 @@ export function PayoutsPage() {
               </table>
             </div>
           )}
+        </div>
+      ) : null}
+
+      {!isAdmin && me ? (
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <p className="eyebrow">{t("Statement")}</p>
+              <h3>{t("Your orders for {0}", { 0: periodName(p) })}</h3>
+            </div>
+            <button type="button" className="btn small primary" onClick={() => setStatementFor(me)}>
+              <FileText size={14} /> {t("Open statement")}
+            </button>
+          </div>
+          <p className="muted small-text">{t("See every order behind your money: date, items, sales, Lavish commission and what you get. You can print it or save it as PDF.")}</p>
         </div>
       ) : null}
 
@@ -242,6 +263,15 @@ export function PayoutsPage() {
       {isAdmin ? <ManualPayout vendors={vendors.data || []} onDone={refresh} /> : null}
 
       {paying ? <PayDialog row={paying} period={p} onClose={() => setPaying(null)} onDone={() => { setPaying(null); refresh(); }} /> : null}
+      {statementFor && p ? (
+        <StatementDialog
+          row={statementFor}
+          period={p}
+          isAdmin={isAdmin}
+          onClose={() => setStatementFor(null)}
+          onPay={isAdmin && (statementFor.due + statementFor.olderDue) > 0 ? () => { setPaying(statementFor); setStatementFor(null); } : undefined}
+        />
+      ) : null}
       {viewing ? <PayoutLines payout={viewing} onClose={() => setViewing(null)} /> : null}
     </div>
   );
@@ -309,6 +339,126 @@ function PayDialog({ row, period, onClose, onDone }) {
     </Modal>
   );
 }
+
+const orderStatusPill = (s) => (
+  <span className={`pill ${s === 'paid_out' ? 'success' : 'amber'}`}>
+    {s === 'paid_out' ? t("Paid out") : s === 'part_paid' ? t("Part paid") : t("To pay")}
+  </span>
+);
+
+function StatementOrders({ orders }) {
+  return (
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{t("Order")}</th><th>{t("Items")}</th><th className="num">{t("Sales")}</th><th className="num">{t("Discount")}</th>
+            <th className="num">{t("Commission")}</th><th className="num">{t("Store gets")}</th><th>{t("Status")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((o) => (
+            <tr key={o.orderId}>
+              <td className="nowrap">
+                <span className="mono font-bold">#{shortId(o.orderId)}</span>
+                <div className="muted xs">{formatDateTime(o.date)}</div>
+              </td>
+              <td style={{ minWidth: 160 }}>
+                {o.items.map((it) => (
+                  <div key={it.id} className="small-text">{it.name || t("Removed product")} <span className="muted">× {it.quantity}</span></div>
+                ))}
+              </td>
+              <td className="num">{formatCurrency(o.sales)}</td>
+              <td className="num">{o.discount ? formatCurrency(-o.discount) : '—'}</td>
+              <td className="num">{o.commission ? formatCurrency(-o.commission) : '—'}</td>
+              <td className="num font-bold">{formatCurrency(o.net)}</td>
+              <td>{orderStatusPill(o.status)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * A store's statement for the period, order by order, like a bank statement:
+ * which orders make up the amount, the commission taken from each and what
+ * is paid out or still to pay. Printable / savable as PDF, or CSV.
+ */
+function StatementDialog({ row, period, isAdmin, onClose, onPay }) {
+  const api = useApiClient();
+  const q = useQuery({
+    queryKey: ['payout-statement-orders', api.base, row.vendorId, period.type, period.start],
+    queryFn: () => api.get(`/payouts/statement/orders${buildQuery({ vendorId: isAdmin ? row.vendorId : undefined, period: period.type, date: period.start })}`),
+  });
+  const d = q.data;
+  const tt = d?.totals || {};
+  const owed = (tt.due || 0) + (tt.olderDue || 0);
+  const label = periodName(period);
+
+  const exportCsv = () => {
+    const all = [...(d.orders || []), ...(d.olderOrders || [])];
+    downloadCsv(`lavish-statement-${d.vendor.name}-${period.start}.csv`, [
+      [t("Order"), t("Date"), t("Item"), t("Qty"), t("Sales (OMR)"), t("Store discount"), t("Commission %"), t("Commission"), t("Store gets"), t("Status")],
+      ...all.flatMap((o) => o.items.map((it) => [
+        shortId(o.orderId), formatDateTime(o.date), it.name || t("Removed product"), it.quantity, it.sales, it.discount, it.rate, it.commission, it.net,
+        it.payoutId ? t("Paid out") : t("To pay"),
+      ])),
+      [],
+      [t("Total"), '', '', tt.items, tt.sales, tt.discount, '', tt.commission, tt.net, ''],
+      [t("Already paid"), '', '', '', '', '', '', '', tt.paid, ''],
+      [t("Older unpaid"), '', '', '', '', '', '', '', tt.olderDue, ''],
+      [t("To pay"), '', '', '', '', '', '', '', round3(owed), ''],
+    ]);
+  };
+
+  return (
+    <Modal
+      open
+      size="wide"
+      title={t("Statement: {0}", { 0: row.name })}
+      subtitle={label}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn" disabled={!d} onClick={exportCsv}><Download size={14} /> {t("CSV")}</button>
+          <button type="button" className="btn" disabled={!d} onClick={() => printStatement(d, { periodLabel: label })}><Printer size={14} /> {t("Print / PDF")}</button>
+          {onPay ? (
+            <button type="button" className="btn primary" onClick={onPay}><CheckCircle size={14} /> {t("Pay")} {formatCurrency(owed)}</button>
+          ) : (
+            <button type="button" className="btn primary" onClick={onClose}>{t("Done")}</button>
+          )}
+        </>
+      }
+    >
+      {q.isLoading ? <SkeletonRows rows={4} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
+        <div className="stack gap-md">
+          {d.orders.length ? <StatementOrders orders={d.orders} /> : (
+            <EmptyState icon={Wallet} title={t("No paid orders in this period")} message={t("Orders count here once the customer has paid.")} compact />
+          )}
+          {d.olderOrders.length ? (
+            <>
+              <h4 style={{ margin: 0 }}>{t("Older orders not paid yet")}</h4>
+              <StatementOrders orders={d.olderOrders} />
+            </>
+          ) : null}
+          <div className="invoice-totals" style={{ marginInlineStart: 'auto', width: '100%', maxWidth: 360 }}>
+            <div><span className="muted">{t("Sales")}</span><span>{formatCurrency(tt.sales)}</span></div>
+            {tt.discount ? <div><span className="muted">{t("Store coupon discount")}</span><span>{formatCurrency(-tt.discount)}</span></div> : null}
+            <div><span className="muted">{t("Lavish commission")} ({d.vendor.commissionRate}%)</span><span>{formatCurrency(-tt.commission)}</span></div>
+            <div><span className="muted">{t("Store gets")}</span><span>{formatCurrency(tt.net)}</span></div>
+            {tt.paid ? <div><span className="muted">{t("Already paid")}</span><span>{formatCurrency(-tt.paid)}</span></div> : null}
+            {tt.olderDue ? <div><span className="muted">{t("Older unpaid sales")}</span><span>{formatCurrency(tt.olderDue)}</span></div> : null}
+            <div className="grand"><span>{t("To pay")}</span><span>{formatCurrency(owed)}</span></div>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 
 function PayoutLines({ payout, onClose }) {
   const api = useApiClient();

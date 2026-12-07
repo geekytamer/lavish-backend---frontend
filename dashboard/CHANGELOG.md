@@ -1,5 +1,12 @@
 # Dashboard changelog
 
+## 1.11.0 (2026-12-07)
+Needs backend 1.8.0. No app update needed.
+
+**Payout statement (like a bank statement)**
+- Admin > Payouts: click a store's "To pay" amount (or the new "Statement" button) to see every order behind it: order number, date, items, sales, discount, Lavish commission, what the store gets, and whether each order is paid out or still to pay. Older unpaid orders are listed separately. Totals at the bottom, a "Pay" button, "Print / PDF" and "CSV".
+- Store > My payments: new "Open statement" button shows the same statement for the store's own orders.
+
 ## 1.10.0 (2026-12-07)
 Works with backend 1.7.0 (no server update needed). No app update needed.
 
