@@ -35,7 +35,9 @@ function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, 
 
 function ownsOrder(user, order) {
   if (!user || !order) return false;
-  if (order.user_id && order.user_id === user.id) return true;
+  if (order.user_id) return order.user_id === user.id;
+  // Guest orders (placed signed-out) match the account's email. An order placed
+  // by another account never does, even if it typed this email.
   return !!(order.customer_email && user.email && order.customer_email.toLowerCase() === user.email.toLowerCase());
 }
 
@@ -51,7 +53,7 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
     totalRow = db.get('SELECT COUNT(*) as count FROM orders');
     orderRows = db.all('SELECT * FROM orders ORDER BY datetime(created_at) DESC LIMIT ? OFFSET ?', [limit, offset]);
   } else if (user) {
-    const where = '(user_id = ? OR lower(customer_email) = ?)';
+    const where = '(user_id = ? OR (user_id IS NULL AND lower(customer_email) = ?))';
     const args = [user.id, String(user.email || '').toLowerCase()];
     totalRow = db.get(`SELECT COUNT(*) as count FROM orders WHERE ${where}`, args);
     orderRows = db.all(

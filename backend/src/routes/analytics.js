@@ -85,7 +85,7 @@ router.get('/', requireAuth(['admin', 'vendor']), (req, res) => {
             vendors
         });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 

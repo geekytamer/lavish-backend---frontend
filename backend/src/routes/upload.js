@@ -47,8 +47,8 @@ router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
       return res.status(400).json({ error: 'File is not a valid JPG, PNG, or WebP image' });
     }
     try {
-      const saved = storage.saveFile(req.file.buffer, req.file.originalname, req);
-      res.status(201).json({ file: { ...saved, size: req.file.size, mimetype: req.file.mimetype } });
+      const saved = storage.saveFile(req.file.buffer, realType, req);
+      res.status(201).json({ file: { ...saved, size: req.file.size, mimetype: realType } });
     } catch (e) {
       console.error('Upload failed', e);
       res.status(500).json({ error: 'Upload failed' });

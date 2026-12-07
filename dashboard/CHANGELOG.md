@@ -1,5 +1,14 @@
 # Dashboard changelog
 
+## 1.13.0 (2026-12-07)
+Works with backend 1.9.0 (also fine on 1.8.0). No app change.
+
+**Security**
+- The built dashboard now carries a security policy: only the dashboard's own code can run, and data can only be sent to the Lavish API. This blocks injected scripts from stealing a sign-in.
+- Invoice and payout statement printing opens the print window from the dashboard itself (no script inside the printed page).
+- CSV exports: text that starts with = + - @ (for example a typed address) is saved as plain text, so Excel can't run it as a formula.
+- Build tools updated (`npm audit fix`, 0 known issues).
+
 ## 1.12.0 (2026-12-07)
 Works with backend 1.8.0 (no server update needed). Pairs with app 1.7.0+10.
 

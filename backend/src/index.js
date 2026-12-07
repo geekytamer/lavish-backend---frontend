@@ -69,19 +69,30 @@ function createApp() {
 
   app.locals.db = db;
   app.disable('x-powered-by');
+  // nginx on the same machine forwards requests; trust only its forwarded
+  // client address, never one a caller sends from outside.
+  app.set('trust proxy', 'loopback');
   storage.ensureUploadsDir();
 
   app.use((_req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.set('X-Frame-Options', 'DENY');
+    // Browsers keep using HTTPS for this site for 6 months.
+    res.set('Strict-Transport-Security', 'max-age=15552000');
+    res.set('Cross-Origin-Opener-Policy', 'same-origin');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
   app.use(cors({ origin: config.corsOrigin }));
   app.use(express.json({ limit: '1mb' }));
   app.use(compression());
   app.use(morgan('dev'));
-  app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+  // Uploaded photos: never run as a page, even if an old file has an odd name.
+  app.use('/uploads', (_req, res, next) => {
+    res.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    next();
+  }, express.static(path.join(__dirname, '..', 'uploads'), { dotfiles: 'deny', index: false }));
 
   const { version } = require('../package.json');
   app.get('/health', (_req, res) => res.json({ ok: true, version, email: emailEnabled(), push: push.pushEnabled() }));

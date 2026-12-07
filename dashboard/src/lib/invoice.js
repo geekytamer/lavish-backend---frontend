@@ -68,15 +68,31 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
 <table><thead><tr><th>${t('Item')}</th><th class="num">${t('Qty')}</th><th class="num">${t('Amount')}</th></tr></thead><tbody>${rows}</tbody>
 <tfoot>${totalRows}<tr class="grand"><td colspan="2">${t('Total')}</td><td class="num">${esc(formatCurrencyStr(total))}</td></tr></tfoot></table>
 <div class="foot">${t('Thank you for shopping with Lavish.')}</div>
-<script>window.onload=function(){window.print()}</script></body></html>`);
+</body></html>`);
   win.document.close();
+  openPrintDialog(win);
   return true;
 }
+
+// Opens the print dialog from here (no script inside the printed page, which
+// the dashboard's security policy would block).
+function openPrintDialog(win) {
+  const go = () => { try { win.focus(); win.print(); } catch { /* window closed */ } };
+  if (win.document.readyState === 'complete') setTimeout(go, 250);
+  else win.addEventListener('load', go, { once: true });
+}
+
+// Spreadsheet apps run cells that start with = + - @ as formulas. Text typed
+// by customers or stores (addresses, names) is kept as plain text.
+const csvCell = (v) => {
+  const s = String(v ?? '');
+  return /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
+};
 
 /** CSV export of the visible invoices. */
 export function downloadCsv(filename, rows) {
   const csv = rows
-    .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+    .map((r) => r.map((v) => `"${csvCell(v).replace(/"/g, '""')}"`).join(','))
     .join('\n');
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -133,7 +149,8 @@ ${(data.olderOrders || []).length ? `<h3>${t('Older orders not paid yet')}</h3><
   ${tt.olderDue ? `<div><span>${t('Older unpaid')}</span><span>${money(tt.olderDue)}</span></div>` : ''}
   <div class="grand"><span>${t('To pay')}</span><span>${money((tt.due || 0) + (tt.olderDue || 0))}</span></div>
 </div>
-<script>window.onload=function(){window.print()}</script></body></html>`);
+</body></html>`);
   win.document.close();
+  openPrintDialog(win);
   return true;
 }

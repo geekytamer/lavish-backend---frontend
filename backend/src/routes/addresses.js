@@ -12,7 +12,7 @@ router.get('/', requireAuth(['customer', 'admin', 'vendor']), (req, res) => {
         const addresses = db.all('SELECT * FROM addresses WHERE user_id = ? ORDER BY created_at DESC', [userId]);
         res.json({ addresses });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 
@@ -42,7 +42,7 @@ router.post('/', requireAuth(['customer', 'admin', 'vendor']), (req, res) => {
         const created = db.get('SELECT * FROM addresses WHERE id = ?', [id]);
         res.status(201).json({ address: created });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 
@@ -75,7 +75,7 @@ router.patch('/:id', requireAuth(['customer', 'admin', 'vendor']), (req, res) =>
         const updated = db.get('SELECT * FROM addresses WHERE id = ?', [id]);
         res.json({ address: updated });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 
@@ -92,7 +92,7 @@ router.delete('/:id', requireAuth(['customer', 'admin', 'vendor']), (req, res) =
         db.run('DELETE FROM addresses WHERE id = ? AND user_id = ?', [id, userId]);
         res.json({ ok: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 

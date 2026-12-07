@@ -2,6 +2,15 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.9.0 — 2026-12-07
+- **Security hardening.** Uploaded photos are saved with an extension taken from the checked image type (.jpg/.png/.webp), never the uploaded file name, and `/uploads` is served with a sandbox security policy, so a disguised file can't run as a web page.
+- Visitor address for the rate limits now comes from Express `trust proxy: 'loopback'` (only nginx on the same machine is believed), so a fake `X-Forwarded-For` no longer resets the login / sign-up / promo-code limits.
+- `POST /coupons/validate` is limited to 20 tries a minute per visitor (stops guessing codes).
+- An order placed by one account is no longer shown to another account that typed the same email. Guest orders (no account) still match by email.
+- Error answers no longer include internal error text (coupons, addresses, analytics).
+- Extra headers: `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`.
+- Dependencies updated within their versions (`npm audit fix`): express 4.22, body-parser, path-to-regexp, proxy-addr, compression, morgan, resend. Nothing in the database changes.
+
 ## 1.8.0 — 2026-12-07
 - **Payout statement per store.** New `GET /api/payouts/statement/orders?vendorId=&period=week|month&date=YYYY-MM-DD`: one store's paid orders in the period, order by order (date, items, sales, store coupon discount, commission, what the store gets, and `status` paid_out / part_paid / to_pay), plus `olderOrders` never paid out, and `totals`. Admin passes `vendorId`; a store always gets its own. Nothing in the database changes.
 
