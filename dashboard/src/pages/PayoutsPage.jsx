@@ -122,7 +122,7 @@ export function PayoutsPage() {
         />
       </div>
 
-      {isAdmin ? <PayoutReminders /> : null}
+      {isAdmin ? <PayoutReminders period={period} date={p?.start} label={periodName(p)} /> : null}
 
       {isAdmin ? (
         <div className="card">
@@ -414,7 +414,7 @@ function ManualPayout({ vendors, onDone }) {
  * finished week or month, you get "Pay store X amount Y" and every store gets
  * "You will receive Y" with its sales, the Lavish commission and the net.
  */
-function PayoutReminders() {
+function PayoutReminders({ period, date, label }) {
   const api = useApiClient();
   const qc = useQueryClient();
   const { notify } = useToast();
@@ -428,7 +428,7 @@ function PayoutReminders() {
     onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
   });
   const sendNow = useMutation({
-    mutationFn: (period) => api.post('/notifications/payout-reminders', { period }),
+    mutationFn: () => api.post('/notifications/payout-reminders', { period, date }),
     onSuccess: (d) => {
       notify({
         type: 'success',
@@ -462,14 +462,9 @@ function PayoutReminders() {
             { value: 'off', label: t("Off") },
           ]}
         />
-        <div className="row gap-sm wrap">
-          <button type="button" className="btn small" disabled={sendNow.isPending} onClick={() => sendNow.mutate('week')}>
-            <Send size={14} /> {t("Send for last week now")}
-          </button>
-          <button type="button" className="btn small" disabled={sendNow.isPending} onClick={() => sendNow.mutate('month')}>
-            <Send size={14} /> {t("Send for last month now")}
-          </button>
-        </div>
+        <button type="button" className="btn small" disabled={sendNow.isPending || !date} onClick={() => sendNow.mutate()}>
+          <Send size={14} /> {t("Send reminders now for {0}", { 0: label || '…' })}
+        </button>
       </div>
       <p className="muted xs mt-xs">
         {t("Weeks end on Sunday night and months on the last day (Oman time). You get a notification and an email for each store to pay; each store gets its sales, the Lavish commission and what it will receive.")}

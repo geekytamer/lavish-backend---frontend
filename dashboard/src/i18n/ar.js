@@ -1122,8 +1122,7 @@ export default {
   "Every month": "كل شهر",
   "Both": "الاثنان",
   "Off": "متوقف",
-  "Send for last week now": "أرسل عن الأسبوع الماضي الآن",
-  "Send for last month now": "أرسل عن الشهر الماضي الآن",
+  "Send reminders now for {0}": "أرسل التذكيرات الآن عن {0}",
   "Weeks end on Sunday night and months on the last day (Oman time). You get a notification and an email for each store to pay; each store gets its sales, the Lavish commission and what it will receive.": "ينتهي الأسبوع ليلة الأحد والشهر في آخر يوم (بتوقيت عُمان). يصلك إشعار وبريد لكل متجر يجب الدفع له، ويصل لكل متجر مبيعاته وعمولة لافيش والمبلغ الذي سيستلمه.",
   "Emails are off on the server right now (no email key), so only dashboard notifications are sent.": "البريد الإلكتروني متوقف في الخادم حالياً (لا يوجد مفتاح بريد)، لذلك تُرسل إشعارات لوحة التحكم فقط.",
 };
