@@ -5,21 +5,31 @@ import { t } from '../i18n/index.js';
 
 export function Modal({ open, title, subtitle, onClose, children, footer, size }) {
   const dialogRef = useRef(null);
+  // Keep the latest onClose in a ref. Pages pass a new onClose function on every
+  // render (every keystroke), and if the effect below depended on it, it would
+  // re-run and move focus back to the dialog box after each letter typed.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
     };
     document.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    dialogRef.current?.focus();
+    // Focus the dialog only when it opens, and only if focus is not already inside it.
+    if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+      dialogRef.current.focus();
+    }
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (

@@ -1,5 +1,12 @@
 # Dashboard changelog
 
+## 1.9.1 (2026-12-07)
+Works with backend 1.7.0 (no server update needed). No app update needed.
+
+**Typing in pop-up forms fixed (admin and store)**
+- In every pop-up window (add/edit product, edit store, promo codes, content, order steps and others) the box lost the cursor after each letter, so you had to click again for every letter. Now you can type normally.
+- Cause: the pop-up moved the cursor back to itself every time the screen updated. It now does that only once, when it opens.
+
 ## 1.9.0 (2026-12-07)
 Needs backend 1.7.0. Works with app 1.6.0+9 (older apps keep working).
 
