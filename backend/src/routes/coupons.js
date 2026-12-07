@@ -1,5 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const { createLimiter } = require('../lib/rateLimit');
+const { clientIp } = require('../lib/adGuard');
+
+// Stops guessing promo codes by trying thousands of them.
+const validateLimiter = createLimiter({ windowMs: 60 * 1000, max: 20 });
 
 const { requireAuth } = require('../middleware/auth');
 const { v4: uuid } = require('uuid');
@@ -33,7 +38,7 @@ router.get('/', requireAuth(['admin', 'vendor']), (req, res) => {
         const coupons = db.all(query, params);
         res.json({ coupons });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Coupon request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 
@@ -93,7 +98,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
         db.run(`UPDATE coupons SET ${updates.join(', ')} WHERE id = ?`, params);
         res.json({ ok: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Coupon request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 
@@ -107,11 +112,14 @@ router.delete('/:id', requireAuth(['admin', 'vendor']), (req, res) => {
         db.run('DELETE FROM coupons WHERE id = ?', [req.params.id]);
         res.json({ ok: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        { console.error('Coupon request failed', err); res.status(500).json({ error: 'Something went wrong' }); }
     }
 });
 
 router.post('/validate', (req, res) => {
+    if (!validateLimiter.hit(clientIp(req)).allowed) {
+        return res.status(429).json({ error: 'Too many tries. Please wait a minute.' });
+    }
     const { code } = req.body || {};
     const total = Number(req.body?.total) || 0;
     if (!code) return res.status(400).json({ error: 'code is required' });

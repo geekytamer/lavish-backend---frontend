@@ -11,10 +11,12 @@ const RATE_MAX = 120; // events per IP per minute
 const ipHits = new Map(); // ip -> { count, resetAt }
 const seen = new Map(); // dedup key -> expiresAt
 
+// The visitor's address. Express works it out from X-Forwarded-For only when
+// the request came through our own nginx on this machine ('trust proxy' is
+// 'loopback' in index.js), so a caller can't fake a new address per request
+// to dodge the login and sign-up limits.
 function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (fwd) return String(fwd).split(',')[0].trim();
-  return req.socket?.remoteAddress || req.ip || 'unknown';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
 function rateLimit(req) {

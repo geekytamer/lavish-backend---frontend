@@ -18,9 +18,14 @@ function resolveBaseUrl(req) {
   return `${protocol}://${host}`;
 }
 
-function saveFile(buffer, originalName, req) {
+// The extension comes from the checked image type, never from the uploaded
+// file name, so a file can't be stored as .html/.svg/.js and run in a browser.
+const SAFE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+function saveFile(buffer, imageType, req) {
   ensureUploadsDir();
-  const ext = path.extname(originalName || '') || '';
+  const ext = SAFE_EXT[imageType];
+  if (!ext) throw new Error('Unsupported image type');
   const filename = `${Date.now()}-${uuid()}${ext}`;
   const filePath = path.join(uploadsDir, filename);
   fs.writeFileSync(filePath, buffer);
