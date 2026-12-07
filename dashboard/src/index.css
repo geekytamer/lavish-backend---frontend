@@ -2443,6 +2443,51 @@ a:focus-visible {
 .timeline li.danger::before { background: var(--danger); }
 [dir='rtl'] .flip-rtl { transform: scaleX(-1); }
 
+/* Product photos of any shape (1.12.0): show the whole photo on a soft,
+   blurred copy of itself instead of trimming or stretching it. */
+.img-box img.img-backdrop {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  object-fit: cover;
+  filter: blur(18px) saturate(1.1);
+  opacity: 0.55;
+  transform: scale(1.04);
+  pointer-events: none;
+}
+.img-box.fit-whole img.img-main {
+  position: relative;
+  object-fit: contain;
+}
+.image-tile .img-box.fit-whole img.img-main { object-fit: contain; }
+.image-tile .shape-tag {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(20, 20, 26, 0.6);
+  color: #fff;
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+.photo-shapes {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.photo-shapes i {
+  display: block;
+  border: 2px solid var(--brand);
+  border-radius: 4px;
+  background: var(--brand-soft);
+}
+.image-tiles { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.image-tile { aspect-ratio: 3 / 4; }
+.image-tile .tile-actions { gap: 2px; }
+.image-tile .tile-actions button { width: 23px; height: 23px; }
 /* 1.11.0: amount that opens a payout statement */
 .link-btn {
   background: none;

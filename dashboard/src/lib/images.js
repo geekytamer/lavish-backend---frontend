@@ -78,17 +78,16 @@ export const IMAGE_SPECS = {
   },
   product: {
     label: t("Product image"),
-    aspect: 9 / 16, // Reel-style vertical, matches the app's tall product cards
-    aspectTolerance: 0.12,
-    maxMB: 5,
-    minWidth: 600,
-    minHeight: 1000,
-    maxWidth: 2400,
-    maxHeight: 4200,
-    hint: t("Full-screen portrait 9:16, like an Instagram Story: best size 1080×1920 px. JPG/PNG/WebP, up to 5MB."),
-    // Saved photos are scaled to fit this size (bigger photos are made smaller).
-    outputWidth: 1080,
-    outputHeight: 1920,
+    // 1.12.0: any shape is fine (portrait, square, landscape). Nothing is
+    // forced; the merchant can still crop a photo if they want to.
+    aspect: null,
+    maxMB: 20, // the original file; we shrink it before uploading
+    minSide: 400,
+    hint: t("Any size or shape works: portrait, square or landscape. JPG/PNG/WebP."),
+    // Saved photos are made smaller to fit inside this box (shape is kept).
+    // 2560 px keeps Full HD (1920×1080) and more, while staying under the
+    // server's 5MB upload limit.
+    maxLongSide: 2560,
     // Below this width the photo may look soft on big phones; we warn but allow.
     goodWidth: 720,
     maxPhotos: 10,
@@ -165,4 +164,76 @@ export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.92));
   const safeName = fileName.replace(/\.[^.]+$/, '') + '.jpg';
   return new File([blob], safeName, { type: mimeType });
+}
+
+// Crop shapes offered for product photos. `null` = keep the photo's own shape.
+export const PRODUCT_CROP_SHAPES = [
+  { value: 'original', label: t("Original"), aspect: null },
+  { value: '1:1', label: '1:1', aspect: 1 },
+  { value: '4:5', label: '4:5', aspect: 4 / 5 },
+  { value: '3:4', label: '3:4', aspect: 3 / 4 },
+  { value: '9:16', label: '9:16', aspect: 9 / 16 },
+  { value: '16:9', label: '16:9', aspect: 16 / 9 },
+];
+
+// Prepare a product photo without cropping it: checks the file, then scales a
+// big photo down so its longest side is at most `maxLongSide` (shape kept) and
+// saves it as JPEG on a white background (so transparent PNGs look clean).
+// Resolves { file, width, height, small } where `small` means it may look soft.
+export async function prepareProductPhoto(file, spec = IMAGE_SPECS.product) {
+  if (!file) throw new Error(t("No file selected"));
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowed.includes(file.type)) throw new Error(t("Only JPG, PNG, or WebP images are allowed"));
+  const sizeMB = file.size / (1024 * 1024);
+  if (sizeMB > spec.maxMB) throw new Error(t("{0} is too large ({1}MB). Max {2}MB.", { 0: file.name || spec.label, 1: sizeMB.toFixed(1), 2: spec.maxMB }));
+
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(t("This file could not be opened as an image.")));
+      el.src = url;
+    });
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (Math.min(w, h) < spec.minSide) {
+      throw new Error(t("{0} is too small ({1}×{2}). Each side should be at least {3} px.", { 0: file.name || spec.label, 1: w, 2: h, 3: spec.minSide }));
+    }
+    const scale = Math.min(1, spec.maxLongSide / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    // High quality first; only if the file is still too big for the server
+    // (5MB) do we step the quality down a little.
+    let blob = null;
+    for (const q of [0.92, 0.86, 0.8, 0.72]) {
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', q));
+      if (!blob || blob.size <= 4.8 * 1024 * 1024) break;
+    }
+    if (!blob) throw new Error(t("This file could not be opened as an image."));
+    const name = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+    return {
+      file: new File([blob], name, { type: 'image/jpeg' }),
+      width: canvas.width,
+      height: canvas.height,
+      small: w < (spec.goodWidth || 0),
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Friendly name for a photo's shape, e.g. "Portrait", "Square", "Landscape".
+export function shapeName(width, height) {
+  if (!width || !height) return '';
+  const r = width / height;
+  if (r > 1.08) return t("Landscape");
+  if (r < 0.92) return t("Portrait");
+  return t("Square");
 }
