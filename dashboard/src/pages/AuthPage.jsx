@@ -15,8 +15,10 @@ export function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
-  const { login, isAuthed, signOutReason } = useApp();
+  const { login, isAuthed, signOutReason, portal } = useApp();
+  const isAdminDoor = portal === 'admin';
   const [form, setForm] = useState({ email: '', password: '' });
+  const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,7 +31,7 @@ export function AuthPage() {
     setLoading(true);
     try {
       qc.clear(); // never show one account's cached data to another
-      await login({ email: form.email.trim(), password: form.password });
+      await login({ email: form.email.trim(), password: form.password, remember });
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
       setError(err.message || t("Login failed"));
@@ -47,7 +49,7 @@ export function AuthPage() {
             <strong style={{ fontSize: 18 }}>{t("Lavish")}</strong>
           </div>
           <div>
-            <p className="eyebrow" style={{ color: 'rgba(255,255,255,0.6)' }}>{t("Merchant & admin")}</p>
+            <p className="eyebrow" style={{ color: 'rgba(255,255,255,0.6)' }}>{isAdminDoor ? t("Lavish administration") : t("Merchant dashboard")}</p>
             <h1>{t("Run your store with clarity.")}</h1>
             <p className="muted">{t("Manage products, orders and invoices, and see how your store is really doing.")}</p>
           </div>
@@ -60,8 +62,12 @@ export function AuthPage() {
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
           <div className="row between gap-sm" style={{ alignItems: 'flex-start' }}>
             <div>
-              <h2>{t("Sign in")}</h2>
-              <p className="muted small-text mt-xs">{t("Use the email and password from your Lavish invitation.")}</p>
+              <h2>{isAdminDoor ? t("Admin sign in") : t("Store sign in")}</h2>
+              <p className="muted small-text mt-xs">
+                {isAdminDoor
+                  ? t("Only for Lavish administrators.")
+                  : t("Use the email and password from your Lavish invitation.")}
+              </p>
             </div>
             <LanguageToggle />
           </div>
@@ -107,11 +113,21 @@ export function AuthPage() {
               </button>
             </div>
           </label>
+          <label className="row gap-sm small-text" style={{ cursor: 'pointer' }}>
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <span>{t("Keep me signed in on this computer")}</span>
+          </label>
+          <p className="muted xs" style={{ marginTop: -6 }}>
+            {t("Each browser tab keeps its own sign-in, so you can open different accounts in different tabs.")}
+          </p>
           {error ? <p className="error" role="alert">{error}</p> : null}
           <button type="submit" className="btn brand block" disabled={loading || !form.email || !form.password}>
             {loading ? <span className="spinner" /> : <LogIn size={16} />}
             {loading ? t("Signing in…") : t("Sign in")}
           </button>
+          {isAdminDoor ? (
+            <a className="muted xs" href="/" style={{ textAlign: 'center' }}>{t("Store owner? Sign in here")}</a>
+          ) : null}
         </form>
       </div>
     </div>
