@@ -1,6 +1,6 @@
 # Dashboard changelog
 
-## 1.11.0 (2026-12-07)
+## 1.12.0 (2026-12-07)
 Works with backend 1.7.0 (no server update needed). Pairs with app 1.7.0+10.
 
 **Product photos of any size or shape, in high resolution**

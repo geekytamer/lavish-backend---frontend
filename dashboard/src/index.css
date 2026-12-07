@@ -2443,7 +2443,7 @@ a:focus-visible {
 .timeline li.danger::before { background: var(--danger); }
 [dir='rtl'] .flip-rtl { transform: scaleX(-1); }
 
-/* Product photos of any shape (1.11.0): show the whole photo on a soft,
+/* Product photos of any shape (1.12.0): show the whole photo on a soft,
    blurred copy of itself instead of trimming or stretching it. */
 .img-box img.img-backdrop {
   position: absolute;

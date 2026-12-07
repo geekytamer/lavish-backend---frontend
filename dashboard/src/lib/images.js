@@ -78,7 +78,7 @@ export const IMAGE_SPECS = {
   },
   product: {
     label: t("Product image"),
-    // 1.11.0: any shape is fine (portrait, square, landscape). Nothing is
+    // 1.12.0: any shape is fine (portrait, square, landscape). Nothing is
     // forced; the merchant can still crop a photo if they want to.
     aspect: null,
     maxMB: 20, // the original file; we shrink it before uploading

@@ -1134,7 +1134,7 @@ export default {
   "Store owner? Sign in here": "صاحب متجر؟ سجّل الدخول هنا",
   "This sign-in page is only for Lavish administrators. Store owners sign in at {0}": "صفحة الدخول هذه مخصصة لمسؤولي لافيش فقط. أصحاب المتاجر يسجلون الدخول من {0}",
   "Administrators sign in at {0}": "يسجل المسؤولون الدخول من {0}",
-  // 1.11.0 product photos of any shape
+  // 1.12.0 product photos of any shape
   "Any size or shape works: portrait, square or landscape. JPG/PNG/WebP.": "أي مقاس أو شكل يناسب: طولي أو مربع أو عرضي. JPG/PNG/WebP.",
   "Original": "الأصلي",
   "This file could not be opened as an image.": "تعذّر فتح هذا الملف كصورة.",
