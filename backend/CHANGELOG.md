@@ -2,6 +2,15 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.7.0 — 2026-12-07
+- **Notifications.** New table `notifications` (English + Arabic text, per customer / store / admin). New API `/api/notifications`: `GET /` (list, `?lang=ar`, `?unread=1`, paging), `GET /unread-count` (for polling), `POST /:id/read`, `POST /read-all`. Everyone only sees their own (customer: own account, store: own store, admin: admin feed).
+- Who is told what: a paid order -> customer "Order placed", each store "New order #..." (+ email), admins "New order". A store moving its part -> customer "being prepared / on its way / delivered / cancelled" (+ email + phone push). Admin pays a store -> store "Lavish paid you OMR X" (+ email).
+- **Order steps.** Same stored names, new meaning: `paid` = New order, `processing` = Preparing (at the tailor / boutique), `shipped` = With delivery (delivery office / driver), `delivered`. `PATCH /orders/:id/status` takes an optional `note` (max 200). A store can only prepare/send paid orders, and its answer now only contains its own lines. The order's overall status is the least advanced store. Every step is saved in `order_status_history`; `GET /orders/:id` returns `timeline` (a store sees only its own steps).
+- **Payout reminders.** After each finished week (Mon-Sun) and/or month, Oman time: admins get "Pay <store> OMR X" and each store gets "You will receive OMR X" with orders, items, sales, commission % and amount, plus emails. Each period is reminded once (checked every 30 min, `REMINDER_CHECK_MINUTES`). Admin: `GET/PUT /notifications/settings { payoutReminders: week|month|both|off }` (default week) and `POST /notifications/payout-reminders { period }` to send again now.
+- **Phone push** (Firebase Cloud Messaging, no new npm package). App registers with `POST /notifications/devices { token, platform, lang }`, `DELETE` on sign-out. Turned on by `FIREBASE_SERVICE_ACCOUNT_FILE=/path/key.json` (or `FIREBASE_SERVICE_ACCOUNT` = the JSON). Without it push is skipped and everything else works. `/health` now also shows `email` and `push` (true/false).
+- Emails are redesigned and bilingual (English + Arabic). Links use `DASHBOARD_URL` (default https://dash.lavishlook.app).
+- Database: new tables `notifications`, `device_tokens`, `order_status_history`; new columns `order_items.status_note`, `status_updated_at`. Added automatically; nothing existing changes.
+
 ## 1.6.0 — 2026-12-06
 - Product photos: a product can have up to 10 photos (cover + gallery). More than 10 is refused with `400 { field: "gallery" }` on create and edit. Nothing in the database changes.
 

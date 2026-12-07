@@ -58,6 +58,7 @@ export function createApiClient({ apiBase = DEFAULT_API_BASE, token, onUnauthori
   const get = (path) => request(path, { method: 'GET' });
   const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body || {}) });
   const patch = (path, body) => request(path, { method: 'PATCH', body: JSON.stringify(body || {}) });
+  const put = (path, body) => request(path, { method: 'PUT', body: JSON.stringify(body || {}) });
   const del = (path) => request(path, { method: 'DELETE' });
   const upload = async (path, file, field = 'file') => {
     const form = new FormData();
@@ -66,7 +67,7 @@ export function createApiClient({ apiBase = DEFAULT_API_BASE, token, onUnauthori
     return handle(res, 'Upload failed');
   };
 
-  return { base, token, request, get, post, patch, del, upload };
+  return { base, token, request, get, post, put, patch, del, upload };
 }
 
 export function useApiClient() {

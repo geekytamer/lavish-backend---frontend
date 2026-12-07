@@ -21,6 +21,7 @@ import { useApp } from '../context/app-context.js';
 import { version as appVersion } from '../../package.json';
 import { t } from '../i18n/index.js';
 import { LanguageToggle } from './LanguageToggle.jsx';
+import { NotificationBell } from './NotificationBell.jsx';
 
 const adminNav = [
   { section: t("Overview") },
@@ -67,6 +68,7 @@ const titles = {
   '/users': t("Users"),
   '/analytics': t("Analytics"),
   '/vendor/profile': t("Store profile"),
+  '/notifications': t("Notifications"),
 };
 
 export default function Layout() {
@@ -138,6 +140,7 @@ export default function Layout() {
             </div>
           </div>
           <div className="topbar-actions">
+            <NotificationBell />
             <LanguageToggle />
             <div className="user-chip" title={email || undefined}>
               <div className="avatar">{(email || role || '?')[0].toUpperCase()}</div>

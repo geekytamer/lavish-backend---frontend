@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, CheckCircle, CheckCircle2, Clock, Download, Eye, Plus, Wallet, XCircle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { BellRing, ChevronLeft, ChevronRight, CheckCircle, CheckCircle2, Clock, Download, Eye, Plus, Send, Wallet, XCircle } from 'lucide-react';
 import { useApiClient, buildQuery } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { useToast } from '../context/toast-context.js';
@@ -31,8 +32,10 @@ export function PayoutsPage() {
   const qc = useQueryClient();
   const { notify } = useToast();
   const { isAdmin } = useApp();
-  const [period, setPeriod] = useState('week');
-  const [date, setDate] = useState('');
+  // A payout reminder opens /payouts?period=week&date=2026-11-30
+  const [params] = useSearchParams();
+  const [period, setPeriod] = useState(params.get('period') === 'month' ? 'month' : 'week');
+  const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : '');
   const [paying, setPaying] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [filterVendor, setFilterVendor] = useState('');
@@ -53,7 +56,7 @@ export function PayoutsPage() {
   const vendorName = useMemo(() => Object.fromEntries((vendors.data || []).map((v) => [v.id, v.name])), [vendors.data]);
 
   const refresh = () => {
-    ['payouts', 'payout-statement', 'order-split', 'vendor-stats', 'vendor-profile', 'admin-insights'].forEach((key) =>
+    ['payouts', 'payout-statement', 'order-full', 'vendor-stats', 'vendor-profile', 'admin-insights'].forEach((key) =>
       qc.invalidateQueries({ queryKey: [key] }));
   };
 
@@ -118,6 +121,8 @@ export function PayoutsPage() {
           hint={tItem.olderDue ? t("Includes {0} from earlier", { 0: formatCurrencyStr(tItem.olderDue) }) : t("For this period")}
         />
       </div>
+
+      {isAdmin ? <PayoutReminders period={period} date={p?.start} label={periodName(p)} /> : null}
 
       {isAdmin ? (
         <div className="card">
@@ -400,6 +405,71 @@ function ManualPayout({ vendors, onDone }) {
           <button className="btn" type="button" onClick={() => setOpen(false)}>{t("Cancel")}</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * Admin: when Lavish reminds you (and each store) about payouts. After each
+ * finished week or month, you get "Pay store X amount Y" and every store gets
+ * "You will receive Y" with its sales, the Lavish commission and the net.
+ */
+function PayoutReminders({ period, date, label }) {
+  const api = useApiClient();
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const settings = useQuery({ queryKey: ['notification-settings', api.base], queryFn: () => api.get('/notifications/settings') });
+  const save = useMutation({
+    mutationFn: (value) => api.put('/notifications/settings', { payoutReminders: value }),
+    onSuccess: () => {
+      notify({ type: 'success', message: t("Reminder schedule saved.") });
+      qc.invalidateQueries({ queryKey: ['notification-settings'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
+  });
+  const sendNow = useMutation({
+    mutationFn: () => api.post('/notifications/payout-reminders', { period, date }),
+    onSuccess: (d) => {
+      notify({
+        type: 'success',
+        message: d.stores?.length
+          ? t("Reminders sent for {0} store(s), {1} in total.", { 0: d.stores.length, 1: formatCurrencyStr(d.total) })
+          : t("No store is waiting for money for that period, so nothing was sent."),
+      });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+      qc.invalidateQueries({ queryKey: ['notifications-count'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
+  });
+  const value = settings.data?.payoutReminders || 'week';
+  return (
+    <div className="card">
+      <div className="card-head">
+        <div>
+          <p className="eyebrow row gap-xs"><BellRing size={13} /> {t("Payout reminders")}</p>
+          <h3>{t("Tell me and the stores when money is due")}</h3>
+        </div>
+      </div>
+      <div className="toolbar wrap">
+        <Segmented
+          ariaLabel={t("Reminder schedule")}
+          value={value}
+          onChange={(v) => save.mutate(v)}
+          options={[
+            { value: 'week', label: t("Every week") },
+            { value: 'month', label: t("Every month") },
+            { value: 'both', label: t("Both") },
+            { value: 'off', label: t("Off") },
+          ]}
+        />
+        <button type="button" className="btn small" disabled={sendNow.isPending || !date} onClick={() => sendNow.mutate()}>
+          <Send size={14} /> {t("Send reminders now for {0}", { 0: label || '…' })}
+        </button>
+      </div>
+      <p className="muted xs mt-xs">
+        {t("Weeks end on Sunday night and months on the last day (Oman time). You get a notification and an email for each store to pay; each store gets its sales, the Lavish commission and what it will receive.")}
+        {settings.data && !settings.data.emailEnabled ? ` ${t("Emails are off on the server right now (no email key), so only dashboard notifications are sent.")}` : ''}
+      </p>
     </div>
   );
 }

@@ -3,14 +3,16 @@ const { v4: uuid } = require('uuid');
 const { requireAuth, optionalAuth, isAdmin } = require('../middleware/auth');
 const { serializeProduct } = require('../lib/serialize');
 const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
-const { sendStatusUpdate } = require('../services/email');
+const notify = require('../services/notify');
+const { overallStatus, label } = require('../lib/orderStatus');
 const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
 
 const router = express.Router();
 
-// Statuses an admin/vendor can set from the dashboards or the app.
-const SETTABLE_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
+// Statuses an admin/vendor can set from the dashboards. Shown as:
+// processing = Preparing, shipped = With delivery (see lib/orderStatus.js).
+const SETTABLE_STATUSES = ['pending', 'paid', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
 const TAX_RATE = 0.05;
 const SHIPPING_FEES = { standard: 1.5, express: 3.5 };
 const MAX_QTY_PER_LINE = 100;
@@ -268,6 +270,27 @@ router.get('/products', v.handle(async (req, res) => {
   });
 }));
 
+// Step history of an order (who moved it, when, with what note). A store only
+// sees its own steps and the admin's.
+function timeline(db, orderId, forVendorId) {
+  const rows = db.all(
+    `SELECT h.vendor_id, h.status, h.note, h.created_at, v.name AS vendor_name
+       FROM order_status_history h LEFT JOIN vendors v ON v.id = h.vendor_id
+      WHERE h.order_id = ? ${forVendorId ? 'AND (h.vendor_id = ? OR h.vendor_id IS NULL)' : ''}
+      ORDER BY h.created_at, h.id`,
+    forVendorId ? [orderId, forVendorId] : [orderId],
+  );
+  return rows.map((r) => ({
+    status: r.status,
+    label: label(r.status, 'en'),
+    labelAr: label(r.status, 'ar'),
+    note: r.note || null,
+    vendorId: r.vendor_id || null,
+    vendorName: r.vendor_name || null,
+    at: r.created_at,
+  }));
+}
+
 // Full order for admins, the customer who placed it, or (their lines only) a
 // vendor in it. Anyone else holding the order id (e.g. a guest returning from
 // payment) only gets the payment/fulfilment status.
@@ -292,45 +315,68 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   }
   if (isAdmin(req)) {
     // One invoice for the customer; `split` shows each store's share and Lavish's.
-    return res.json({ order: { ...orderRow, items, vendorReceipts: groupReceipts(items), split: orderSplit(db, orderRow, items) } });
+    return res.json({
+      order: {
+        ...orderRow, items, vendorReceipts: groupReceipts(items), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
+      },
+    });
   }
   if (vendorView && !ownsOrder(user, orderRow)) {
     items = items.filter((i) => i.vendor_id === user.vendorId);
     const split = orderSplit(db, orderRow, items, { forVendorId: user.vendorId });
     // A store only sees its own part: never the customer's full total or other stores.
     const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, ...own } = orderRow;
-    return res.json({ order: { ...own, items, vendorReceipts: groupReceipts(items), split } });
+    return res.json({ order: { ...own, items, vendorReceipts: groupReceipts(items), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
   }
   items = items.map(customerItem);
-  res.json({ order: { ...orderRow, items, vendorReceipts: groupReceipts(items) } });
+  res.json({ order: { ...orderRow, items, vendorReceipts: groupReceipts(items), timeline: timeline(db, orderRow.id) } });
 }));
 
+// A store moves its part of an order to the next step (an admin can move the
+// whole order). Optional `note`, e.g. "At the tailor" or "Driver: Ali, 9xxxxxxx".
+// The customer is told (app inbox, phone push, email) when a step changes.
 router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
   const { status } = req.body || {};
   if (!status) return res.status(400).json({ error: 'status is required' });
   v.oneOf('status', status, SETTABLE_STATUSES);
+  const note = v.text('note', req.body?.note, 200) || null;
   const db = req.app.locals.db;
   const orderRow = db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
   if (!orderRow) return res.status(404).json({ error: 'Not found' });
+  const isVendor = req.user.role === 'vendor';
+  const now = new Date().toISOString();
 
-  if (req.user.role === 'vendor') {
-    const mine = db.get('SELECT COUNT(*) AS count FROM order_items WHERE order_id = ? AND vendor_id = ?', [orderRow.id, req.user.vendorId]);
-    if (!mine || mine.count === 0) return res.status(403).json({ error: 'Forbidden' });
-    db.run('UPDATE order_items SET status = ? WHERE order_id = ? AND vendor_id = ?', [status, orderRow.id, req.user.vendorId]);
-  } else {
-    db.transaction((exec) => {
-      exec('UPDATE order_items SET status = ? WHERE order_id = ?', [status, orderRow.id]);
-      exec('UPDATE orders SET status = ? WHERE id = ?', [status, orderRow.id]);
-    });
+  const before = db.all('SELECT * FROM order_items WHERE order_id = ?', [orderRow.id]);
+  const scoped = isVendor ? before.filter((i) => i.vendor_id === req.user.vendorId) : before;
+  if (isVendor && scoped.length === 0) return res.status(403).json({ error: 'Forbidden' });
+  if (isVendor && orderRow.payment_status !== 'paid' && status !== 'cancelled') {
+    return res.status(400).json({ error: 'This order is not paid yet, so it cannot be prepared or sent.' });
   }
+  const changedStep = scoped.some((i) => i.status !== status);
+
+  db.transaction((exec) => {
+    if (isVendor) {
+      exec('UPDATE order_items SET status = ?, status_note = ?, status_updated_at = ? WHERE order_id = ? AND vendor_id = ?',
+        [status, note, now, orderRow.id, req.user.vendorId]);
+    } else {
+      exec('UPDATE order_items SET status = ?, status_note = ?, status_updated_at = ? WHERE order_id = ?', [status, note, now, orderRow.id]);
+    }
+    // The order as a whole shows the least advanced store (e.g. "Delivered"
+    // only once every store delivered). Unpaid orders keep their status.
+    const lines = db.all('SELECT status FROM order_items WHERE order_id = ?', [orderRow.id]);
+    const overall = isVendor ? overallStatus(lines) : status;
+    if (orderRow.payment_status === 'paid' || !isVendor) exec('UPDATE orders SET status = ? WHERE id = ?', [overall, orderRow.id]);
+    exec('INSERT INTO order_status_history (order_id, vendor_id, status, note, by_role, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [orderRow.id, isVendor ? req.user.vendorId : null, status, note, req.user.role, now]);
+  });
   const updatedOrder = db.get('SELECT * FROM orders WHERE id = ?', [orderRow.id]) || orderRow;
   const items = db.all('SELECT * FROM order_items WHERE order_id = ?', [orderRow.id]);
 
-  if (orderRow.customer_email) {
-    sendStatusUpdate({ email: orderRow.customer_email, orderId: orderRow.id, status }).catch((e) =>
-      console.error('Status email failed', e?.message || e));
+  if (changedStep) {
+    notify.orderStepChanged(db, { order: updatedOrder, vendorId: isVendor ? req.user.vendorId : null, status, note })
+      .catch((e) => console.error('Status notification failed', e?.message || e));
   }
-  res.json({ order: { ...updatedOrder, items } });
+  res.json({ order: { ...updatedOrder, items: isVendor ? items.filter((i) => i.vendor_id === req.user.vendorId) : items } });
 }));
 
 module.exports = router;

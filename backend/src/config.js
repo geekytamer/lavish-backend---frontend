@@ -29,6 +29,15 @@ const config = {
     process.env.APP_STORE_IOS_URL ||
     "https://apps.apple.com/app/id000000000",
   resendApiKey: process.env.RESEND_API_KEY || "re_placeholder_key",
+  // Links in emails point here (store and admin dashboard).
+  dashboardUrl: (process.env.DASHBOARD_URL || "https://dash.lavishlook.app").replace(/\/$/, ""),
+  // Phone push (Firebase Cloud Messaging). Either the service-account JSON
+  // itself or a path to the downloaded key file. Unset = no phone push; the
+  // in-app and dashboard notifications still work.
+  firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT || "",
+  firebaseServiceAccountFile: process.env.FIREBASE_SERVICE_ACCOUNT_FILE || "",
+  // Payout reminders are checked on this interval (minutes). 0 = off.
+  reminderCheckMinutes: Number(process.env.REMINDER_CHECK_MINUTES || 30),
   // Thawani environment. Defaults to the UAT (test) gateway, which is what the
   // code has always used. Set THAWANI_ENV=production (or THAWANI_BASE_URL) only
   // when live keys are configured.

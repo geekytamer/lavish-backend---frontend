@@ -22,6 +22,7 @@ const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage')
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = page(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
 const UsersPage = page(() => import('./pages/UsersPage.jsx'), 'UsersPage');
+const NotificationsPage = page(() => import('./pages/NotificationsPage.jsx'), 'NotificationsPage');
 
 function Home() {
   const { isVendor } = useApp();
@@ -42,6 +43,7 @@ export default function App() {
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/payouts" element={<PayoutsPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
 
               <Route element={<RequireRole roles={['vendor']} />}>
                 <Route path="/vendor/profile" element={<VendorProfilePage />} />

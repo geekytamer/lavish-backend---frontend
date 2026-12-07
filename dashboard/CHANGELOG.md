@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.9.0 (2026-12-07)
+Needs backend 1.7.0. Works with app 1.6.0+9 (older apps keep working).
+
+**Notifications and order steps**
+- Bell at the top of every page with an unread number. Every 20 seconds it checks for news; a new order (or payout reminder) plays a short chime, shows a pop-up, and can show a computer alert when the dashboard is in the background ("click to turn on" in the bell). Sound can be switched off in the bell. "See all notifications" opens a full list.
+- Orders: new cards New orders / Preparing / With delivery / Delivered. One button per order moves it on: **Start preparing** -> **Send with delivery** -> **Mark delivered**. A window shows the steps, quick notes ("At the tailor", "In the boutique", "At the delivery office", "With the driver") or your own note, and a Cancel option. The customer is told on the phone and by email.
+- Order details show "Order steps": placed, paid, and each step with its note and time.
+- Admin Payouts: new "Payout reminders" card: every week / every month / both / off, and "Send for last week/month now". Clicking a reminder opens that week or month.
+- All new text in Arabic too.
+
 ## 1.8.0 (2026-12-07)
 Works with backend 1.6.0 (no server update needed). No app update needed.
 
