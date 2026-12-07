@@ -1,12 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Clock, Receipt, RefreshCw, Search, ShoppingBag, Truck } from 'lucide-react';
-import { useApiClient } from '../lib/api.js';
+import { ArrowRight, CheckCircle2, Receipt, RefreshCw, Scissors, Search, Sparkles, Truck } from 'lucide-react';
 import { useApp } from '../context/app-context.js';
-import { useToast } from '../context/toast-context.js';
 import { useOrders } from '../hooks/useOrders.js';
-import { ORDER_STATUSES } from '../lib/catalog.js';
+import { ORDER_FILTERS, nextStep, stepLabel } from '../lib/orderSteps.js';
 import { formatCurrency, formatDateTime, shortId, toDate } from '../lib/formatters.jsx';
 import { paymentLabel } from '../lib/invoice.js';
 import { StatCard } from '../components/StatCard.jsx';
@@ -14,14 +11,12 @@ import { StatusPill } from '../components/StatusPill.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { OrderDetails } from '../components/OrderDetails.jsx';
+import { OrderStepDialog } from '../components/OrderStepDialog.jsx';
 import { t } from '../i18n/index.js';
 
 export function OrdersPage() {
-  const api = useApiClient();
   const { isAdmin } = useApp();
-  const { notify } = useToast();
-  const qc = useQueryClient();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const orders = useOrders();
 
   const [status, setStatus] = useState(params.get('status') || 'all');
@@ -29,7 +24,20 @@ export function OrdersPage() {
   const [search, setSearch] = useState(params.get('q') || '');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState(params.get('open'));
+  const [stepFor, setStepFor] = useState(null);
+
+  // Opened from a notification: /orders?open=<orderId>
+  const openParam = params.get('open');
+  const [lastOpenParam, setLastOpenParam] = useState(openParam);
+  if (openParam !== lastOpenParam) {
+    setLastOpenParam(openParam);
+    if (openParam) setOpenId(openParam);
+  }
+  const closeDetails = () => {
+    setOpenId(null);
+    if (openParam) setParams((p) => { p.delete('open'); return p; }, { replace: true });
+  };
 
   const list = orders.data;
   const counts = useMemo(
@@ -54,44 +62,38 @@ export function OrdersPage() {
     });
   }, [list, status, payment, search, from, to]);
 
-  const updateStatus = useMutation({
-    mutationFn: ({ id, next }) => api.patch(`/orders/${id}/status`, { status: next }),
-    onSuccess: (_d, { id, next }) => {
-      notify({ type: 'success', message: t("Order #{0} marked {1}. The customer gets an email.", { 0: shortId(id), 1: t(next[0].toUpperCase() + next.slice(1)) }) });
-      qc.invalidateQueries({ queryKey: ['orders'] });
-      qc.invalidateQueries({ queryKey: ['vendor-stats'] });
-      qc.invalidateQueries({ queryKey: ['admin-stats'] });
-    },
-    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
-  });
-
   const open = list.find((o) => o.id === openId);
+  const stepping = list.find((o) => o.id === stepFor);
   const statusOptions = [
     { value: 'all', label: t("All"), count: list.length },
-    ...ORDER_STATUSES.map((s) => ({ value: s, label: t(s[0].toUpperCase() + s.slice(1)), count: counts[s] || 0 })),
+    ...ORDER_FILTERS.map((s) => ({ value: s, label: stepLabel(s), count: counts[s] || 0 })),
   ];
 
-  const renderStatusSelect = (order) => (
-    <select
-      className="input small-select"
-      value={ORDER_STATUSES.includes(order.status) ? order.status : 'pending'}
-      onChange={(e) => updateStatus.mutate({ id: order.id, next: e.target.value })}
-      onClick={(e) => e.stopPropagation()}
-      disabled={updateStatus.isPending && updateStatus.variables?.id === order.id}
-      aria-label={t("Status of order {0}", { 0: shortId(order.id) })}
-    >
-      {ORDER_STATUSES.map((s) => (
-        <option key={s} value={s}>{t(s[0].toUpperCase() + s.slice(1))}</option>
-      ))}
-    </select>
-  );
+  // One button that moves the order on: "Start preparing", "Send with delivery", "Mark delivered".
+  const stepButton = (order, big = false) => {
+    const next = nextStep(order.status);
+    const text = next?.value === 'processing' ? t("Start preparing")
+      : next?.value === 'shipped' ? t("Send with delivery")
+        : next?.value === 'delivered' ? t("Mark delivered")
+          : t("Update step");
+    return (
+      <button
+        type="button"
+        className={`btn ${big ? '' : 'small'} ${next ? 'primary' : ''}`}
+        onClick={(e) => { e.stopPropagation(); if (openId) closeDetails(); setStepFor(order.id); }}
+        aria-label={t("Update order {0}", { 0: shortId(order.id) })}
+      >
+        {text} {next ? <ArrowRight size={14} className="flip-rtl" /> : null}
+      </button>
+    );
+  };
 
   return (
     <div className="stack gap-lg">
       <div className="cards-4 grid">
-        <StatCard label={isAdmin ? t("All orders") : t("Your orders")} value={list.length} icon={ShoppingBag} tone="info" loading={orders.isLoading} onClick={() => setStatus('all')} />
-        <StatCard label={t("Pending")} value={counts.pending || 0} hint={t("Waiting to be prepared")} icon={Clock} tone="amber" loading={orders.isLoading} onClick={() => setStatus('pending')} />
-        <StatCard label={t("On the way")} value={(counts.processing || 0) + (counts.shipped || 0)} hint={t("Processing or shipped")} icon={Truck} loading={orders.isLoading} onClick={() => setStatus('shipped')} />
+        <StatCard label={t("New orders")} value={counts.paid || 0} hint={t("Paid, not started yet")} icon={Sparkles} tone="amber" loading={orders.isLoading} onClick={() => setStatus('paid')} />
+        <StatCard label={t("Preparing")} value={counts.processing || 0} hint={t("At the tailor or in the boutique")} icon={Scissors} tone="info" loading={orders.isLoading} onClick={() => setStatus('processing')} />
+        <StatCard label={t("With delivery")} value={counts.shipped || 0} hint={t("At the delivery office or with the driver")} icon={Truck} loading={orders.isLoading} onClick={() => setStatus('shipped')} />
         <StatCard label={t("Delivered")} value={counts.delivered || 0} icon={CheckCircle2} tone="success" loading={orders.isLoading} onClick={() => setStatus('delivered')} />
       </div>
 
@@ -157,10 +159,11 @@ export function OrdersPage() {
                     <td className="num font-bold">{formatCurrency(o.amount)}</td>
                     <td><StatusPill value={o.payment_status} label={paymentLabel(o.payment_status)} /></td>
                     <td onClick={(e) => e.stopPropagation()}>
-                      <div className="row gap-sm">
-                        <StatusPill value={o.status} />
-                        {renderStatusSelect(o)}
+                      <div className="row gap-sm wrap">
+                        <StatusPill value={o.status} label={stepLabel(o.status)} />
+                        {o.payment_status === 'paid' || isAdmin ? stepButton(o) : null}
                       </div>
+                      {o.items[0]?.status_note && !isAdmin ? <div className="muted xs mt-xs">{o.items[0].status_note}</div> : null}
                     </td>
                     <td className="nowrap muted">{formatDateTime(o.created_at)}</td>
                   </tr>
@@ -175,14 +178,11 @@ export function OrdersPage() {
         <OrderDetails
           order={open}
           isAdmin={isAdmin}
-          onClose={() => setOpenId(null)}
-          footerExtra={
-            <label className="row gap-sm small-text" style={{ marginInlineEnd: 'auto' }}>
-              {t("Status")} {renderStatusSelect(open)}
-            </label>
-          }
+          onClose={closeDetails}
+          footerExtra={<span style={{ marginInlineEnd: 'auto' }}>{stepButton(open, true)}</span>}
         />
       ) : null}
+      {stepping ? <OrderStepDialog order={stepping} onClose={() => setStepFor(null)} /> : null}
     </div>
   );
 }

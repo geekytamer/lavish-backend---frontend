@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Mail, MapPin, Phone, Printer, Split } from 'lucide-react';
+import { FileText, History, Mail, MapPin, Phone, Printer, Split } from 'lucide-react';
+import { stepLabel } from '../lib/orderSteps.js';
 import { useApiClient } from '../lib/api.js';
 import { Modal } from './Modal.jsx';
 import { StatusPill } from './StatusPill.jsx';
@@ -33,7 +34,7 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
       <div className="invoice">
         <div className="invoice-head">
           <div className="row gap-sm wrap">
-            <StatusPill value={order.status} />
+            <StatusPill value={order.status} label={stepLabel(order.status)} />
             <StatusPill value={order.payment_status} label={paymentLabel(order.payment_status)} />
             {order.coupon_code ? <span className="pill brand">{t("Coupon")} {order.coupon_code}</span> : null}
           </div>
@@ -98,9 +99,45 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
           {!isAdmin ? <p className="muted xs">{t("Your items only. Shipping, tax and discounts are handled by Lavish.")}</p> : null}
         </div>
 
+        <OrderTimeline orderId={order.id} isAdmin={isAdmin} />
         <MoneySplit orderId={order.id} isAdmin={isAdmin} paid={order.payment_status === 'paid'} />
       </div>
     </Modal>
+  );
+}
+
+/** The full order from the API (split + step history), shared by both panels. */
+function useFullOrder(orderId) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['order-full', api.base, orderId],
+    queryFn: () => api.get(`/orders/${orderId}`).then((d) => d.order || null),
+  });
+}
+
+/** Every step the order went through: who moved it, when, and their note. */
+function OrderTimeline({ orderId, isAdmin }) {
+  const q = useFullOrder(orderId);
+  const steps = q.data?.timeline || [];
+  const placed = q.data?.created_at;
+  const paidAt = q.data?.paid_at;
+  if (q.isLoading) return null;
+  return (
+    <div className="card subtle">
+      <p className="eyebrow row gap-xs"><History size={13} /> {t("Order steps")}</p>
+      <ol className="timeline mt-sm">
+        {placed ? <li><strong>{t("Order placed")}</strong><span className="muted xs">{formatDateTime(placed)}</span></li> : null}
+        {paidAt ? <li><strong>{t("Paid · New order")}</strong><span className="muted xs">{formatDateTime(paidAt)}</span></li> : null}
+        {steps.map((s, i) => (
+          <li key={`${s.at}-${i}`} className={s.status === 'cancelled' ? 'danger' : ''}>
+            <strong>{stepLabel(s.status)}{isAdmin && s.vendorName ? ` · ${s.vendorName}` : ''}</strong>
+            {s.note ? <span className="small-text">{s.note}</span> : null}
+            <span className="muted xs">{formatDateTime(s.at)}</span>
+          </li>
+        ))}
+      </ol>
+      {!steps.length && paidAt ? <p className="muted xs mt-xs">{t("Not started yet. Use the button below to start preparing.")}</p> : null}
+    </div>
   );
 }
 
@@ -115,12 +152,8 @@ const payoutLabel = {
  * keeps. Store: only its own share after commission.
  */
 function MoneySplit({ orderId, isAdmin, paid }) {
-  const api = useApiClient();
-  const q = useQuery({
-    queryKey: ['order-split', api.base, orderId],
-    queryFn: () => api.get(`/orders/${orderId}`).then((d) => d.order?.split || null),
-  });
-  const split = q.data;
+  const q = useFullOrder(orderId);
+  const split = q.data?.split;
   if (q.isLoading || !split || !split.vendors?.length) return null;
   return (
     <div className="card subtle">
