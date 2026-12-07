@@ -173,6 +173,55 @@ function statement(db, { period = 'week', date, vendorId } = {}) {
   return { period: bounds, vendors, totals };
 }
 
+/**
+ * Statement for one store, order by order: every paid order in the period
+ * (already paid out or still to pay) plus older orders never paid out.
+ * Each order shows its items, sales, store discount, commission and what the
+ * store gets. Works like a bank statement for the store's payout.
+ */
+function vendorStatement(db, { vendorId, period = 'week', date } = {}) {
+  const bounds = periodBounds(period, date);
+  const rateFor = currentRates(db);
+  const vendor = db.get('SELECT id, name, logo_url FROM vendors WHERE id = ?', [vendorId]);
+  if (!vendor) return null;
+  const inPeriod = earnedLines(db, { vendorId, from: bounds.from, to: bounds.to });
+  const older = earnedLines(db, { vendorId, before: bounds.from, unpaidOnly: true });
+
+  const build = (lines, isOlder) => {
+    const byOrder = new Map();
+    lines.forEach((l) => {
+      const m = lineMoney(l, rateFor(l.vendor_id));
+      let o = byOrder.get(l.order_id);
+      if (!o) {
+        o = { orderId: l.order_id, date: l.paid_at, older: isOlder, items: [], sales: 0, discount: 0, commission: 0, net: 0, paidOut: 0, due: 0, payoutIds: new Set() };
+        byOrder.set(l.order_id, o);
+      }
+      o.items.push({
+        id: l.id, productId: l.product_id, name: l.product_name || null, quantity: Number(l.quantity) || 0,
+        sales: m.sales, discount: m.discount, rate: m.rate, commission: m.commission, net: m.net, payoutId: l.payout_id || null,
+      });
+      o.sales += m.sales; o.discount += m.discount; o.commission += m.commission; o.net += m.net;
+      if (l.payout_id) { o.paidOut += m.net; o.payoutIds.add(l.payout_id); } else o.due += m.net;
+    });
+    return [...byOrder.values()].map((o) => ({
+      ...o,
+      sales: round3(o.sales), discount: round3(o.discount), commission: round3(o.commission), net: round3(o.net),
+      paidOut: round3(o.paidOut), due: round3(o.due), payoutIds: [...o.payoutIds],
+      status: o.due > 0 ? (o.paidOut > 0 ? 'part_paid' : 'to_pay') : 'paid_out',
+    }));
+  };
+
+  const periodSum = sumLines(inPeriod, rateFor);
+  const olderSum = sumLines(older, rateFor);
+  return {
+    vendor: { id: vendor.id, name: vendor.name, logoUrl: vendor.logo_url || null, commissionRate: rateFor(vendor.id) },
+    period: bounds,
+    orders: build(inPeriod, false),
+    olderOrders: build(older, true),
+    totals: { ...periodSum, olderDue: olderSum.due, olderOrders: olderSum.orders },
+  };
+}
+
 /** Unpaid earned lines for one store in a period (optionally plus older unpaid ones). */
 function unpaidLinesFor(db, vendorId, bounds, includeOlder) {
   const lines = earnedLines(db, { vendorId, to: bounds.to, from: includeOlder ? undefined : bounds.from, unpaidOnly: true });
@@ -263,4 +312,5 @@ module.exports = {
   statement,
   sumLines,
   unpaidLinesFor,
+  vendorStatement,
 };

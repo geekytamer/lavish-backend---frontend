@@ -1,7 +1,7 @@
 # Dashboard changelog
 
 ## 1.12.0 (2026-12-07)
-Works with backend 1.7.0 (no server update needed). Pairs with app 1.7.0+10.
+Works with backend 1.8.0 (no server update needed). Pairs with app 1.7.0+10.
 
 **Product photos of any size or shape, in high resolution**
 - Product photos no longer have to be 9:16. Portrait, square and landscape photos all work, and one product can mix them. No cropper opens when you add photos.
@@ -9,6 +9,13 @@ Works with backend 1.7.0 (no server update needed). Pairs with app 1.7.0+10.
 - Optional "Crop" button on each new photo, with shapes Original, 1:1, 4:5, 3:4, 9:16 and 16:9.
 - Photo tiles show the whole photo and a small "Portrait / Square / Landscape" tag (with a warning sign if the photo is small and may look soft).
 - Product cards and the preview show the whole photo on a soft blurred background when its shape is very different from the card, instead of cutting it.
+
+## 1.11.0 (2026-12-07)
+Needs backend 1.8.0. No app update needed.
+
+**Payout statement (like a bank statement)**
+- Admin > Payouts: click a store's "To pay" amount (or the new "Statement" button) to see every order behind it: order number, date, items, sales, discount, Lavish commission, what the store gets, and whether each order is paid out or still to pay. Older unpaid orders are listed separately. Totals at the bottom, a "Pay" button, "Print / PDF" and "CSV".
+- Store > My payments: new "Open statement" button shows the same statement for the store's own orders.
 
 ## 1.10.0 (2026-12-07)
 Works with backend 1.7.0 (no server update needed). No app update needed.

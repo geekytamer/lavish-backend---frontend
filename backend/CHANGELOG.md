@@ -2,6 +2,9 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.8.0 — 2026-12-07
+- **Payout statement per store.** New `GET /api/payouts/statement/orders?vendorId=&period=week|month&date=YYYY-MM-DD`: one store's paid orders in the period, order by order (date, items, sales, store coupon discount, commission, what the store gets, and `status` paid_out / part_paid / to_pay), plus `olderOrders` never paid out, and `totals`. Admin passes `vendorId`; a store always gets its own. Nothing in the database changes.
+
 ## 1.7.0 — 2026-12-07
 - **Notifications.** New table `notifications` (English + Arabic text, per customer / store / admin). New API `/api/notifications`: `GET /` (list, `?lang=ar`, `?unread=1`, paging), `GET /unread-count` (for polling), `POST /:id/read`, `POST /read-all`. Everyone only sees their own (customer: own account, store: own store, admin: admin feed).
 - Who is told what: a paid order -> customer "Order placed", each store "New order #..." (+ email), admins "New order". A store moving its part -> customer "being prepared / on its way / delivered / cancelled" (+ email + phone push). Admin pays a store -> store "Lavish paid you OMR X" (+ email).
