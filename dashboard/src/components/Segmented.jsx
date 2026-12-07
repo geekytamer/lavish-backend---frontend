@@ -1,4 +1,5 @@
 import { clsx } from 'clsx';
+import { t } from '../i18n/index.js';
 
 /** options: [{ value, label, count?, icon? }] */
 export function Segmented({ options, value, onChange, ariaLabel }) {
@@ -16,7 +17,7 @@ export function Segmented({ options, value, onChange, ariaLabel }) {
             onClick={() => onChange(o.value)}
           >
             {Icon ? <Icon size={14} /> : null}
-            {o.label}
+            {t(o.label)}
             {o.count != null ? <span className="count">{o.count}</span> : null}
           </button>
         );
@@ -25,7 +26,7 @@ export function Segmented({ options, value, onChange, ariaLabel }) {
   );
 }
 
-export function SearchBox({ value, onChange, placeholder = 'Search…', icon: Icon }) {
+export function SearchBox({ value, onChange, placeholder = t("Search\u2026"), icon: Icon }) {
   return (
     <label className="search-box">
       {Icon ? <Icon size={16} /> : null}

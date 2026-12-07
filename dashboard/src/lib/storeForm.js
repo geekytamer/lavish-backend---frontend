@@ -1,4 +1,5 @@
 import { validateEmail, validateInstagram, validateLatLng, validatePhone } from './validation.js';
+import { t } from '../i18n/index.js';
 
 export const STORE_DESCRIPTION_LIMIT = 1000;
 
@@ -22,9 +23,9 @@ export function storeToForm(vendor = {}) {
 
 export function validateStore(form) {
   const errors = {};
-  if (!form.name.trim()) errors.name = 'Your store needs a name.';
-  else if (form.name.trim().length > 120) errors.name = 'Keep the name under 120 characters.';
-  if (form.description.length > STORE_DESCRIPTION_LIMIT) errors.description = `Keep it under ${STORE_DESCRIPTION_LIMIT} characters.`;
+  if (!form.name.trim()) errors.name = t("Your store needs a name.");
+  else if (form.name.trim().length > 120) errors.name = t("Keep the name under 120 characters.");
+  if (form.description.length > STORE_DESCRIPTION_LIMIT) errors.description = t("Keep it under {0} characters.", { 0: STORE_DESCRIPTION_LIMIT });
   const phone = validatePhone(form.phone);
   if (phone) errors.phone = phone;
   const contact = validatePhone(form.contact_number);
@@ -35,7 +36,7 @@ export function validateStore(form) {
   if (insta) errors.instagram = insta;
   const loc = validateLatLng(form.latitude, form.longitude);
   if (loc) errors.latitude = loc;
-  if (form.rating !== '' && form.rating != null && !(Number(form.rating) >= 0 && Number(form.rating) <= 5)) errors.rating = 'Rating must be between 0 and 5.';
+  if (form.rating !== '' && form.rating != null && !(Number(form.rating) >= 0 && Number(form.rating) <= 5)) errors.rating = t("Rating must be between 0 and 5.");
   return errors;
 }
 

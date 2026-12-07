@@ -16,12 +16,13 @@ import { ConfirmDialog } from '../components/Modal.jsx';
 import { EmptyState, ErrorState, Skeleton } from '../components/States.jsx';
 import { ProductEditor } from '../components/ProductEditor.jsx';
 import { emptyProductForm, productToForm } from '../lib/productForm.js';
+import { t } from '../i18n/index.js';
 
 function StockPill({ product }) {
   const stock = stockOf(product);
-  if (stock <= 0) return <span className="pill danger">Out of stock</span>;
-  if (stock < LOW_STOCK) return <span className="pill amber">{stock} left</span>;
-  return <span className="pill success">{stock} in stock</span>;
+  if (stock <= 0) return <span className="pill danger">{t("Out of stock")}</span>;
+  if (stock < LOW_STOCK) return <span className="pill amber">{stock} {t("left")}</span>;
+  return <span className="pill success">{stock} {t("in stock")}</span>;
 }
 
 export function ProductsPage() {
@@ -128,13 +129,13 @@ export function ProductsPage() {
     },
     onMutate: () => setServerError(null),
     onSuccess: () => {
-      notify({ type: 'success', message: editing ? 'Product updated.' : 'Product created.' });
+      notify({ type: 'success', message: editing ? t("Product updated.") : t("Product created.") });
       closeEditor();
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['vendor-stats'] });
     },
     onError: (err) =>
-      setServerError({ message: err?.data?.error || err.message || 'Could not save the product.', status: err.status, field: err.field }),
+      setServerError({ message: err?.data?.error || err.message || t("Could not save the product."), status: err.status, field: err.field }),
   });
 
   const deleteProduct = useMutation({
@@ -142,14 +143,14 @@ export function ProductsPage() {
     onSuccess: (res) => {
       notify({
         type: 'success',
-        message: res?.hidden ? 'This product has orders, so it was hidden instead of deleted. Its sales history is kept.' : 'Product deleted.',
+        message: res?.hidden ? t("This product has orders, so it was hidden instead of deleted. Its sales history is kept.") : t("Product deleted."),
         duration: res?.hidden ? 6000 : 3500,
       });
       setToDelete(null);
       qc.invalidateQueries({ queryKey: ['products'] });
       qc.invalidateQueries({ queryKey: ['vendor-stats'] });
     },
-    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message || 'Could not delete the product.' }),
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message || t("Could not delete the product.") }),
   });
 
   const openNew = () => {
@@ -188,18 +189,18 @@ export function ProductsPage() {
   }
 
   const statusOptions = [
-    { value: 'all', label: 'All', count: list.length },
-    { value: 'active', label: 'Active', count: insights.byStatus.active || 0 },
-    { value: 'draft', label: 'Draft', count: insights.byStatus.draft || 0 },
-    { value: 'hidden', label: 'Hidden', count: insights.byStatus.hidden || 0 },
+    { value: 'all', label: t("All"), count: list.length },
+    { value: 'active', label: t("Active"), count: insights.byStatus.active || 0 },
+    { value: 'draft', label: t("Draft"), count: insights.byStatus.draft || 0 },
+    { value: 'hidden', label: t("Hidden"), count: insights.byStatus.hidden || 0 },
   ];
 
   const renderActions = (p) => (
     <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
-      <button type="button" className="icon-btn" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit">
+      <button type="button" className="icon-btn" onClick={() => openEdit(p)} aria-label={t("Edit {0}", { 0: p.name })} title={t("Edit")}>
         <Edit size={15} />
       </button>
-      <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={`Delete ${p.name}`} title="Delete">
+      <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={t("Delete {0}", { 0: p.name })} title={t("Delete")}>
         <Trash2 size={15} />
       </button>
     </div>
@@ -208,60 +209,60 @@ export function ProductsPage() {
   return (
     <div className="stack gap-lg">
       <div className="cards-4 grid">
-        <StatCard label="Products" value={insights.count} hint={`${insights.active} active`} icon={Package} loading={products.isLoading} />
-        <StatCard label="Active" value={insights.active} hint="Visible in the app" icon={PackageCheck} tone="success" loading={products.isLoading} />
+        <StatCard label={t("Products")} value={insights.count} hint={t("{0} active", { 0: insights.active })} icon={Package} loading={products.isLoading} />
+        <StatCard label={t("Active")} value={insights.active} hint={t("Visible in the app")} icon={PackageCheck} tone="success" loading={products.isLoading} />
         <StatCard
-          label="Stock alerts"
+          label={t("Stock alerts")}
           value={insights.lowStock + insights.outOfStock}
-          hint={`${insights.outOfStock} out · ${insights.lowStock} low`}
+          hint={t("{0} out · {1} low", { 0: insights.outOfStock, 1: insights.lowStock })}
           icon={AlertTriangle}
           tone={insights.lowStock + insights.outOfStock ? 'danger' : 'neutral'}
           loading={products.isLoading}
           onClick={() => setStockFilter(insights.outOfStock ? 'out' : 'low')}
         />
-        <StatCard label="Stock value" value={formatCurrency(insights.totalValue)} hint="Price × quantity in stock" icon={Wallet} loading={products.isLoading} />
+        <StatCard label={t("Stock value")} value={formatCurrency(insights.totalValue)} hint={t("Price × quantity in stock")} icon={Wallet} loading={products.isLoading} />
       </div>
 
       <div className="card">
         <div className="card-head">
           <div>
-            <p className="eyebrow">Catalog</p>
-            <h3>{filtered.length === list.length ? `${list.length} products` : `${filtered.length} of ${list.length} products`}</h3>
+            <p className="eyebrow">{t("Catalog")}</p>
+            <h3>{filtered.length === list.length ? t("{0} products", { 0: list.length }) : t("{0} of {1} products", { 0: filtered.length, 1: list.length })}</h3>
           </div>
           <div className="row gap-sm wrap">
             <Segmented
-              ariaLabel="View"
+              ariaLabel={t("View")}
               value={view}
               onChange={setViewPersist}
               options={[
-                { value: 'grid', label: 'Grid', icon: LayoutGrid },
-                { value: 'table', label: 'Table', icon: List },
+                { value: 'grid', label: t("Grid"), icon: LayoutGrid },
+                { value: 'table', label: t("Table"), icon: List },
               ]}
             />
             <button type="button" className="btn brand" onClick={openNew}>
-              <Plus size={16} /> Add product
+              <Plus size={16} /> {t("Add product")}
             </button>
           </div>
         </div>
 
         <div className="stack gap-md" style={{ marginBottom: 16 }}>
-          <Segmented options={statusOptions} value={status} onChange={setStatus} ariaLabel="Filter by status" />
+          <Segmented options={statusOptions} value={status} onChange={setStatus} ariaLabel={t("Filter by status")} />
           <div className="toolbar">
-            <SearchBox value={search} onChange={setSearch} placeholder="Search name, SKU or ID" icon={Search} />
-            <select className="input" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-              <option value="">All categories</option>
+            <SearchBox value={search} onChange={setSearch} placeholder={t("Search name, SKU or ID")} icon={Search} />
+            <select className="input" value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t("Category")}>
+              <option value="">{t("All categories")}</option>
               {(categories.data || []).map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
-            <select className="input" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} aria-label="Stock">
-              <option value="all">Any stock</option>
-              <option value="low">Low stock</option>
-              <option value="out">Out of stock</option>
+            <select className="input" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} aria-label={t("Stock")}>
+              <option value="all">{t("Any stock")}</option>
+              <option value="low">{t("Low stock")}</option>
+              <option value="out">{t("Out of stock")}</option>
             </select>
             {isAdmin ? (
-              <select className="input" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} aria-label="Merchant">
-                <option value="">All merchants</option>
+              <select className="input" value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)} aria-label={t("Merchant")}>
+                <option value="">{t("All merchants")}</option>
                 {(vendors.data || []).map((v) => (
                   <option key={v.id} value={v.id}>{v.name}</option>
                 ))}
@@ -288,16 +289,16 @@ export function ProductsPage() {
         ) : list.length === 0 ? (
           <EmptyState
             icon={Package}
-            title="No products yet"
-            message="Add your first product with photos, sizes and colours. It appears in the app once it's active."
+            title={t("No products yet")}
+            message={t("Add your first product with photos, sizes and colours. It appears in the app once it's active.")}
             action={
               <button type="button" className="btn brand" onClick={openNew}>
-                <Plus size={16} /> Add product
+                <Plus size={16} /> {t("Add product")}
               </button>
             }
           />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={Search} title="No matching products" message="Try a different search or clear the filters." compact />
+          <EmptyState icon={Search} title={t("No matching products")} message={t("Try a different search or clear the filters.")} compact />
         ) : view === 'grid' ? (
           <div className="product-grid">
             {filtered.map((p) => (
@@ -309,21 +310,21 @@ export function ProductsPage() {
                   </div>
                 </ImageBox>
                 <div className="product-card-body">
-                  <span className="sku" title={p.sku ? `SKU ${p.sku}` : `Product ID ${p.id}`}>{productSku(p)}</span>
+                  <span className="sku" title={p.sku ? t("SKU {0}", { 0: p.sku }) : t("Product ID {0}", { 0: p.id })}>{productSku(p)}</span>
                   <div className="product-card-name clamp-2" title={p.name}>{p.name}</div>
                   <div className="muted xs truncate">
-                    {[isAdmin ? vendorName[p.vendor_id] : null, categoryName[p.category_id]].filter(Boolean).join(' · ') || 'No category'}
+                    {[isAdmin ? vendorName[p.vendor_id] : null, categoryName[p.category_id]].filter(Boolean).join(' · ') || t("No category")}
                   </div>
                   <div className="product-card-foot">
                     <strong>{formatCurrency(p.price)}</strong>
                     <ColorDots colors={p.colors || []} swatches={p.color_swatches} max={4} />
                   </div>
-                  {(p.sizes || []).length ? <div className="muted xs truncate">Sizes: {p.sizes.join(', ')}</div> : null}
+                  {(p.sizes || []).length ? <div className="muted xs truncate">{t("Sizes:")} {p.sizes.join(', ')}</div> : null}
                   <div className="row between mt-xs">
                     <button type="button" className="btn small" onClick={() => openEdit(p)}>
-                      <Edit size={14} /> Edit
+                      <Edit size={14} /> {t("Edit")}
                     </button>
-                    <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={`Delete ${p.name}`}>
+                    <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={t("Delete {0}", { 0: p.name })}>
                       <Trash2 size={15} />
                     </button>
                   </div>
@@ -336,15 +337,15 @@ export function ProductsPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Product</th>
-                  <th>SKU</th>
-                  {isAdmin ? <th>Merchant</th> : null}
-                  <th>Category</th>
-                  <th>Status</th>
-                  <th className="num">Price</th>
-                  <th>Stock</th>
-                  <th>Sizes</th>
-                  <th>Colours</th>
+                  <th>{t("Product")}</th>
+                  <th>{t("SKU")}</th>
+                  {isAdmin ? <th>{t("Merchant")}</th> : null}
+                  <th>{t("Category")}</th>
+                  <th>{t("Status")}</th>
+                  <th className="num">{t("Price")}</th>
+                  <th>{t("Stock")}</th>
+                  <th>{t("Sizes")}</th>
+                  <th>{t("Colours")}</th>
                   <th className="actions" />
                 </tr>
               </thead>
@@ -392,9 +393,9 @@ export function ProductsPage() {
 
       <ConfirmDialog
         open={Boolean(toDelete)}
-        title="Delete this product?"
-        message={toDelete ? `"${toDelete.name}" will be removed from your catalog and the app. If it has already been ordered, it is hidden instead so your sales history stays intact.` : ''}
-        confirmLabel="Delete product"
+        title={t("Delete this product?")}
+        message={toDelete ? t("\"{0}\" will be removed from your catalog and the app. If it has already been ordered, it is hidden instead so your sales history stays intact.", { 0: toDelete.name }) : ''}
+        confirmLabel={t("Delete product")}
         danger
         busy={deleteProduct.isPending}
         onConfirm={() => deleteProduct.mutate(toDelete.id)}

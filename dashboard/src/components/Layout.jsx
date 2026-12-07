@@ -19,52 +19,54 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/app-context.js';
 import { version as appVersion } from '../../package.json';
+import { t } from '../i18n/index.js';
+import { LanguageToggle } from './LanguageToggle.jsx';
 
 const adminNav = [
-  { section: 'Overview' },
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/statistics', label: 'Statistics', icon: BarChart3 },
-  { to: '/analytics', label: 'Analytics', icon: Activity },
-  { section: 'Sales' },
-  { to: '/orders', label: 'Orders', icon: Receipt },
-  { to: '/invoices', label: 'Invoices', icon: FileText },
-  { to: '/payouts', label: 'Payouts', icon: Wallet },
-  { to: '/coupons', label: 'Coupons', icon: Tag },
-  { section: 'Marketplace' },
-  { to: '/vendors', label: 'Merchants', icon: Store },
-  { to: '/products', label: 'Products', icon: Package },
-  { to: '/reviews', label: 'Reviews', icon: MessageSquare },
-  { to: '/content', label: 'App content & ads', icon: Megaphone },
-  { section: 'People' },
-  { to: '/users', label: 'Users', icon: Users },
+  { section: t("Overview") },
+  { to: '/', label: t("Dashboard"), icon: LayoutDashboard, end: true },
+  { to: '/statistics', label: t("Statistics"), icon: BarChart3 },
+  { to: '/analytics', label: t("Analytics"), icon: Activity },
+  { section: t("Sales") },
+  { to: '/orders', label: t("Orders"), icon: Receipt },
+  { to: '/invoices', label: t("Invoices"), icon: FileText },
+  { to: '/payouts', label: t("Payouts"), icon: Wallet },
+  { to: '/coupons', label: t("Coupons"), icon: Tag },
+  { section: t("Marketplace") },
+  { to: '/vendors', label: t("Merchants"), icon: Store },
+  { to: '/products', label: t("Products"), icon: Package },
+  { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
+  { to: '/content', label: t("App content & ads"), icon: Megaphone },
+  { section: t("People") },
+  { to: '/users', label: t("Users"), icon: Users },
 ];
 
 const vendorNav = [
-  { section: 'Overview' },
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/analytics', label: 'Analytics', icon: Activity },
-  { section: 'Store' },
-  { to: '/products', label: 'Products', icon: Package },
-  { to: '/orders', label: 'Orders', icon: Receipt },
-  { to: '/invoices', label: 'Invoices', icon: FileText },
-  { to: '/payouts', label: 'My payments', icon: Wallet },
-  { to: '/vendor/profile', label: 'Store profile', icon: Store },
+  { section: t("Overview") },
+  { to: '/', label: t("Dashboard"), icon: LayoutDashboard, end: true },
+  { to: '/analytics', label: t("Analytics"), icon: Activity },
+  { section: t("Store") },
+  { to: '/products', label: t("Products"), icon: Package },
+  { to: '/orders', label: t("Orders"), icon: Receipt },
+  { to: '/invoices', label: t("Invoices"), icon: FileText },
+  { to: '/payouts', label: t("My payments"), icon: Wallet },
+  { to: '/vendor/profile', label: t("Store profile"), icon: Store },
 ];
 
 const titles = {
-  '/statistics': 'Statistics',
-  '/': 'Dashboard',
-  '/orders': 'Orders',
-  '/invoices': 'Invoices',
-  '/vendors': 'Merchants',
-  '/products': 'Products',
-  '/payouts': 'Payouts',
-  '/content': 'App content & ads',
-  '/coupons': 'Coupons',
-  '/reviews': 'Reviews',
-  '/users': 'Users',
-  '/analytics': 'Analytics',
-  '/vendor/profile': 'Store profile',
+  '/statistics': t("Statistics"),
+  '/': t("Dashboard"),
+  '/orders': t("Orders"),
+  '/invoices': t("Invoices"),
+  '/vendors': t("Merchants"),
+  '/products': t("Products"),
+  '/payouts': t("Payouts"),
+  '/content': t("App content & ads"),
+  '/coupons': t("Coupons"),
+  '/reviews': t("Reviews"),
+  '/users': t("Users"),
+  '/analytics': t("Analytics"),
+  '/vendor/profile': t("Store profile"),
 };
 
 export default function Layout() {
@@ -82,20 +84,20 @@ export default function Layout() {
   }
 
   const path = location.pathname;
-  const title = path.startsWith('/vendors/') ? 'Merchant profile' : titles[path] || 'Dashboard';
+  const title = path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
 
   useEffect(() => {
-    document.title = `${title} · Lavish ${isAdmin ? 'Admin' : 'Merchant'}`;
+    document.title = t("{0} · Lavish {1}", { 0: title, 1: isAdmin ? t("Admin") : t("Merchant") });
   }, [title, isAdmin]);
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${navOpen ? 'open' : ''}`} aria-label="Main navigation">
+      <aside className={`sidebar ${navOpen ? 'open' : ''}`} aria-label={t("Main navigation")}>
         <Link to="/" className="brand">
           <div className="brand-mark">L</div>
           <div style={{ minWidth: 0 }}>
-            <div className="brand-title">Lavish</div>
-            <div className="brand-subtitle">{isAdmin ? 'Super admin' : 'Merchant dashboard'}</div>
+            <div className="brand-title">{t("Lavish")}</div>
+            <div className="brand-subtitle">{isAdmin ? t("Super admin") : t("Merchant dashboard")}</div>
           </div>
         </Link>
         <nav className="nav">
@@ -118,28 +120,29 @@ export default function Layout() {
               logout();
             }} style={{ width: '100%', border: 'none', background: 'none', cursor: 'pointer', font: 'inherit' }}>
             <LogOut size={18} />
-            <span>Sign out</span>
+            <span>{t("Sign out")}</span>
           </button>
-          <div className="muted xs" style={{ padding: '0 12px' }}>Version {appVersion}</div>
+          <div className="muted xs" style={{ padding: '0 12px' }}>{t("Version")} {appVersion}</div>
         </div>
       </aside>
       {navOpen ? <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" /> : null}
       <div className="main">
         <header className="topbar">
           <div className="topbar-left">
-            <button type="button" className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label="Open menu">
+            <button type="button" className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label={t("Open menu")}>
               <Menu size={18} />
             </button>
             <div style={{ minWidth: 0 }}>
-              <p className="eyebrow">{isAdmin ? 'Super admin' : 'Merchant'}</p>
+              <p className="eyebrow">{isAdmin ? t("Super admin") : t("Merchant")}</p>
               <h1 className="page-title truncate">{title}</h1>
             </div>
           </div>
           <div className="topbar-actions">
+            <LanguageToggle />
             <div className="user-chip" title={email || undefined}>
               <div className="avatar">{(email || role || '?')[0].toUpperCase()}</div>
               <div style={{ minWidth: 0, maxWidth: 200 }}>
-                <div className="chip-subtitle truncate">{email || (isAdmin ? 'Admin' : 'Merchant')}</div>
+                <div className="chip-subtitle truncate">{email || (isAdmin ? t("Admin") : t("Merchant"))}</div>
               </div>
             </div>
           </div>

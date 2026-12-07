@@ -1,4 +1,11 @@
-import { format, isValid, parseISO } from 'date-fns';
+import { format as dfFormat, isValid, parseISO } from 'date-fns';
+import { ar } from 'date-fns/locale';
+import { isRTL, t } from '../i18n/index.js';
+
+// Month names follow the dashboard language; digits stay Western (0-9).
+// Arabic reads day-first with the full month name, e.g. "5 فبراير 2026".
+const format = (date, pattern) =>
+  isRTL() ? dfFormat(date, pattern.replace('MMM d, yyyy', 'd MMMM yyyy').replace('MMM d', 'd MMMM'), { locale: ar }) : dfFormat(date, pattern);
 
 const toNumber = (value) => {
   const n = Number(value);
@@ -8,13 +15,13 @@ const toNumber = (value) => {
 const moneyFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 /** Plain string amount, e.g. "12.50 OMR". Safe for print windows, titles and tooltips. */
-export const formatCurrencyStr = (value = 0) => `${moneyFormat.format(toNumber(value))} OMR`;
+export const formatCurrencyStr = (value = 0) => t("{0} OMR", { 0: moneyFormat.format(toNumber(value)) });
 
 /** Amount with the OMR symbol image, for in-app display. */
 export const formatCurrency = (value = 0) => (
   <span className="currency-wrap" style={{ whiteSpace: 'nowrap' }}>
     {moneyFormat.format(toNumber(value))}{' '}
-    <img src="/omr_symbol.png" alt="OMR" style={{ height: '0.8em', verticalAlign: 'baseline', opacity: 0.75 }} />
+    <img src="/omr_symbol.png" alt={t("OMR")} style={{ height: '0.8em', verticalAlign: 'baseline', opacity: 0.75 }} />
   </span>
 );
 
@@ -43,10 +50,10 @@ export const relativeTime = (value) => {
   const date = toDate(value);
   if (!date) return '';
   const diff = (Date.now() - date.getTime()) / 1000;
-  if (diff < 60) return 'just now';
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}d ago`;
+  if (diff < 60) return t("just now");
+  if (diff < 3600) return t("{0}m ago", { 0: Math.floor(diff / 60) });
+  if (diff < 86400) return t("{0}h ago", { 0: Math.floor(diff / 3600) });
+  if (diff < 86400 * 7) return t("{0}d ago", { 0: Math.floor(diff / 86400) });
   return format(date, 'MMM d');
 };
 

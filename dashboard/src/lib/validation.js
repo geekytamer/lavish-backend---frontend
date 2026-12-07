@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 // Client-side checks that mirror the API's rules, so merchants see problems
 // as they type. The API validates again; these are a convenience, not security.
 
@@ -6,9 +7,9 @@ const PHONE_CHARS = /^\+?[\d\s\-()]+$/;
 export function validatePhone(value) {
   const v = (value || '').trim();
   if (!v) return '';
-  if (!PHONE_CHARS.test(v)) return 'Use digits only, with an optional leading +.';
+  if (!PHONE_CHARS.test(v)) return t("Use digits only, with an optional leading +.");
   const digits = v.replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15) return 'Enter 7 to 15 digits, e.g. +968 9123 4567.';
+  if (digits.length < 7 || digits.length > 15) return t("Enter 7 to 15 digits, e.g. +968 9123 4567.");
   return '';
 }
 
@@ -17,18 +18,18 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function validateEmail(value) {
   const v = (value || '').trim();
   if (!v) return '';
-  return EMAIL_RE.test(v) ? '' : 'Enter a valid email, e.g. store@example.com.';
+  return EMAIL_RE.test(v) ? '' : t("Enter a valid email, e.g. store@example.com.");
 }
 
 export function validateLatLng(lat, lng) {
   const hasLat = lat !== '' && lat != null;
   const hasLng = lng !== '' && lng != null;
   if (!hasLat && !hasLng) return '';
-  if (hasLat !== hasLng) return 'Enter both latitude and longitude, or neither.';
+  if (hasLat !== hasLng) return t("Enter both latitude and longitude, or neither.");
   const la = Number(lat);
   const ln = Number(lng);
-  if (!Number.isFinite(la) || la < -90 || la > 90) return 'Latitude must be between -90 and 90.';
-  if (!Number.isFinite(ln) || ln < -180 || ln > 180) return 'Longitude must be between -180 and 180.';
+  if (!Number.isFinite(la) || la < -90 || la > 90) return t("Latitude must be between -90 and 90.");
+  if (!Number.isFinite(ln) || ln < -180 || ln > 180) return t("Longitude must be between -180 and 180.");
   return '';
 }
 
@@ -67,7 +68,7 @@ export function instagramUsername(value) {
 }
 
 export function validateInstagram(value) {
-  return instagramUsername(value) === null ? 'Enter an Instagram username like @lavish, or paste your profile link.' : '';
+  return instagramUsername(value) === null ? t("Enter an Instagram username like @lavish, or paste your profile link.") : '';
 }
 
 export function instagramLink(value) {

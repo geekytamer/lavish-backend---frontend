@@ -4,6 +4,7 @@ import { clsx } from 'clsx';
 import { PRESET_COLORS, colorHex, isHex } from '../lib/colors.js';
 import { SIZE_PRESETS } from '../lib/catalog.js';
 
+import { t } from '../i18n/index.js';
 
 /** Multi-select size chips with presets and custom sizes. */
 export function SizePicker({ value = [], onChange }) {
@@ -20,8 +21,8 @@ export function SizePicker({ value = [], onChange }) {
     <div className="stack gap-md">
       {Object.entries(SIZE_PRESETS).map(([group, sizes]) => (
         <div key={group} className="stack gap-xs">
-          <span className="field-hint">{group}</span>
-          <div className="chip-set" role="group" aria-label={`${group} sizes`}>
+          <span className="field-hint">{t(group)}</span>
+          <div className="chip-set" role="group" aria-label={t("{0} sizes", { 0: t(group) })}>
             {sizes.map((s) => (
               <button
                 key={s}
@@ -40,7 +41,7 @@ export function SizePicker({ value = [], onChange }) {
       {customSelected.length ? (
         <div className="chip-set">
           {customSelected.map((s) => (
-            <button key={s} type="button" className="chip selected" onClick={() => toggle(s)} aria-label={`Remove ${s}`}>
+            <button key={s} type="button" className="chip selected" onClick={() => toggle(s)} aria-label={t("Remove {0}", { 0: s })}>
               {s}
               <span className="chip-x"><X size={13} /></span>
             </button>
@@ -50,7 +51,7 @@ export function SizePicker({ value = [], onChange }) {
       <div className="row gap-sm">
         <input
           className="input"
-          placeholder="Custom size, e.g. 52 or 2-3Y"
+          placeholder={t("Custom size, e.g. 52 or 2-3Y")}
           value={custom}
           maxLength={20}
           onChange={(e) => setCustom(e.target.value)}
@@ -62,7 +63,7 @@ export function SizePicker({ value = [], onChange }) {
           }}
         />
         <button type="button" className="btn" onClick={addCustom} disabled={!custom.trim()}>
-          <Plus size={14} /> Add
+          <Plus size={14} /> {t("Add")}
         </button>
       </div>
     </div>
@@ -111,20 +112,20 @@ export function ColorPicker({ value = [], onChange }) {
         type="button"
         className={clsx('swatch', selected && 'selected')}
         aria-pressed={selected}
-        title={c.name}
+        title={t(c.name)}
         onClick={() => toggle(c)}
       >
         <span className="swatch-dot" style={{ background: hex, color: isLight(hex) ? '#111' : '#fff' }}>
           {selected ? removable ? <X size={14} /> : <Check size={14} /> : null}
         </span>
-        <span className="swatch-name">{c.name}</span>
+        <span className="swatch-name">{t(c.name)}</span>
       </button>
     );
   };
 
   return (
     <div className="stack gap-md">
-      <div className="swatch-set" role="group" aria-label="Colours">
+      <div className="swatch-set" role="group" aria-label={t("Colours")}>
         {PRESET_COLORS.map((c) => renderSwatch(c))}
         {customs.map((c) => renderSwatch(c, true))}
       </div>
@@ -133,13 +134,13 @@ export function ColorPicker({ value = [], onChange }) {
           type="color"
           value={customHex}
           onChange={(e) => setCustomHex(e.target.value)}
-          aria-label="Custom colour shade"
+          aria-label={t("Custom colour shade")}
           style={{ width: 42, height: 40, padding: 2, border: '1px solid var(--border-strong)', borderRadius: 10, background: '#fff', cursor: 'pointer' }}
         />
         <input
           className="input grow"
           style={{ width: 'auto', flex: '1 1 160px' }}
-          placeholder="Custom colour name, e.g. Dusty Rose"
+          placeholder={t("Custom colour name, e.g. Dusty Rose")}
           value={customName}
           maxLength={30}
           onChange={(e) => setCustomName(e.target.value)}
@@ -151,7 +152,7 @@ export function ColorPicker({ value = [], onChange }) {
           }}
         />
         <button type="button" className="btn" onClick={addCustom} disabled={!customName.trim()}>
-          <Plus size={14} /> Add colour
+          <Plus size={14} /> {t("Add colour")}
         </button>
       </div>
     </div>
@@ -166,7 +167,7 @@ export function ColorDots({ colors = [], swatches = [], max = 6 }) {
       {colors.slice(0, max).map((c) => (
         <span key={c} className="color-dot" style={{ background: colorHex(c, swatches) || 'repeating-linear-gradient(45deg,#ddd 0 3px,#fff 3px 6px)' }} />
       ))}
-      {colors.length > max ? <span className="muted xs" style={{ marginLeft: 6 }}>+{colors.length - max}</span> : null}
+      {colors.length > max ? <span className="muted xs" style={{ marginInlineStart: 6 }}>+{colors.length - max}</span> : null}
     </span>
   );
 }

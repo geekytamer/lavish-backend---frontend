@@ -1,5 +1,16 @@
 # Dashboard changelog
 
+## 1.8.0 (2026-12-07)
+Works with backend 1.6.0 (no server update needed). No app update needed.
+
+**Arabic for admin and store dashboards**
+- New "العربية / English" button at the top of every page and on the sign-in page. The page reloads in the chosen language and the browser remembers it.
+- In Arabic the whole dashboard turns right-to-left: menu on the right, tables, cards, forms, pop-ups and the mobile menu are mirrored; Arabic font (IBM Plex Sans Arabic).
+- Every page, button, message, error, chart label, date (e.g. 7 ديسمبر 2026) and CSV header is translated; numbers stay 0-9 and money shows as ر.ع.
+- Printed invoices come out in Arabic too when Arabic is on.
+- Store, product and customer names are shown exactly as typed (not translated). Colour and size names are translated on screen only; what is saved for the app stays the same.
+- For developers: wrap text with `t('English text')` and add the Arabic in `src/i18n/ar.js`.
+
 ## 1.7.0 (2026-12-06)
 Needs backend 1.6.0. Works with app 1.5.2 (taller full-screen photos on the product page); older apps still show the photos fine.
 

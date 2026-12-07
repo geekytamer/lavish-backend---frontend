@@ -1,4 +1,5 @@
 import { formatCurrencyStr, formatDateTime, shortId } from './formatters.jsx';
+import { getLang, isRTL, t } from '../i18n/index.js';
 
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -7,9 +8,9 @@ export const invoiceNumber = (orderId) => `INV-${shortId(orderId)}`;
 
 export const paymentLabel = (s) => {
   const v = String(s || '').toLowerCase();
-  if (v === 'paid') return 'Paid';
-  if (v === 'failed' || v === 'cancelled') return 'Failed';
-  return 'Awaiting payment';
+  if (v === 'paid') return t("Paid");
+  if (v === 'failed' || v === 'cancelled') return t("Failed");
+  return t("Awaiting payment");
 };
 
 /**
@@ -19,11 +20,11 @@ export const paymentLabel = (s) => {
  */
 export function invoiceTotals(order, isAdmin) {
   const itemsTotal = order.itemsTotal ?? (order.items || []).reduce((s, it) => s + (Number(it.line_total) || 0), 0);
-  if (!isAdmin) return { lines: [['Items', itemsTotal]], total: order.amount ?? itemsTotal };
-  const lines = [['Subtotal', itemsTotal]];
-  if (Number(order.discount_amount)) lines.push([`Discount${order.coupon_code ? ` (${order.coupon_code})` : ''}`, -Number(order.discount_amount)]);
-  if (Number(order.tax_amount)) lines.push(['Tax', Number(order.tax_amount)]);
-  if (order.shipping_fee != null) lines.push(['Shipping', Number(order.shipping_fee) || 0]);
+  if (!isAdmin) return { lines: [[t("Items"), itemsTotal]], total: order.amount ?? itemsTotal };
+  const lines = [[t("Subtotal"), itemsTotal]];
+  if (Number(order.discount_amount)) lines.push([t('Discount') + (order.coupon_code ? ` (${order.coupon_code})` : ''), -Number(order.discount_amount)]);
+  if (Number(order.tax_amount)) lines.push([t("Tax"), Number(order.tax_amount)]);
+  if (order.shipping_fee != null) lines.push([t("Shipping"), Number(order.shipping_fee) || 0]);
   return { lines, total: Number(order.total) || 0 };
 }
 
@@ -44,29 +45,29 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
   const totalRows = lines
     .map(([label, value]) => `<tr><td colspan="2">${esc(label)}</td><td class="num">${esc(formatCurrencyStr(value))}</td></tr>`)
     .join('');
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(invoiceNumber(order.id))}</title>
+  win.document.write(`<!doctype html><html lang="${getLang()}" dir="${isRTL() ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${esc(invoiceNumber(order.id))}</title>
 <style>
-  body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;color:#14141a;margin:0;padding:40px;font-size:14px}
+  body{font-family:'IBM Plex Sans Arabic',-apple-system,'Segoe UI',Roboto,sans-serif;color:#14141a;margin:0;padding:40px;font-size:14px}
   .head{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #14141a;padding-bottom:18px;margin-bottom:24px}
   .brand{font-size:22px;font-weight:800;letter-spacing:-.02em}.brand span{color:#fd3a69}
   h2{margin:0 0 4px;font-size:20px}.muted{color:#6b6b78;font-size:12px}
   .grid{display:flex;gap:40px;margin-bottom:24px;flex-wrap:wrap}.grid div{min-width:180px}
   .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b6b78;margin-bottom:4px}
-  table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b6b78;border-bottom:1px solid #ddd;padding:8px 0}
-  td{padding:10px 0;border-bottom:1px solid #eee;vertical-align:top;word-break:break-word}.num{text-align:right;white-space:nowrap}
+  table{width:100%;border-collapse:collapse}th{text-align:start;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#6b6b78;border-bottom:1px solid #ddd;padding:8px 0}
+  td{padding:10px 0;border-bottom:1px solid #eee;vertical-align:top;word-break:break-word}.num{text-align:end;white-space:nowrap}
   tfoot td{border:none;padding:4px 0}tfoot tr.grand td{font-weight:800;font-size:16px;border-top:2px solid #14141a;padding-top:10px}
   .status{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#f1f1f4}
   .paid{background:#ecfdf3;color:#166534}.foot{margin-top:40px;color:#6b6b78;font-size:12px}
   @media print{body{padding:0}}
 </style></head><body>
 <div class="head"><div><div class="brand">Lavish<span>.</span></div><div class="muted">${esc(storeName || 'lavishlook.app')}</div></div>
-<div style="text-align:right"><h2>Invoice</h2><div>${esc(invoiceNumber(order.id))}</div><div class="muted">Order ${esc(order.id)}</div>
+<div style="text-align:end"><h2>${t('Invoice')}</h2><div>${esc(invoiceNumber(order.id))}</div><div class="muted">${t('Order')} ${esc(order.id)}</div>
 <div class="muted">${esc(formatDateTime(order.created_at))}</div><div style="margin-top:6px"><span class="status ${order.payment_status === 'paid' ? 'paid' : ''}">${esc(paymentLabel(order.payment_status))}</span></div></div></div>
-<div class="grid"><div><div class="label">Bill to</div>${esc(order.customer_email || '—')}<br>${esc(order.customer_phone || '')}</div>
-<div><div class="label">Ship to</div>${esc(order.shipping_address || '—')}</div></div>
-<table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody>
-<tfoot>${totalRows}<tr class="grand"><td colspan="2">Total</td><td class="num">${esc(formatCurrencyStr(total))}</td></tr></tfoot></table>
-<div class="foot">Thank you for shopping with Lavish.</div>
+<div class="grid"><div><div class="label">${t('Bill to')}</div>${esc(order.customer_email || '—')}<br>${esc(order.customer_phone || '')}</div>
+<div><div class="label">${t('Ship to')}</div>${esc(order.shipping_address || '—')}</div></div>
+<table><thead><tr><th>${t('Item')}</th><th class="num">${t('Qty')}</th><th class="num">${t('Amount')}</th></tr></thead><tbody>${rows}</tbody>
+<tfoot>${totalRows}<tr class="grand"><td colspan="2">${t('Total')}</td><td class="num">${esc(formatCurrencyStr(total))}</td></tr></tfoot></table>
+<div class="foot">${t('Thank you for shopping with Lavish.')}</div>
 <script>window.onload=function(){window.print()}</script></body></html>`);
   win.document.close();
   return true;

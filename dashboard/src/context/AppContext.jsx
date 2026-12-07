@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DASHBOARD_ROLES, DEFAULT_API_BASE, STORAGE_KEYS } from '../lib/config.js';
 import { AppContext } from './app-context.js';
+import { t } from '../i18n/index.js';
 
 const safeGet = (key, fallback) => {
   try {
@@ -31,8 +32,8 @@ function tokenExpired(token) {
 
 export function AppProvider({ children }) {
   const [token, setToken] = useState(() => {
-    const t = safeGet(STORAGE_KEYS.token, '');
-    return t && !tokenExpired(t) ? t : '';
+    const tItem = safeGet(STORAGE_KEYS.token, '');
+    return tItem && !tokenExpired(tItem) ? tItem : '';
   });
   const [role, setRole] = useState(() => safeGet(STORAGE_KEYS.role, ''));
   const [vendorId, setVendorId] = useState(() => safeGet(STORAGE_KEYS.vendorId, ''));
@@ -62,16 +63,16 @@ export function AppProvider({ children }) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (data?.code === 'VENDOR_SUSPENDED') {
-        throw new Error('This store is suspended. Please contact Lavish support.');
+        throw new Error(t("This store is suspended. Please contact Lavish support."));
       }
-      throw new Error(data?.error || 'Login failed');
+      throw new Error(data?.error || t("Login failed"));
     }
     // Customers sign in through the mobile app; the dashboard is staff only.
     if (!DASHBOARD_ROLES.includes(data.role)) {
-      throw new Error('This account cannot access the dashboard. Please use the Lavish app.');
+      throw new Error(t("This account cannot access the dashboard. Please use the Lavish app."));
     }
     if (data.role === 'vendor' && !data.vendorId) {
-      throw new Error('This merchant account is not linked to a store yet. Please contact Lavish support.');
+      throw new Error(t("This merchant account is not linked to a store yet. Please contact Lavish support."));
     }
     setSignOutReason('');
     setToken(data.token);

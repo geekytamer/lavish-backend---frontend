@@ -10,10 +10,11 @@ import { ImageBox, Avatar } from '../components/ImageBox.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+import { t } from '../i18n/index.js';
 
 function Stars({ value, size = 14 }) {
   return (
-    <span className="row gap-xs" aria-label={`${value} out of 5 stars`} style={{ gap: 2 }}>
+    <span className="row gap-xs" aria-label={t("{0} out of 5 stars", { 0: value })} style={{ gap: 2 }}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Star key={n} size={size} fill={n <= value ? '#f59e0b' : 'none'} color={n <= value ? '#f59e0b' : 'var(--border-strong)'} />
       ))}
@@ -59,15 +60,15 @@ export function ReviewsPage() {
       const p = productById[r.product_id];
       return [r.user_name, r.comment, p?.name, vendorName[p?.vendor_id]].some((x) => String(x || '').toLowerCase().includes(q));
     });
-    const t = (r) => new Date(r.created_at).getTime() || 0;
-    const sorters = { newest: (a, b) => t(b) - t(a), oldest: (a, b) => t(a) - t(b), low: (a, b) => a.rating - b.rating, high: (a, b) => b.rating - a.rating };
+    const tItem = (r) => new Date(r.created_at).getTime() || 0;
+    const sorters = { newest: (a, b) => tItem(b) - tItem(a), oldest: (a, b) => tItem(a) - tItem(b), low: (a, b) => a.rating - b.rating, high: (a, b) => b.rating - a.rating };
     return [...out].sort(sorters[sort]);
   }, [list, rating, search, sort, productById, vendorName]);
 
   const remove = useMutation({
     mutationFn: (id) => api.del(`/reviews/${id}`),
     onSuccess: () => {
-      notify({ type: 'success', message: 'Review removed from the app.' });
+      notify({ type: 'success', message: t("Review removed from the app.") });
       setToDelete(null);
       qc.invalidateQueries({ queryKey: ['reviews'] });
     },
@@ -80,38 +81,38 @@ export function ReviewsPage() {
   return (
     <div className="stack gap-lg">
       <div className="cards-4 grid">
-        <StatCard label="Average rating" value={list.length ? `${summary.avg.toFixed(1)} / 5` : '—'} icon={Star} tone="amber" loading={loading} />
-        <StatCard label="Reviews" value={list.length} hint={`${summary.withText} with a comment`} icon={MessageSquare} tone="info" loading={loading} />
-        <StatCard label="5-star reviews" value={summary.dist[4]} icon={Star} tone="success" loading={loading} onClick={() => setRating('5')} />
-        <StatCard label="1–2 star reviews" value={summary.low} hint="Worth a look" icon={Star} tone={summary.low ? 'danger' : 'neutral'} loading={loading} onClick={() => setRating('low')} />
+        <StatCard label={t("Average rating")} value={list.length ? `${summary.avg.toFixed(1)} / 5` : '—'} icon={Star} tone="amber" loading={loading} />
+        <StatCard label={t("Reviews")} value={list.length} hint={t("{0} with a comment", { 0: summary.withText })} icon={MessageSquare} tone="info" loading={loading} />
+        <StatCard label={t("5-star reviews")} value={summary.dist[4]} icon={Star} tone="success" loading={loading} onClick={() => setRating('5')} />
+        <StatCard label={t("1–2 star reviews")} value={summary.low} hint={t("Worth a look")} icon={Star} tone={summary.low ? 'danger' : 'neutral'} loading={loading} onClick={() => setRating('low')} />
       </div>
 
       <div className="grid three-one">
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Customer voice</p>
-              <h3>{filtered.length === list.length ? `${list.length} reviews` : `${filtered.length} of ${list.length} reviews`}</h3>
+              <p className="eyebrow">{t("Customer voice")}</p>
+              <h3>{filtered.length === list.length ? t("{0} reviews", { 0: list.length }) : t("{0} of {1} reviews", { 0: filtered.length, 1: list.length })}</h3>
             </div>
           </div>
           <div className="stack gap-md" style={{ marginBottom: 16 }}>
             <Segmented
-              ariaLabel="Filter by rating"
+              ariaLabel={t("Filter by rating")}
               value={rating}
               onChange={setRating}
               options={[
-                { value: 'all', label: 'All', count: list.length },
+                { value: 'all', label: t("All"), count: list.length },
                 ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n}★`, count: summary.dist[n - 1] })),
-                { value: 'low', label: 'Needs attention', count: summary.low },
+                { value: 'low', label: t("Needs attention"), count: summary.low },
               ]}
             />
             <div className="toolbar">
-              <SearchBox value={search} onChange={setSearch} placeholder="Customer, comment, product or store" icon={Search} />
-              <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-                <option value="newest">Newest first</option>
-                <option value="oldest">Oldest first</option>
-                <option value="low">Lowest rating</option>
-                <option value="high">Highest rating</option>
+              <SearchBox value={search} onChange={setSearch} placeholder={t("Customer, comment, product or store")} icon={Search} />
+              <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t("Sort")}>
+                <option value="newest">{t("Newest first")}</option>
+                <option value="oldest">{t("Oldest first")}</option>
+                <option value="low">{t("Lowest rating")}</option>
+                <option value="high">{t("Highest rating")}</option>
               </select>
             </div>
           </div>
@@ -121,9 +122,9 @@ export function ReviewsPage() {
           ) : reviews.isError ? (
             <ErrorState error={reviews.error} onRetry={() => reviews.refetch()} />
           ) : !list.length ? (
-            <EmptyState icon={MessageSquare} title="No reviews yet" message="Reviews customers write in the app appear here." />
+            <EmptyState icon={MessageSquare} title={t("No reviews yet")} message={t("Reviews customers write in the app appear here.")} />
           ) : !filtered.length ? (
-            <EmptyState icon={Search} title="No matching reviews" compact />
+            <EmptyState icon={Search} title={t("No matching reviews")} compact />
           ) : (
             <div className="stack gap-sm">
               {filtered.map((r) => {
@@ -135,7 +136,7 @@ export function ReviewsPage() {
                       <div className="grow stack gap-xs">
                         <div className="row between wrap gap-sm">
                           <div className="row gap-sm wrap">
-                            <strong className="truncate">{r.user_name || 'Customer'}</strong>
+                            <strong className="truncate">{r.user_name || t("Customer")}</strong>
                             <Stars value={Math.round(Number(r.rating) || 0)} />
                           </div>
                           <span className="muted xs" title={formatDate(r.created_at)}>{relativeTime(r.created_at)}</span>
@@ -143,18 +144,18 @@ export function ReviewsPage() {
                         {(r.comment || '').trim() ? (
                           <p className="small-text break" style={{ lineHeight: 1.6 }}>{r.comment}</p>
                         ) : (
-                          <p className="muted xs">Rating only, no comment.</p>
+                          <p className="muted xs">{t("Rating only, no comment.")}</p>
                         )}
                         <div className="row between wrap gap-sm mt-xs">
                           <div className="row gap-sm" style={{ minWidth: 0 }}>
                             <ImageBox src={p ? productImage(p) : null} style={{ width: 28, height: 34 }} rounded={6} iconSize={12} />
                             <div style={{ minWidth: 0 }}>
-                              <div className="xs font-bold truncate">{p?.name || 'Removed product'}</div>
+                              <div className="xs font-bold truncate">{p?.name || t("Removed product")}</div>
                               {p ? <div className="muted xs truncate">{vendorName[p.vendor_id] || p.vendor_id}</div> : null}
                             </div>
                           </div>
                           <button type="button" className="btn small danger" onClick={() => setToDelete(r)}>
-                            <Trash2 size={14} /> Remove
+                            <Trash2 size={14} /> {t("Remove")}
                           </button>
                         </div>
                       </div>
@@ -169,8 +170,8 @@ export function ReviewsPage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <p className="eyebrow">Breakdown</p>
-              <h3>Ratings</h3>
+              <p className="eyebrow">{t("Breakdown")}</p>
+              <h3>{t("Ratings")}</h3>
             </div>
           </div>
           {loading ? <SkeletonRows rows={5} height={20} /> : list.length ? (
@@ -179,21 +180,21 @@ export function ReviewsPage() {
                 <button key={n} type="button" className="row gap-sm" style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => setRating(String(n))}>
                   <span className="xs font-bold" style={{ width: 22 }}>{n}★</span>
                   <span className="progress-bg grow"><span className="progress-fill" style={{ display: 'block', width: `${(summary.dist[n - 1] / max) * 100}%`, background: n >= 4 ? 'var(--success)' : n === 3 ? 'var(--warning)' : 'var(--danger)' }} /></span>
-                  <span className="xs muted" style={{ width: 24, textAlign: 'right' }}>{summary.dist[n - 1]}</span>
+                  <span className="xs muted" style={{ width: 24, textAlign: 'end' }}>{summary.dist[n - 1]}</span>
                 </button>
               ))}
             </div>
           ) : (
-            <EmptyState icon={Star} title="No ratings yet" compact />
+            <EmptyState icon={Star} title={t("No ratings yet")} compact />
           )}
         </div>
       </div>
 
       <ConfirmDialog
         open={Boolean(toDelete)}
-        title="Remove this review?"
-        message="It will no longer be shown in the app. Only remove reviews that break the rules (spam, abuse, personal details)."
-        confirmLabel="Remove review"
+        title={t("Remove this review?")}
+        message={t("It will no longer be shown in the app. Only remove reviews that break the rules (spam, abuse, personal details).")}
+        confirmLabel={t("Remove review")}
         danger
         busy={remove.isPending}
         onConfirm={() => remove.mutate(toDelete.id)}

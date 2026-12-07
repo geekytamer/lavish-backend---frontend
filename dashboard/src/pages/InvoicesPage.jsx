@@ -11,6 +11,7 @@ import { StatusPill } from '../components/StatusPill.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { OrderDetails } from '../components/OrderDetails.jsx';
+import { t } from '../i18n/index.js';
 
 const isPaid = (o) => o.payment_status === 'paid';
 const isFailed = (o) => ['failed', 'cancelled'].includes(o.payment_status);
@@ -71,7 +72,7 @@ export function InvoicesPage() {
 
   const exportCsv = () => {
     downloadCsv(`lavish-invoices-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ['Invoice', 'Order ID', 'Date', 'Customer email', 'Customer phone', 'Items', 'Amount (OMR)', 'Payment', 'Order status'],
+      [t("Invoice"), t("Order ID"), t("Date"), t("Customer email"), t("Customer phone"), t("Items"), t("Amount (OMR)"), t("Payment"), t("Order status")],
       ...filtered.map((o) => [
         invoiceNumber(o.id),
         o.id,
@@ -91,44 +92,44 @@ export function InvoicesPage() {
   return (
     <div className="stack gap-lg">
       <div className="cards-4 grid">
-        <StatCard label="Invoices" value={list.length} icon={FileText} loading={orders.isLoading} onClick={() => setTab('all')} />
-        <StatCard label="Paid" value={formatCurrency(summary.paidAmount)} hint={`${summary.paid} invoices`} icon={CheckCircle2} tone="success" loading={orders.isLoading} onClick={() => setTab('paid')} />
-        <StatCard label="Awaiting payment" value={formatCurrency(summary.openAmount)} hint={`${summary.open} invoices`} icon={Wallet} tone="amber" loading={orders.isLoading} onClick={() => setTab('open')} />
-        <StatCard label="Failed or cancelled" value={summary.failed} icon={AlertCircle} tone={summary.failed ? 'danger' : 'neutral'} loading={orders.isLoading} onClick={() => setTab('failed')} />
+        <StatCard label={t("Invoices")} value={list.length} icon={FileText} loading={orders.isLoading} onClick={() => setTab('all')} />
+        <StatCard label={t("Paid")} value={formatCurrency(summary.paidAmount)} hint={t("{0} invoices", { 0: summary.paid })} icon={CheckCircle2} tone="success" loading={orders.isLoading} onClick={() => setTab('paid')} />
+        <StatCard label={t("Awaiting payment")} value={formatCurrency(summary.openAmount)} hint={t("{0} invoices", { 0: summary.open })} icon={Wallet} tone="amber" loading={orders.isLoading} onClick={() => setTab('open')} />
+        <StatCard label={t("Failed or cancelled")} value={summary.failed} icon={AlertCircle} tone={summary.failed ? 'danger' : 'neutral'} loading={orders.isLoading} onClick={() => setTab('failed')} />
       </div>
 
       <div className="card">
         <div className="card-head">
           <div>
-            <p className="eyebrow">Invoices</p>
-            <h3>{filtered.length === list.length ? `${list.length} invoices` : `${filtered.length} of ${list.length} invoices`}</h3>
+            <p className="eyebrow">{t("Invoices")}</p>
+            <h3>{filtered.length === list.length ? t("{0} invoices", { 0: list.length }) : t("{0} of {1} invoices", { 0: filtered.length, 1: list.length })}</h3>
           </div>
           <button type="button" className="btn small" onClick={exportCsv} disabled={!filtered.length}>
-            <Download size={14} /> Export CSV
+            <Download size={14} /> {t("Export CSV")}
           </button>
         </div>
 
         <div className="stack gap-md" style={{ marginBottom: 16 }}>
           <Segmented
-            ariaLabel="Payment status"
+            ariaLabel={t("Payment status")}
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'all', label: 'All', count: list.length },
-              { value: 'paid', label: 'Paid', count: summary.paid },
-              { value: 'open', label: 'Awaiting payment', count: summary.open },
-              { value: 'failed', label: 'Failed', count: summary.failed },
+              { value: 'all', label: t("All"), count: list.length },
+              { value: 'paid', label: t("Paid"), count: summary.paid },
+              { value: 'open', label: t("Awaiting payment"), count: summary.open },
+              { value: 'failed', label: t("Failed"), count: summary.failed },
             ]}
           />
           <div className="toolbar">
-            <SearchBox value={search} onChange={setSearch} placeholder="Invoice no., order, email or phone" icon={Search} />
-            <label className="row gap-xs muted xs">From <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="row gap-xs muted xs">To <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-            <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="high">Highest amount</option>
-              <option value="low">Lowest amount</option>
+            <SearchBox value={search} onChange={setSearch} placeholder={t("Invoice no., order, email or phone")} icon={Search} />
+            <label className="row gap-xs muted xs">{t("From")} <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="row gap-xs muted xs">{t("To")} <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t("Sort")}>
+              <option value="newest">{t("Newest first")}</option>
+              <option value="oldest">{t("Oldest first")}</option>
+              <option value="high">{t("Highest amount")}</option>
+              <option value="low">{t("Lowest amount")}</option>
             </select>
           </div>
         </div>
@@ -138,19 +139,19 @@ export function InvoicesPage() {
         ) : orders.isError ? (
           <ErrorState error={orders.error} onRetry={() => orders.refetch()} />
         ) : !list.length ? (
-          <EmptyState icon={FileText} title="No invoices yet" message="An invoice is created for every order. They appear here after the first sale." />
+          <EmptyState icon={FileText} title={t("No invoices yet")} message={t("An invoice is created for every order. They appear here after the first sale.")} />
         ) : !filtered.length ? (
-          <EmptyState icon={Search} title="No matching invoices" message="Try a different search, status or date range." compact />
+          <EmptyState icon={Search} title={t("No matching invoices")} message={t("Try a different search, status or date range.")} compact />
         ) : (
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Invoice</th>
-                  <th>Date</th>
-                  <th>Billed to</th>
-                  <th className="num">Amount</th>
-                  <th>Payment</th>
+                  <th>{t("Invoice")}</th>
+                  <th>{t("Date")}</th>
+                  <th>{t("Billed to")}</th>
+                  <th className="num">{t("Amount")}</th>
+                  <th>{t("Payment")}</th>
                   <th className="actions" />
                 </tr>
               </thead>
@@ -159,7 +160,7 @@ export function InvoicesPage() {
                   <tr key={o.id} className="clickable" onClick={() => setOpenId(o.id)}>
                     <td>
                       <div className="mono font-bold nowrap">{invoiceNumber(o.id)}</div>
-                      <div className="muted xs">{o.itemCount} item{o.itemCount === 1 ? '' : 's'}</div>
+                      <div className="muted xs">{t(o.itemCount === 1 ? "{0} item" : "{0} items", { 0: o.itemCount })}</div>
                     </td>
                     <td className="nowrap">{formatDate(o.created_at)}</td>
                     <td><div className="truncate" style={{ maxWidth: 240 }}>{o.customer_email || '—'}</div></td>
@@ -167,10 +168,10 @@ export function InvoicesPage() {
                     <td><StatusPill value={isPaid(o) ? 'paid' : isFailed(o) ? 'failed' : 'pending'} label={paymentLabel(o.payment_status)} /></td>
                     <td className="actions" onClick={(e) => e.stopPropagation()}>
                       <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
-                        <button type="button" className="icon-btn" title="View" aria-label={`View ${invoiceNumber(o.id)}`} onClick={() => setOpenId(o.id)}>
+                        <button type="button" className="icon-btn" title={t("View")} aria-label={t("View {0}", { 0: invoiceNumber(o.id) })} onClick={() => setOpenId(o.id)}>
                           <Eye size={15} />
                         </button>
-                        <button type="button" className="icon-btn" title="Print or save as PDF" aria-label={`Print ${invoiceNumber(o.id)}`} onClick={() => printInvoice(o, { isAdmin, storeName })}>
+                        <button type="button" className="icon-btn" title={t("Print or save as PDF")} aria-label={t("Print {0}", { 0: invoiceNumber(o.id) })} onClick={() => printInvoice(o, { isAdmin, storeName })}>
                           <Printer size={15} />
                         </button>
                       </div>

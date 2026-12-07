@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
 
 /* ==========================================================================
    Lavish dashboard design system
@@ -172,7 +172,7 @@ img {
 
 .sidebar {
   background: var(--panel);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   padding: 20px 14px;
   display: flex;
   flex-direction: column;
@@ -372,7 +372,7 @@ img {
 .welcome-banner::after {
   content: '';
   position: absolute;
-  right: -80px;
+  inset-inline-end: -80px;
   top: -120px;
   width: 360px;
   height: 360px;
@@ -729,7 +729,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   white-space: nowrap;
 }
 
@@ -823,7 +823,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   content: '';
   position: absolute;
   top: 2px;
-  left: 2px;
+  inset-inline-start: 2px;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -948,7 +948,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 }
 
 .color-dots { display: inline-flex; align-items: center; }
-.color-dots .color-dot + .color-dot { margin-left: -4px; box-shadow: 0 0 0 2px var(--panel); }
+.color-dots .color-dot + .color-dot { margin-inline-start: -4px; box-shadow: 0 0 0 2px var(--panel); }
 
 /* ---------- Pills ----------------------------------------------------- */
 
@@ -1075,7 +1075,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 }
 
 .data-table th {
-  text-align: left;
+  text-align: start;
   font-size: 11px;
   font-weight: 700;
   color: var(--faint);
@@ -1100,9 +1100,9 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .data-table tbody tr { transition: background 0.12s var(--ease); }
 .data-table tbody tr:hover { background: var(--panel-2); }
 .data-table tbody tr.clickable { cursor: pointer; }
-.data-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.data-table .num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .data-table .nowrap { white-space: nowrap; }
-.data-table .actions { text-align: right; white-space: nowrap; width: 1%; }
+.data-table .actions { text-align: end; white-space: nowrap; width: 1%; }
 
 /* ---------- Lists ----------------------------------------------------- */
 
@@ -1414,7 +1414,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .toast-stack {
   position: fixed;
   bottom: 20px;
-  right: 20px;
+  inset-inline-end: 20px;
   display: grid;
   gap: 8px;
   z-index: 2000;
@@ -1497,7 +1497,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   position: absolute;
   width: 420px;
   height: 420px;
-  right: -160px;
+  inset-inline-end: -160px;
   bottom: -160px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(253, 58, 105, 0.6), transparent 65%);
@@ -1668,7 +1668,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .image-tile .cover-badge {
   position: absolute;
   top: 4px;
-  left: 4px;
+  inset-inline-start: 4px;
   font-size: 10px;
   font-weight: 700;
   background: var(--brand);
@@ -1726,7 +1726,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .invoice-totals {
   display: grid;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
   width: min(280px, 100%);
   font-size: 14px;
 }
@@ -1787,7 +1787,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   font-size: 14px;
 }
 
-.curated-list { max-height: 300px; overflow-y: auto; padding-right: 4px; }
+.curated-list { max-height: 300px; overflow-y: auto; padding-inline-end: 4px; }
 .curated-list::-webkit-scrollbar { width: 8px; }
 .curated-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
 
@@ -1889,7 +1889,8 @@ textarea.input { resize: vertical; line-height: 1.5; }
 
   .sidebar {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset-block: 0;
+    inset-inline-start: 0;
     width: min(280px, 86vw);
     transform: translateX(-100%);
     transition: transform 0.25s var(--ease);
@@ -2090,7 +2091,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .modal-footer { border-top: 1px solid var(--border); }
 
 /* Sidebar: show the edge of each link and a bar on the open page */
-.sidebar { border-right: 1px solid var(--border-strong); }
+.sidebar { border-inline-end: 1px solid var(--border-strong); }
 .nav-link { border: 1px solid transparent; }
 .nav-link:hover { border-color: var(--border); background: var(--panel-2); }
 .nav-link.active { border-color: #ffc9d6; box-shadow: inset 3px 0 0 var(--brand); }
@@ -2138,7 +2139,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .search-input::placeholder { color: #8a8a96; }
 .input:disabled { border-style: dashed; }
 .label { color: var(--ink-2); }
-.input-addon { border-right-color: var(--border-strong); }
+.input-addon { border-inline-end-color: var(--border-strong); }
 
 /* Tabs, chips, pills */
 .segmented { border-color: var(--border-strong); background: #ececf1; }
@@ -2211,3 +2212,49 @@ a:focus-visible {
 }
 .photo-spec-frame span { font-size: 9px; font-weight: 800; color: var(--brand-ink); }
 .image-tile .cover-badge.num { background: rgba(20, 20, 26, 0.7); }
+
+/* ---------- Arabic / right-to-left ----------------------------------- */
+/* Most spacing uses logical properties (inline-start/end), so the layout
+   mirrors by itself when <html dir="rtl">. These rules cover the rest. */
+
+[dir='rtl'] {
+  --font: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+}
+
+/* Arabic letters must never be spaced apart or forced to capitals. */
+[dir='rtl'] .eyebrow,
+[dir='rtl'] .nav-section,
+[dir='rtl'] .label,
+[dir='rtl'] th,
+[dir='rtl'] .pill,
+[dir='rtl'] .brand-title,
+[dir='rtl'] .page-title { letter-spacing: 0 !important; }
+
+/* Arrows and chevrons that point "forward" flip with the reading direction. */
+[dir='rtl'] .lucide-arrow-right,
+[dir='rtl'] .lucide-arrow-left,
+[dir='rtl'] .lucide-chevron-right,
+[dir='rtl'] .lucide-chevron-left { transform: scaleX(-1); }
+
+[dir='rtl'] .switch input:checked::after { transform: translateX(-16px); }
+
+@media (max-width: 980px) {
+  [dir='rtl'] .sidebar { transform: translateX(100%); }
+  [dir='rtl'] .sidebar.open { transform: translateX(0); }
+}
+
+/* Emails, links, phone numbers, SKUs and IDs stay left-to-right inside Arabic text. */
+[dir='rtl'] input[type='email'],
+[dir='rtl'] input[type='url'],
+[dir='rtl'] input[type='tel'],
+[dir='rtl'] input[type='password'],
+[dir='rtl'] .mono { direction: ltr; unicode-bidi: plaintext; }
+[dir='rtl'] input[type='email'],
+[dir='rtl'] input[type='url'],
+[dir='rtl'] input[type='tel'] { text-align: right; }
+
+.lang-toggle { gap: 6px; white-space: nowrap; }
+.lang-toggle span[lang='ar'],
+.lang-toggle[lang='ar'] span { font-family: 'IBM Plex Sans Arabic', var(--font); font-weight: 600; }
+[dir='rtl'] .chart svg { direction: ltr; }
+[dir='rtl'] .mono { letter-spacing: 0; }

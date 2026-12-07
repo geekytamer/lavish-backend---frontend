@@ -1,4 +1,5 @@
 import { ChevronUp, ChevronDown, X } from 'lucide-react';
+import { t } from '../i18n/index.js';
 
 /**
  * Ordered multi-select: pick items from `options` into an ordered `value` list.
@@ -25,7 +26,7 @@ export function CuratedPicker({ options, value, onChange, getLabel = (o) => o.na
   return (
     <div className="stack gap-sm">
       {selected.length === 0 ? (
-        <p className="muted xs">{emptyHint || 'Nothing selected yet.'}</p>
+        <p className="muted xs">{emptyHint || t("Nothing selected yet.")}</p>
       ) : (
         <div className="stack gap-sm curated-list">
           {selected.map((id, i) => {
@@ -35,18 +36,18 @@ export function CuratedPicker({ options, value, onChange, getLabel = (o) => o.na
                 <span className="curated-index">{i + 1}</span>
                 <span className="curated-name">{item ? getLabel(item) : id}</span>
                 <div className="inline gap-sm">
-                  <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} title="Move up">
+                  <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} title={t("Move up")}>
                     <ChevronUp size={14} />
                   </button>
                   <button
                     className="icon-btn"
                     onClick={() => move(i, 1)}
                     disabled={i === selected.length - 1}
-                    title="Move down"
+                    title={t("Move down")}
                   >
                     <ChevronDown size={14} />
                   </button>
-                  <button className="icon-btn danger" onClick={() => remove(id)} title="Remove">
+                  <button className="icon-btn danger" onClick={() => remove(id)} title={t("Remove")}>
                     <X size={14} />
                   </button>
                 </div>
@@ -64,7 +65,7 @@ export function CuratedPicker({ options, value, onChange, getLabel = (o) => o.na
         }}
       >
         <option value="" disabled>
-          {available.length ? 'Add…' : 'All added'}
+          {available.length ? t("Add…") : t("All added")}
         </option>
         {available.map((o) => (
           <option key={o.id} value={o.id}>

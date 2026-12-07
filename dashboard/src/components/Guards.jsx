@@ -2,6 +2,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { useApp } from '../context/app-context.js';
 import { EmptyState } from './States.jsx';
+import { t } from '../i18n/index.js';
 
 /** Signed-in admin or vendor only. Everyone else goes to the login page. */
 export function RequireAuth() {
@@ -26,11 +27,11 @@ export function Forbidden() {
     <div className="card forbidden">
       <EmptyState
         icon={ShieldAlert}
-        title="You don't have access to this page"
-        message="This area is for Lavish administrators. If you think this is a mistake, contact the Lavish team."
+        title={t("You don't have access to this page")}
+        message={t("This area is for Lavish administrators. If you think this is a mistake, contact the Lavish team.")}
         action={
           <Link className="btn primary" to="/">
-            Back to dashboard
+            {t("Back to dashboard")}
           </Link>
         }
       />
