@@ -36,6 +36,19 @@ const config = {
   // in-app and dashboard notifications still work.
   firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT || "",
   firebaseServiceAccountFile: process.env.FIREBASE_SERVICE_ACCOUNT_FILE || "",
+  // Gifts (1.10.0): the recipient gets a WhatsApp message from the Lavish Look
+  // business number (Meta WhatsApp Cloud API). Unset token = no WhatsApp; the
+  // buyer can still share the gift link from the app. See docs/WHATSAPP_GIFTS.md.
+  whatsappToken: process.env.WHATSAPP_TOKEN || "",
+  whatsappPhoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
+  whatsappApiVersion: process.env.WHATSAPP_API_VERSION || "v21.0",
+  whatsappGiftTemplate: process.env.WHATSAPP_GIFT_TEMPLATE || "lavish_gift",
+  whatsappLangEn: process.env.WHATSAPP_GIFT_LANG_EN || "en",
+  whatsappLangAr: process.env.WHATSAPP_GIFT_LANG_AR || "ar",
+  // "button" (link button with the gift code) or "body" (link as {{4}} in the text).
+  whatsappGiftLink: (process.env.WHATSAPP_GIFT_LINK || "button").toLowerCase(),
+  // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
+  giftLinkBase: process.env.GIFT_LINK_BASE || "",
   // Payout reminders are checked on this interval (minutes). 0 = off.
   reminderCheckMinutes: Number(process.env.REMINDER_CHECK_MINUTES || 30),
   // Thawani environment. Defaults to the UAT (test) gateway, which is what the

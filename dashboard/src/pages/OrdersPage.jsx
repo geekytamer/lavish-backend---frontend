@@ -147,7 +147,7 @@ export function OrdersPage() {
               <tbody>
                 {filtered.map((o) => (
                   <tr key={o.id} className="clickable" onClick={() => setOpenId(o.id)}>
-                    <td className="mono font-bold nowrap">#{shortId(o.id)}</td>
+                    <td className="mono font-bold nowrap">#{shortId(o.id)}{o.gift ? <span title={t("Gift")}> 🎁</span> : null}</td>
                     <td>
                       <div className="truncate" style={{ maxWidth: 220 }}>{o.customer_email || '—'}</div>
                       {o.customer_phone ? <div className="muted xs">{o.customer_phone}</div> : null}

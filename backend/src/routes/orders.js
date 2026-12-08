@@ -7,6 +7,7 @@ const notify = require('../services/notify');
 const { overallStatus, label } = require('../lib/orderStatus');
 const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
+const { parseGift, giftOf } = require('../lib/gift');
 
 const router = express.Router();
 
@@ -74,7 +75,7 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
   const admin = user && user.role === 'admin';
   const formatted = orderRows.map((row) => {
     const rowItems = byOrder[row.id] || [];
-    return { ...row, vendorReceipts: groupReceipts(admin ? rowItems : rowItems.map(customerItem)) };
+    return { ...row, gift: giftOf(row), vendorReceipts: groupReceipts(admin ? rowItems : rowItems.map(customerItem)) };
   });
   const total = totalRow?.count || 0;
   res.json({ orders: formatted, total, hasMore: offset + orderRows.length < total, nextOffset: offset + orderRows.length });
@@ -107,6 +108,8 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   if (!Object.prototype.hasOwnProperty.call(SHIPPING_FEES, shippingOption)) {
     return res.status(400).json({ error: 'Invalid shipping option' });
   }
+  // Optional gift: delivered to someone else, who is told on WhatsApp once paid.
+  const gift = parseGift(req.body?.gift, req.user);
   const orderId = typeof clientOrderId === 'string' && clientOrderId.trim() ? clientOrderId.trim().slice(0, 64) : uuid();
   const now = new Date().toISOString();
   const db = req.app.locals.db;
@@ -196,10 +199,14 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     db.transaction((exec) => {
       exec(
         `INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at,
-                             coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
+                             is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
+                             gift_hide_prices, gift_lang, gift_token)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
-          now, appliedCoupon, discountAmount, shippingFee, taxAmount, shippingOption, user?.id || null],
+          now, appliedCoupon, discountAmount, shippingFee, taxAmount, shippingOption, user?.id || null,
+          gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
+          gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
@@ -237,6 +244,15 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       shippingFee,
       shippingOption,
       couponCode: appliedCoupon,
+      gift: gift ? giftOf({
+        is_gift: 1,
+        gift_recipient_name: gift.recipientName,
+        gift_recipient_phone: gift.recipientPhone,
+        gift_sender_name: gift.senderName,
+        gift_message: gift.message,
+        gift_hide_prices: gift.hidePrices ? 1 : 0,
+        gift_token: gift.token,
+      }) : null,
       paymentStatus: 'initiated',
       status: 'pending',
       createdAt: now,
@@ -319,7 +335,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     // One invoice for the customer; `split` shows each store's share and Lavish's.
     return res.json({
       order: {
-        ...orderRow, items, vendorReceipts: groupReceipts(items), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
+        ...orderRow, gift: giftOf(orderRow), items, vendorReceipts: groupReceipts(items), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
       },
     });
   }
@@ -327,11 +343,12 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     items = items.filter((i) => i.vendor_id === user.vendorId);
     const split = orderSplit(db, orderRow, items, { forVendorId: user.vendorId });
     // A store only sees its own part: never the customer's full total or other stores.
-    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, ...own } = orderRow;
-    return res.json({ order: { ...own, items, vendorReceipts: groupReceipts(items), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
+    // A gift's private link stays with the buyer.
+    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, ...own } = orderRow;
+    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), items, vendorReceipts: groupReceipts(items), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
   }
   items = items.map(customerItem);
-  res.json({ order: { ...orderRow, items, vendorReceipts: groupReceipts(items), timeline: timeline(db, orderRow.id) } });
+  res.json({ order: { ...orderRow, gift: giftOf(orderRow), items, vendorReceipts: groupReceipts(items), timeline: timeline(db, orderRow.id) } });
 }));
 
 // A store moves its part of an order to the next step (an admin can move the
@@ -378,7 +395,14 @@ router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (re
     notify.orderStepChanged(db, { order: updatedOrder, vendorId: isVendor ? req.user.vendorId : null, status, note })
       .catch((e) => console.error('Status notification failed', e?.message || e));
   }
-  res.json({ order: { ...updatedOrder, items: isVendor ? items.filter((i) => i.vendor_id === req.user.vendorId) : items } });
+  const { gift_token: _g, ...shown } = updatedOrder;
+  res.json({
+    order: {
+      ...(isVendor ? shown : updatedOrder),
+      gift: giftOf(updatedOrder, { withToken: !isVendor }),
+      items: isVendor ? items.filter((i) => i.vendor_id === req.user.vendorId) : items,
+    },
+  });
 }));
 
 module.exports = router;

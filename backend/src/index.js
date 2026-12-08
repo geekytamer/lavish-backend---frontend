@@ -23,6 +23,9 @@ const addressRoutes = require('./routes/addresses');
 const analyticsRoutes = require('./routes/analytics');
 const userRoutes = require('./routes/users');
 const notificationRoutes = require('./routes/notifications');
+const giftRoutes = require('./routes/gifts');
+const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
+const whatsapp = require('./services/whatsapp');
 const notify = require('./services/notify');
 const push = require('./services/push');
 const { emailEnabled } = require('./services/email');
@@ -95,7 +98,9 @@ function createApp() {
   }, express.static(path.join(__dirname, '..', 'uploads'), { dotfiles: 'deny', index: false }));
 
   const { version } = require('../package.json');
-  app.get('/health', (_req, res) => res.json({ ok: true, version, email: emailEnabled(), push: push.pushEnabled() }));
+  app.get('/health', (_req, res) => res.json({
+    ok: true, version, email: emailEnabled(), push: push.pushEnabled(), whatsapp: whatsapp.enabled(),
+  }));
 
   app.use('/api/vendors', vendorRoutes);
   app.use('/api/products', productRoutes);
@@ -112,6 +117,7 @@ function createApp() {
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/gifts', giftRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {
@@ -119,6 +125,16 @@ function createApp() {
   });
   app.get('/open/product/:id', (req, res) => {
     openInAppPage(res, `lavish://product/${encodeURIComponent(req.params.id)}`, 'product');
+  });
+
+  // Gift page linked from the recipient's WhatsApp message.
+  app.get('/gift/:token', (req, res) => {
+    const lang = /^ar\b/i.test(String(req.query.lang || req.get('accept-language') || '')) ? 'ar' : undefined;
+    const order = giftRoutes.findGift(db, req.params.token);
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    if (!order) return res.status(404).send(renderGiftNotFound(lang));
+    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang }));
   });
 
   // Simple landing/fallback so deep link redirects have a page to land on
@@ -163,7 +179,7 @@ async function start() {
   app.listen(config.port, () => {
     console.log(`Backend listening on http://localhost:${config.port}`);
   });
-  console.log(`[notifications] email ${emailEnabled() ? 'on' : 'off (no RESEND_API_KEY)'}, phone push ${push.pushEnabled() ? 'on' : 'off (no Firebase key)'}`);
+  console.log(`[notifications] email ${emailEnabled() ? 'on' : 'off (no RESEND_API_KEY)'}, phone push ${push.pushEnabled() ? 'on' : 'off (no Firebase key)'}, WhatsApp gifts ${whatsapp.enabled() ? 'on' : 'off (no WHATSAPP_TOKEN)'}`);
   // Weekly/monthly payout reminders: each finished period is reminded once.
   if (config.reminderCheckMinutes > 0) {
     const check = () => notify.runDueReminders(db).catch((e) => console.error('Payout reminders failed', e?.message || e));

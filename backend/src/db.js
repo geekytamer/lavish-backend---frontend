@@ -258,6 +258,8 @@ function ensureIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id)',
     'CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(audience, user_id, created_at)',
     'CREATE INDEX IF NOT EXISTS idx_notifications_vendor ON notifications(audience, vendor_id, created_at)',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_gift_token ON orders(gift_token) WHERE gift_token IS NOT NULL',
+    'CREATE INDEX IF NOT EXISTS idx_orders_gift_phone ON orders(gift_recipient_phone) WHERE is_gift = 1',
     'CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id)',
     'CREATE INDEX IF NOT EXISTS idx_status_history_order ON order_status_history(order_id)',
   ];
@@ -508,6 +510,17 @@ function ensureColumns() {
     // --- 1.7.0: note on the current order step (e.g. "At the tailor") ---
     "ALTER TABLE order_items ADD COLUMN status_note TEXT",
     "ALTER TABLE order_items ADD COLUMN status_updated_at TEXT",
+    // --- 1.10.0: gifts (sent to someone else, recipient told on WhatsApp) ---
+    "ALTER TABLE orders ADD COLUMN is_gift INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN gift_recipient_name TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_recipient_phone TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_sender_name TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_message TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_hide_prices INTEGER DEFAULT 1",
+    "ALTER TABLE orders ADD COLUMN gift_lang TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_token TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_notified_at TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_whatsapp_status TEXT",
   ];
   statements.forEach((sql) => {
     try {

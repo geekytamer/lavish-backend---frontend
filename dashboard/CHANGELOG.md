@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.14.0 (2026-12-08)
+Works with backend 1.10.0 (older servers simply show no gifts). Pairs with app 1.8.0+11.
+
+**Gift orders**
+- Orders sent as a gift have a 🎁 next to the order number and a "Gift" tag in the order.
+- The order shows a "This order is a gift" box: who to deliver to (name and mobile, tap to call), who it is from, the card message, and a reminder to gift-wrap it and — when the buyer hid the prices — not to put the invoice or any price in the package.
+- The "Ship to" address on a gift is the recipient's address.
+
 ## 1.13.0 (2026-12-07)
 Works with backend 1.9.0 (also fine on 1.8.0). No app change.
 
