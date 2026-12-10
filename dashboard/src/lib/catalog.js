@@ -15,6 +15,8 @@ export const PRODUCT_STATUSES = [
 export const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 
 export const DESCRIPTION_LIMIT = 300;
+// Longest product name (owner, 2026-12-10: long names spoil the app design). Same as the server.
+export const NAME_LIMIT = 40;
 export const LOW_STOCK = 5;
 
 export const productStatus = (p) => p?.status || 'active';

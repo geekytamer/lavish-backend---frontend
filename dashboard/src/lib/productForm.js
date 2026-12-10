@@ -1,5 +1,5 @@
 import { colorHex } from './colors.js';
-import { DESCRIPTION_LIMIT } from './catalog.js';
+import { DESCRIPTION_LIMIT, NAME_LIMIT } from './catalog.js';
 import { t } from '../i18n/index.js';
 
 const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
@@ -18,8 +18,14 @@ export function emptyProductForm(vendorId = '') {
     sizes: [],
     colors: [], // [{ name, hex }]
     tags: [],
+    allowNotes: false,
+    soldOut: false,
+    soldOutSizes: [],
   };
 }
+
+/** Letters in a name as people count them (an Arabic letter or emoji is one). */
+export const nameLength = (name) => [...String(name || '').trim()].length;
 
 export function productToForm(product, vendorId) {
   const cover = product.imageUrl || product.image_url;
@@ -38,13 +44,20 @@ export function productToForm(product, vendorId) {
     sizes: product.sizes || [],
     colors: (product.colors || []).map((name) => ({ name, hex: colorHex(name, swatches) })),
     tags: product.tags || [],
+    allowNotes: !!(product.allow_notes ?? product.allowNotes),
+    soldOut: !!(product.sold_out ?? product.soldOut),
+    soldOutSizes: product.sold_out_sizes || product.soldOutSizes || [],
   };
 }
 
 export function validateProduct(form, { isAdmin, products = [], editingId }) {
   const errors = {};
   if (!form.name.trim()) errors.name = t("Give the product a name.");
-  else if (form.name.trim().length > 120) errors.name = t("Keep the name under 120 characters.");
+  else if (nameLength(form.name) > NAME_LIMIT) {
+    // An older, longer name may stay as it is; a new or changed name must fit.
+    const before = products.find((p) => p.id === editingId)?.name;
+    if (!before || before.trim() !== form.name.trim()) errors.name = t("Keep the name to {0} characters or fewer.", { 0: NAME_LIMIT });
+  }
   if (isAdmin && !form.vendorId) errors.vendorId = t("Choose the merchant this product belongs to.");
   const price = Number(form.price);
   if (form.price === '' || !Number.isFinite(price) || price <= 0) errors.price = t("Enter a price above 0.");

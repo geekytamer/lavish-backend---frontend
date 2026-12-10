@@ -1,4 +1,8 @@
 const { resolveUrl } = require('./url');
+const { ownsVendor } = require('../middleware/auth');
+
+// Delivery price per store when the store has not set one (OMR).
+const DEFAULT_DELIVERY_FEE = 1.5;
 
 function parseJson(value, fallback) {
   if (value == null || value === '') return fallback;
@@ -24,6 +28,19 @@ function serializeVendor(row, req, { full = false } = {}) {
   ['contact_number', 'phone', 'email', 'instagram', 'location_text', 'description'].forEach((k) => {
     if (k in out && (out[k] == null || String(out[k]).trim() === '')) out[k] = null;
   });
+  // Pickup / delivery and tax, as the app reads them (1.12.0).
+  const num = (x) => (x == null || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
+  out.fulfillment = {
+    delivery: row.offers_delivery == null ? true : !!row.offers_delivery,
+    pickup: !!row.offers_pickup,
+    deliveryFee: num(row.delivery_fee) ?? DEFAULT_DELIVERY_FEE,
+    freeDeliveryOver: num(row.free_delivery_over),
+    deliveryEta: row.delivery_eta || null,
+    pickupAddress: row.pickup_address || null,
+    pickupHours: row.pickup_hours || null,
+  };
+  out.taxEnabled = !!row.tax_enabled;
+  out.taxRate = row.tax_enabled ? (num(row.tax_rate) ?? 0) : 0;
   if (!full) {
     delete out.status_reason;
     delete out.commission_rate; // business terms: admin and the store only
@@ -35,8 +52,19 @@ function serializeProduct(row, req) {
   if (!row) return null;
   const gallery = parseJson(row.gallery, []);
   const image = row.image_url ? resolveUrl(req, row.image_url) : '';
+  const soldOut = !!row.sold_out;
+  // The store and admin see the real count; everyone else sees 0 when the
+  // store switched the product to "Sold out" (older apps only read the count).
+  const owner = ownsVendor(req, row.vendor_id);
+  const stock = Number(row.stock_quantity) || 0;
   return {
     ...row,
+    stock_quantity: soldOut && !owner ? 0 : stock,
+    in_stock: !soldOut && stock > 0,
+    sold_out: soldOut,
+    sold_out_sizes: parseJson(row.sold_out_sizes, []),
+    allow_notes: !!row.allow_notes,
+    sold: Number(row.sold) || 0,
     sizes: parseJson(row.sizes, []),
     colors: parseJson(row.colors, []),
     color_swatches: parseJson(row.color_swatches, []),
@@ -48,4 +76,4 @@ function serializeProduct(row, req) {
   };
 }
 
-module.exports = { parseJson, serializeVendor, serializeProduct };
+module.exports = { DEFAULT_DELIVERY_FEE, parseJson, serializeVendor, serializeProduct };

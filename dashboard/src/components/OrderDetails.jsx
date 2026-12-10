@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Gift, History, Mail, MapPin, Phone, Printer, Split } from 'lucide-react';
+import { FileText, Gift, History, Mail, MapPin, Phone, Printer, Split, Store, Truck } from 'lucide-react';
 import { stepLabel } from '../lib/orderSteps.js';
 import { useApiClient } from '../lib/api.js';
 import { Modal } from './Modal.jsx';
@@ -63,7 +63,7 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
               <MapPin size={14} style={{ flex: '0 0 auto', marginTop: 3 }} />
               {order.shipping_address || t("No address on this order.")}
             </p>
-            {order.shipping_option ? <p className="muted xs mt-xs">{t("Delivery:")} {order.shipping_option}</p> : null}
+            <FulfilmentList order={order} isAdmin={isAdmin} />
           </div>
         </div>
 
@@ -83,7 +83,10 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
             <tbody>
               {(order.items || []).map((it, i) => (
                 <tr key={it.id || i}>
-                  <td className="font-bold">{it.product_name}</td>
+                  <td className="font-bold">
+                    {it.product_name}
+                    {it.note ? <div className="customer-note"><b>{t("Customer note:")}</b> {it.note}</div> : null}
+                  </td>
                   {isAdmin ? <td className="truncate">{it.vendor_name}</td> : null}
                   <td className="muted">{[it.color, it.size].filter(Boolean).join(' / ') || '—'}</td>
                   <td className="num">{it.quantity}</td>
@@ -99,7 +102,7 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
             <div key={label}><span className="muted">{label}</span><span>{formatCurrency(value)}</span></div>
           ))}
           <div className="grand"><span>{isAdmin ? t("Total charged") : t("Your total")}</span><span>{formatCurrency(total)}</span></div>
-          {!isAdmin ? <p className="muted xs">{t("Your items only. Shipping, tax and discounts are handled by Lavish.")}</p> : null}
+          {!isAdmin ? <p className="muted xs">{t("Your part of the order only. Discounts on the whole order are handled by Lavish Look.")}</p> : null}
         </div>
 
         <OrderTimeline orderId={order.id} isAdmin={isAdmin} />
@@ -174,6 +177,7 @@ function MoneySplit({ orderId, isAdmin, paid }) {
               <th className="num">{t("Sales")}</th>
               <th className="num">{t("Store discount")}</th>
               <th className="num">{t("Commission")}</th>
+              <th className="num">{t("Delivery + tax")}</th>
               <th className="num">{isAdmin ? t("Store gets") : t("You get")}</th>
               <th>{t("Payout")}</th>
             </tr>
@@ -187,6 +191,7 @@ function MoneySplit({ orderId, isAdmin, paid }) {
                   <td className="num">{formatCurrency(v.sales)}</td>
                   <td className="num">{v.discount ? formatCurrency(-v.discount) : '—'}</td>
                   <td className="num">{formatCurrency(-v.commission)} <span className="muted xs">({v.commissionRate}%)</span></td>
+                  <td className="num">{(v.delivery || 0) + (v.tax || 0) ? formatCurrency((v.delivery || 0) + (v.tax || 0)) : '—'}</td>
                   <td className="num font-bold">{formatCurrency(v.net)}</td>
                   <td><span className={`pill ${tone}`}>{label}</span></td>
                 </tr>
@@ -210,10 +215,31 @@ function MoneySplit({ orderId, isAdmin, paid }) {
   );
 }
 
+/** Pickup or delivery for each store in the order. */
+function FulfilmentList({ order, isAdmin }) {
+  const stores = order.stores || [];
+  if (!stores.length) return null;
+  return (
+    <div className="stack gap-xs mt-sm">
+      {stores.map((s) => (
+        <div key={s.vendorId} className="row gap-sm wrap small-text">
+          {isAdmin && stores.length > 1 ? <span className="font-bold truncate">{s.name}</span> : null}
+          <span className={`fulfil-chip ${s.mode === 'pickup' ? 'pickup' : ''}`}>
+            {s.mode === 'pickup' ? <Store size={12} /> : <Truck size={12} />}
+            {s.mode === 'pickup' ? t("Customer picks up") : t("Delivery")}
+          </span>
+          {s.mode === 'delivery' && s.deliveryFee ? <span className="muted xs">{t("Delivery fee")} {formatCurrency(s.deliveryFee)}</span> : null}
+          {s.taxAmount ? <span className="muted xs">{t("Tax")} {formatCurrency(s.taxAmount)}</span> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Gift orders: who receives it, the card message, and how to pack it. */
 function GiftCard({ gift }) {
   return (
-    <div className="card subtle mt-sm" style={{ borderInlineStart: '4px solid var(--brand, #FD3A69)' }}>
+    <div className="card subtle mt-sm" style={{ borderInlineStart: '4px solid var(--brand, #9255C8)' }}>
       <p className="eyebrow row gap-xs"><Gift size={14} /> {t("This order is a gift")}</p>
       <div className="contact-list mt-sm">
         <span className="small-text"><strong>{t("Deliver to:")}</strong> {gift.recipientName}</span>

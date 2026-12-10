@@ -46,18 +46,30 @@ export function useOrders() {
       const itemsTotal = items.reduce((s, it) => s + (Number(it.line_total) || 0), 0);
       // A merchant's fulfilment status is the status of their own items.
       const vendorStatus = !isAdmin && items[0]?.status ? items[0].status : null;
+      // Pickup or delivery per store, with that store's delivery fee and tax.
+      const stores = isAdmin
+        ? Object.entries(o.vendorReceipts || {}).map(([vId, r]) => ({
+          vendorId: vId, name: vendorName[vId] || vId, mode: r.fulfillment || 'delivery',
+          deliveryFee: Number(r.deliveryFee) || 0, taxAmount: Number(r.taxAmount) || 0,
+          pickupAddress: r.pickupAddress || null, pickupHours: r.pickupHours || null,
+        }))
+        : [{ vendorId, name: '', mode: o.fulfillment?.mode || 'delivery', deliveryFee: Number(o.fulfillment?.deliveryFee) || 0, taxAmount: Number(o.fulfillment?.taxAmount) || 0 }];
+      const own = isAdmin ? null : stores[0];
       return {
         ...o,
         items,
         itemCount: items.reduce((s, it) => s + (Number(it.quantity) || 0), 0),
         itemsTotal,
+        stores,
+        ownDeliveryFee: own ? own.deliveryFee : 0,
+        ownTax: own ? own.taxAmount : 0,
         // Amount this viewer bills: full order total for admin, own items for a merchant.
-        amount: isAdmin ? Number(o.total) || 0 : Number(o.subtotal ?? itemsTotal) || 0,
+        amount: isAdmin ? Number(o.total) || 0 : (Number(o.subtotal ?? itemsTotal) || 0) + (own ? own.deliveryFee + own.taxAmount : 0),
         status: String(vendorStatus || o.status || 'pending').toLowerCase(),
         payment_status: String(o.payment_status || 'initiated').toLowerCase(),
       };
     });
-  }, [orders.data, products.data, vendors.data, isAdmin]);
+  }, [orders.data, products.data, vendors.data, isAdmin, vendorId]);
 
   return { ...orders, data, orders: data };
 }

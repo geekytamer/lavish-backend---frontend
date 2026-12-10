@@ -5,6 +5,7 @@ import { BarChart3, Eye, EyeOff, Lock, LogIn, Mail, Package, ShieldCheck } from 
 import { useApp } from '../context/app-context.js';
 import { t } from '../i18n/index.js';
 import { LanguageToggle } from '../components/LanguageToggle.jsx';
+import { LLMark } from '../components/LLMark.jsx';
 
 const REASONS = {
   expired: t("Your session has ended. Please sign in again."),
@@ -45,8 +46,8 @@ export function AuthPage() {
       <div className="auth-panel">
         <div className="auth-hero">
           <div className="row gap-md">
-            <div className="brand-mark">L</div>
-            <strong style={{ fontSize: 18 }}>{t("Lavish")}</strong>
+            <LLMark size={44} first="#ffffff" second="#C7A2F0" />
+            <strong className="brand-title" style={{ fontSize: 24 }}>{t("Lavish Look")}</strong>
           </div>
           <div>
             <p className="eyebrow" style={{ color: 'rgba(255,255,255,0.6)' }}>{isAdminDoor ? t("Lavish administration") : t("Merchant dashboard")}</p>
