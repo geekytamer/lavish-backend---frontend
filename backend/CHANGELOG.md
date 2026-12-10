@@ -9,6 +9,7 @@ Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z"
 - Recipient with an app account on that mobile: inbox + push `gift_received` (`data.giftToken`, no order id). Buyer: `gift_sent` ("on its way" or "share your gift"). Stores' "New order" says 🎁 gift.
 - New `GET /api/gifts/received` (signed-in customer: gifts to the mobile on their account; `needsPhone: true` when none) and `GET /api/gifts/:token` (one paid gift; 60 lookups a minute per visitor). Both show sender, message, items (name, photo, size, colour, store), delivery step — no prices when hidden, never the buyer's contact or the address.
 - New page `GET /gift/:token` (English or Arabic, from the buyer's app language or `?lang=ar`) with an "Open in the app" button (`lavish://gift/<token>`).
+- Gift page styled in the Lavish Look "Ivory & Noir" look (ink, ivory, gold, LL mark), matching app 2.1.0.
 - Database: new `orders` columns `is_gift`, `gift_recipient_name`, `gift_recipient_phone`, `gift_sender_name`, `gift_message`, `gift_hide_prices`, `gift_lang`, `gift_token`, `gift_notified_at`, `gift_whatsapp_status`. Added automatically; nothing existing changes.
 
 ## 1.9.0 — 2026-12-07

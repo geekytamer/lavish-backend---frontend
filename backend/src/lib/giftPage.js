@@ -44,30 +44,35 @@ const TEXT = {
 };
 
 const STYLE = `
-  :root { --pink:#FD3A69; --ink:#1F2937; --canvas:#F2F4F7; --muted:#6B7280; }
+  :root { --ink:#141210; --ivory:#F7F3EE; --gold:#A8834F; --muted:#7A726A; --line:#E7E0D6; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--canvas); color:var(--ink); font-family:'Manrope',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif; line-height:1.5; }
+  body { margin:0; background:var(--ivory); color:var(--ink); font-family:'Manrope','IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif; line-height:1.55; }
+  [dir=rtl] body, [dir=rtl] .serif { font-family:'IBM Plex Sans Arabic','Amiri',system-ui,sans-serif; }
   .wrap { max-width:480px; margin:0 auto; padding:20px 16px 40px; }
-  .hero { background:linear-gradient(135deg,#FD3A69,#FF7A9A); color:#fff; border-radius:28px; padding:28px 24px; text-align:center; }
-  .box { font-size:56px; line-height:1; animation:pop .8s cubic-bezier(.2,1.6,.4,1) both; }
-  @keyframes pop { from { transform:scale(.4) rotate(-12deg); opacity:0 } to { transform:none; opacity:1 } }
+  .brand { text-align:center; font-family:'Bodoni Moda',Georgia,serif; letter-spacing:.32em; font-size:13px; color:var(--ink); margin:4px 0 16px; }
+  .brand b { display:inline-block; border:1.5px solid var(--gold); color:var(--gold); padding:2px 6px; letter-spacing:0; margin-inline-end:8px; font-weight:700; }
+  .hero { background:var(--ink); color:var(--ivory); border-radius:4px; padding:30px 24px; text-align:center; border:1px solid var(--gold); box-shadow: inset 0 0 0 6px var(--ink), inset 0 0 0 7px rgba(168,131,79,.6); }
+  .box { width:68px; height:68px; margin:0 auto; border-radius:50%; border:1.5px solid var(--gold); display:flex; align-items:center; justify-content:center; font-size:32px; animation:pop .8s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes pop { from { transform:scale(.5) rotate(-10deg); opacity:0 } to { transform:none; opacity:1 } }
   @media (prefers-reduced-motion: reduce) { .box { animation:none } }
-  .hero h1 { margin:12px 0 2px; font-size:26px; font-weight:800; }
-  .hero p { margin:0; opacity:.95; font-weight:600; }
-  .card { background:#fff; border-radius:22px; padding:18px; margin-top:14px; }
-  .note { font-size:18px; font-weight:600; white-space:pre-wrap; word-wrap:break-word; }
-  .note::before { content:'“'; color:var(--pink); font-size:34px; line-height:0; vertical-align:-12px; margin-inline-end:4px; }
-  .label { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:800; margin-bottom:8px; }
-  .status { display:inline-block; background:rgba(253,58,105,.1); color:var(--pink); font-weight:800; border-radius:999px; padding:6px 14px; }
-  .item { display:flex; gap:12px; align-items:center; padding:8px 0; }
-  .item + .item { border-top:1px solid #EEF0F3; }
-  .item img, .ph { width:72px; height:96px; object-fit:cover; border-radius:14px; background:var(--canvas); flex:none; }
-  .item b { display:block; }
+  .hero h1 { margin:14px 0 4px; font-family:'Bodoni Moda',Georgia,serif; font-size:28px; font-weight:600; }
+  [dir=rtl] .hero h1 { font-family:'Amiri',serif; }
+  .hero p { margin:0; color:var(--gold); font-weight:600; letter-spacing:.02em; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:4px; padding:18px; margin-top:14px; }
+  .note { font-family:'Bodoni Moda',Georgia,serif; font-size:19px; font-style:italic; white-space:pre-wrap; word-wrap:break-word; }
+  [dir=rtl] .note { font-family:'Amiri',serif; font-style:normal; }
+  .note::before { content:'“'; color:var(--gold); font-size:36px; line-height:0; vertical-align:-12px; margin-inline-end:4px; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.14em; color:var(--muted); font-weight:700; margin-bottom:10px; }
+  .status { display:inline-block; border:1px solid var(--gold); color:var(--gold); font-weight:700; border-radius:999px; padding:5px 14px; }
+  .item { display:flex; gap:12px; align-items:center; padding:10px 0; }
+  .item + .item { border-top:1px solid var(--line); }
+  .item img, .ph { width:72px; height:96px; object-fit:cover; border-radius:2px; background:var(--ivory); flex:none; }
+  .item b { display:block; font-weight:600; }
   .item small { color:var(--muted); }
-  .btn { display:block; text-align:center; text-decoration:none; font-weight:800; border-radius:999px; padding:14px 18px; margin-top:14px; }
-  .primary { background:var(--pink); color:#fff; }
-  .ghost { background:#fff; color:var(--ink); border:1px solid #E5E7EB; }
-  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; }
+  .btn { display:block; text-align:center; text-decoration:none; font-weight:700; letter-spacing:.04em; border-radius:2px; padding:15px 18px; margin-top:14px; }
+  .primary { background:var(--ink); color:var(--ivory); }
+  .ghost { background:transparent; color:var(--ink); border:1px solid var(--ink); }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; letter-spacing:.04em; }
 `;
 
 function page(lang, title, body) {
@@ -80,10 +85,10 @@ function page(lang, title, body) {
   <meta name="robots" content="noindex" />
   <title>${h(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,600;1,500&family=Manrope:wght@500;600;700&family=Amiri&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet" />
   <style>${STYLE}</style>
 </head>
-<body><div class="wrap">${body}<footer>${h(t.footer)}</footer></div></body>
+<body><div class="wrap"><div class="brand"><b>LL</b>LAVISH LOOK</div>${body}<footer>${h(t.footer)}</footer></div></body>
 </html>`;
 }
 
@@ -110,7 +115,7 @@ function renderGiftPage(gift, { lang } = {}) {
       <h1>${h(t.hi(gift.recipientName || ''))} ${h(t.youHave)}</h1>
       <p>${h(gift.senderName ? t.from(gift.senderName) : t.fromSomeone)}</p>
     </section>
-    ${gift.message ? `<section class="card"><div class="note">${h(gift.message)}</div></section>` : ''}
+    ${gift.message ? `<section class="card"><div class="note" dir="auto">${h(gift.message)}</div></section>` : ''}
     <section class="card">
       <div class="label">${h(t.status)}</div>
       <span class="status">${h(l === 'ar' ? gift.statusLabelAr : gift.statusLabel)}</span>
