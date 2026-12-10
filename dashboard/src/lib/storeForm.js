@@ -18,6 +18,16 @@ export function storeToForm(vendor = {}) {
     latitude: vendor.latitude ?? '',
     longitude: vendor.longitude ?? '',
     rating: vendor.rating ?? '',
+    // Pickup / delivery (1.15.0). Delivery fee empty = Lavish default (1.500).
+    offersDelivery: vendor.fulfillment ? vendor.fulfillment.delivery !== false : true,
+    offersPickup: !!vendor.fulfillment?.pickup,
+    deliveryFee: vendor.delivery_fee ?? '',
+    freeDeliveryOver: vendor.fulfillment?.freeDeliveryOver ?? '',
+    deliveryEta: vendor.fulfillment?.deliveryEta || '',
+    pickupAddress: vendor.fulfillment?.pickupAddress || '',
+    pickupHours: vendor.fulfillment?.pickupHours || '',
+    taxEnabled: !!vendor.taxEnabled,
+    taxRate: vendor.tax_rate ?? (vendor.taxEnabled ? vendor.taxRate : ''),
   };
 }
 
@@ -37,6 +47,11 @@ export function validateStore(form) {
   const loc = validateLatLng(form.latitude, form.longitude);
   if (loc) errors.latitude = loc;
   if (form.rating !== '' && form.rating != null && !(Number(form.rating) >= 0 && Number(form.rating) <= 5)) errors.rating = t("Rating must be between 0 and 5.");
+  if (!form.offersDelivery && !form.offersPickup) errors.fulfillment = t("Choose delivery, pickup or both.");
+  const money = (v) => v === '' || v == null || (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1000);
+  if (!money(form.deliveryFee)) errors.deliveryFee = t("Enter an amount of 0 or more.");
+  if (!money(form.freeDeliveryOver)) errors.freeDeliveryOver = t("Enter an amount of 0 or more.");
+  if (form.taxEnabled && !(Number(form.taxRate) > 0 && Number(form.taxRate) <= 50)) errors.taxRate = t("Enter a tax % between 0 and 50.");
   return errors;
 }
 
@@ -57,7 +72,20 @@ export function storePayload(form, { isAdmin = false } = {}) {
     latitude: num(form.latitude),
     longitude: num(form.longitude),
   };
-  // Only admins may set a store's rating; the API ignores it from merchants.
+  body.fulfillment = {
+    delivery: !!form.offersDelivery,
+    pickup: !!form.offersPickup,
+    deliveryFee: num(form.deliveryFee),
+    freeDeliveryOver: num(form.freeDeliveryOver),
+    deliveryEta: String(form.deliveryEta || '').trim(),
+    pickupAddress: String(form.pickupAddress || '').trim(),
+    pickupHours: String(form.pickupHours || '').trim(),
+  };
+  // Only admins may set a store's rating and tax; the API ignores them from merchants.
   if (isAdmin && form.rating !== '' && form.rating != null) body.rating = Number(form.rating);
+  if (isAdmin) {
+    body.taxEnabled = !!form.taxEnabled;
+    body.taxRate = form.taxEnabled ? num(form.taxRate) : null;
+  }
   return body;
 }

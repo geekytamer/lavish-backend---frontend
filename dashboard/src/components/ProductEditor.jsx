@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Boxes, Crop, FileText, ImagePlus, Images, Minus, Palette, Plus, Ruler, Save, Star, Tag, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, MessageSquareText, Crop, FileText, ImagePlus, Images, Minus, Palette, Plus, Ruler, Save, Star, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -7,8 +7,8 @@ import { ColorDots, ColorPicker, SizePicker } from './Pickers.jsx';
 import { Segmented } from './Segmented.jsx';
 import { useImageCropper } from './ImageCropper.jsx';
 import { IMAGE_SPECS, PRODUCT_CROP_SHAPES, getImageSize, prepareProductPhoto, shapeName } from '../lib/images.js';
-import { DESCRIPTION_LIMIT, PRODUCT_STATUSES } from '../lib/catalog.js';
-import { validateProduct } from '../lib/productForm.js';
+import { DESCRIPTION_LIMIT, NAME_LIMIT, PRODUCT_STATUSES } from '../lib/catalog.js';
+import { nameLength, validateProduct } from '../lib/productForm.js';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
 import { t } from '../i18n/index.js';
 
@@ -21,6 +21,20 @@ function Field({ label, hint, error, counter, children }) {
       </span>
       {children}
       {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+/** On/off switch with a title and a short help line. */
+export function Switch({ checked, onChange, title, help }) {
+  return (
+    <label className="ll-switch">
+      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="track" aria-hidden="true" />
+      <span className="switch-text">
+        <span className="switch-title">{title}</span>
+        {help ? <span className="switch-help" style={{ display: 'block' }}>{help}</span> : null}
+      </span>
     </label>
   );
 }
@@ -214,8 +228,23 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                   </select>
                 </Field>
               ) : null}
-              <Field label={t("Product name")} error={shown.name}>
-                <input className={clsx('input', shown.name && 'invalid')} value={form.name} maxLength={120} placeholder={t("e.g. Linen wrap dress")} onChange={(e) => set({ name: e.target.value })} />
+              <Field
+                label={t("Product name")}
+                error={shown.name}
+                hint={t("Short names look best in the app. The full name shows on the product page.")}
+                counter={<span className={clsx('xs', nameLength(form.name) > NAME_LIMIT ? 'field-error' : nameLength(form.name) === NAME_LIMIT ? 'char-count full' : 'muted')}>{nameLength(form.name)}/{NAME_LIMIT}</span>}
+              >
+                <input
+                  className={clsx('input', shown.name && 'invalid')}
+                  value={form.name}
+                  placeholder={t("e.g. Linen wrap dress")}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    // Stop at the limit; a pasted long name is cut. An older long name can still be shortened.
+                    const max = Math.max(NAME_LIMIT, nameLength(form.name));
+                    set({ name: [...value].length > max ? [...value].slice(0, max).join('') : value });
+                  }}
+                />
               </Field>
               <div className="form two">
                 <Field
@@ -268,6 +297,12 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                   </div>
                 </Field>
               </div>
+              <Switch
+                checked={form.soldOut}
+                onChange={(soldOut) => set({ soldOut })}
+                title={form.soldOut ? t("Sold out") : t("Available")}
+                help={t("Turn on Sold out to stop orders right away, even with stock left. The app shows only \"In stock\" or \"Out of Stock\", never the number.")}
+              />
             </section>
 
             <section className="form-section">
@@ -332,6 +367,38 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
             <section className="form-section">
               <div className="form-section-title"><Ruler size={15} /> {t("Sizes")}</div>
               <SizePicker value={form.sizes} onChange={(sizes) => set({ sizes })} />
+              {form.sizes.length ? (
+                <div className="stack gap-xs">
+                  <span className="field-hint">{t("Tap a size to mark it sold out. Customers can't pick a crossed-out size.")}</span>
+                  <div className="size-stock">
+                    {form.sizes.map((s) => {
+                      const out = (form.soldOutSizes || []).includes(s);
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          className={clsx(out && 'out')}
+                          aria-pressed={out}
+                          title={out ? t("Sold out") : t("Available")}
+                          onClick={() => set({ soldOutSizes: out ? form.soldOutSizes.filter((x) => x !== s) : [...(form.soldOutSizes || []), s] })}
+                        >
+                          {s}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </section>
+
+            <section className="form-section">
+              <div className="form-section-title"><MessageSquareText size={15} /> {t("Customer note")}</div>
+              <Switch
+                checked={form.allowNotes}
+                onChange={(allowNotes) => set({ allowNotes })}
+                title={t("Allow customer notes")}
+                help={t("Customers can write a special request for this product (up to 300 characters), for example \"length 56, sleeves a bit wider\". You see it on the order.")}
+              />
             </section>
 
             <section className="form-section">

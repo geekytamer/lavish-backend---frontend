@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AtSign, Camera, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
+import { AtSign, Camera, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -8,6 +8,7 @@ import { IMAGE_SPECS } from '../lib/images.js';
 import { STORE_DESCRIPTION_LIMIT, validateStore } from '../lib/storeForm.js';
 import { mapsLink, parseCoordinates } from '../lib/validation.js';
 import { t } from '../i18n/index.js';
+import { Switch } from './ProductEditor.jsx';
 
 function Field({ label, hint, error, counter, children }) {
   return (
@@ -229,6 +230,73 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
               ) : null}
             </div>
           ) : null}
+        </section>
+
+        <section className="form-section">
+          <div className="form-section-title"><Truck size={15} /> {t("Delivery & pickup")}</div>
+          <p className="field-hint">{t("Customers choose delivery or pickup for your items at checkout. The delivery fee is added to their total and paid to you with your sales.")}</p>
+          <div className="form two">
+            <Switch checked={form.offersDelivery} onChange={(offersDelivery) => set({ offersDelivery })} title={t("Delivery")} help={t("You deliver to the customer's address.")} />
+            <Switch checked={form.offersPickup} onChange={(offersPickup) => set({ offersPickup })} title={t("Pickup")} help={t("The customer collects from your store.")} />
+          </div>
+          {shown.fulfillment ? <span className="field-error">{shown.fulfillment}</span> : null}
+          {form.offersDelivery ? (
+            <div className="form two">
+              <Field label={t("Delivery fee")} error={shown.deliveryFee} hint={t("Empty = Lavish Look standard fee (OMR 1.500). 0 = free delivery.")}>
+                <div className={clsx('input-group', shown.deliveryFee && 'invalid')}>
+                  <span className="input-addon">{t("OMR")}</span>
+                  <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.deliveryFee} placeholder="1.500" onChange={(e) => set({ deliveryFee: e.target.value })} />
+                </div>
+              </Field>
+              <Field label={t("Free delivery from")} error={shown.freeDeliveryOver} hint={t("Optional. Orders of this amount or more from your store deliver free.")}>
+                <div className={clsx('input-group', shown.freeDeliveryOver && 'invalid')}>
+                  <span className="input-addon">{t("OMR")}</span>
+                  <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.freeDeliveryOver} placeholder="—" onChange={(e) => set({ freeDeliveryOver: e.target.value })} />
+                </div>
+              </Field>
+              <Field label={t("Delivery time")} hint={t("e.g. 1–2 days")}>
+                <input className="input" value={form.deliveryEta} maxLength={60} onChange={(e) => set({ deliveryEta: e.target.value })} />
+              </Field>
+            </div>
+          ) : null}
+          {form.offersPickup ? (
+            <div className="form two">
+              <Field label={t("Pickup address")} hint={t("Where customers collect, e.g. Shop 12, Al Mouj")}>
+                <input className="input" value={form.pickupAddress} maxLength={300} onChange={(e) => set({ pickupAddress: e.target.value })} />
+              </Field>
+              <Field label={t("Pickup hours")} hint={t("e.g. Sat–Thu, 10am–10pm")}>
+                <input className="input" value={form.pickupHours} maxLength={120} onChange={(e) => set({ pickupHours: e.target.value })} />
+              </Field>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="form-section">
+          <div className="form-section-title"><Percent size={15} /> {t("Tax")}</div>
+          {isAdmin ? (
+            <>
+              <Switch
+                checked={form.taxEnabled}
+                onChange={(taxEnabled) => set({ taxEnabled })}
+                title={t("This store charges tax (VAT)")}
+                help={t("Only for stores registered for tax. The app shows a tax line only for these stores.")}
+              />
+              {form.taxEnabled ? (
+                <Field label={t("Tax %")} error={shown.taxRate}>
+                  <div className={clsx('input-group', shown.taxRate && 'invalid')}>
+                    <input className="input" type="number" inputMode="decimal" min="0" max="50" step="0.1" value={form.taxRate} placeholder="5" onChange={(e) => set({ taxRate: e.target.value })} />
+                    <span className="input-addon">%</span>
+                  </div>
+                </Field>
+              ) : null}
+            </>
+          ) : (
+            <p className="field-hint">
+              {form.taxEnabled
+                ? t("Tax {0}% is added to your items. Ask Lavish Look to change it.", { 0: form.taxRate })
+                : t("No tax is added to your items. If your store is registered for tax (VAT), ask Lavish Look to turn it on.")}
+            </p>
+          )}
         </section>
 
         {serverError && !serverError.field ? <p className="error" role="alert">{serverError.message}</p> : null}

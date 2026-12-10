@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500;6..96,600&family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
 
 /* ==========================================================================
    Lavish dashboard design system
@@ -7,23 +7,24 @@
    ========================================================================== */
 
 :root {
-  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bodoni Moda', 'Amiri', Georgia, serif;
+  --font: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --bg: #f6f6f8;
+  --bg: #faf8fd;
   --panel: #ffffff;
   --panel-2: #fafafb;
-  --ink: #14141a;
+  --ink: #141210;
   --ink-2: #3a3a46;
-  --muted: #6b6b78;
-  --faint: #9b9ba6;
-  --border: #ececf0;
-  --border-strong: #dedee4;
+  --muted: #66606f;
+  --faint: #9c96a6;
+  --border: #eae4f1;
+  --border-strong: #ddd3e8;
 
-  --brand: #fd3a69;
-  --brand-ink: #c81e4f;
-  --brand-soft: #fff0f4;
-  --brand-gradient: linear-gradient(135deg, #fd3a69 0%, #ff7a59 100%);
+  --brand: #9255c8;
+  --brand-ink: #7a3fb4;
+  --brand-soft: #f1e8fa;
+  --brand-gradient: linear-gradient(135deg, #141210 0%, #3b1a55 55%, #9255c8 100%);
 
   --success: #16a34a;
   --success-soft: #ecfdf3;
@@ -38,12 +39,12 @@
   --info-soft: #eff4ff;
   --info-ink: #1e40af;
 
-  --chart-1: #fd3a69;
-  --chart-2: #6366f1;
-  --chart-3: #0ea5e9;
+  --chart-1: #9255c8;
+  --chart-2: #141210;
+  --chart-3: #c7a2f0;
   --chart-4: #f59e0b;
   --chart-5: #10b981;
-  --chart-6: #a855f7;
+  --chart-6: #3b1a55;
 
   --radius-sm: 8px;
   --radius: 12px;
@@ -202,7 +203,7 @@ img {
   font-weight: 800;
   font-size: 16px;
   flex: 0 0 auto;
-  box-shadow: 0 8px 18px -8px rgba(253, 58, 105, 0.6);
+  box-shadow: 0 8px 18px -8px rgba(146, 85, 200, 0.6);
 }
 
 .brand-title {
@@ -377,7 +378,7 @@ img {
   width: 360px;
   height: 360px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(253, 58, 105, 0.55), transparent 65%);
+  background: radial-gradient(circle, rgba(146, 85, 200, 0.55), transparent 65%);
   pointer-events: none;
 }
 
@@ -604,7 +605,7 @@ img {
   background: var(--brand);
   border-color: var(--brand);
   color: #fff;
-  box-shadow: 0 8px 18px -10px rgba(253, 58, 105, 0.8);
+  box-shadow: 0 8px 18px -10px rgba(146, 85, 200, 0.8);
 }
 
 .btn.brand:hover:not(:disabled) { background: var(--brand-ink); border-color: var(--brand-ink); }
@@ -702,7 +703,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .input:focus {
   outline: none;
   border-color: var(--brand);
-  box-shadow: 0 0 0 3px rgba(253, 58, 105, 0.14);
+  box-shadow: 0 0 0 3px rgba(146, 85, 200, 0.14);
 }
 
 .input.invalid { border-color: var(--danger); }
@@ -719,7 +720,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   background: var(--panel);
 }
 
-.input-group:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(253, 58, 105, 0.14); }
+.input-group:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(146, 85, 200, 0.14); }
 .input-group .input { border: none; border-radius: 0; box-shadow: none; }
 .input-addon {
   display: grid;
@@ -755,7 +756,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 
-.search-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(253, 58, 105, 0.14); }
+.search-box:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(146, 85, 200, 0.14); }
 
 .search-input {
   border: none;
@@ -1463,7 +1464,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   place-items: center;
   padding: 24px 16px;
   background:
-    radial-gradient(circle at 15% 20%, rgba(253, 58, 105, 0.10), transparent 35%),
+    radial-gradient(circle at 15% 20%, rgba(146, 85, 200, 0.10), transparent 35%),
     radial-gradient(circle at 85% 80%, rgba(99, 102, 241, 0.08), transparent 35%),
     var(--bg);
 }
@@ -1500,7 +1501,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   inset-inline-end: -160px;
   bottom: -160px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(253, 58, 105, 0.6), transparent 65%);
+  background: radial-gradient(circle, rgba(146, 85, 200, 0.6), transparent 65%);
 }
 
 .auth-hero > * { position: relative; z-index: 1; }
@@ -2064,7 +2065,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
   --border: #e0e0e7;        /* dividers, card edges */
   --border-strong: #c9c9d3; /* fields, buttons, anything you can click */
   --border-hover: #a9a9b6;
-  --focus-ring: 0 0 0 3px rgba(253, 58, 105, 0.22);
+  --focus-ring: 0 0 0 3px rgba(146, 85, 200, 0.22);
 }
 
 /* Cards and panels */
@@ -2094,7 +2095,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .sidebar { border-inline-end: 1px solid var(--border-strong); }
 .nav-link { border: 1px solid transparent; }
 .nav-link:hover { border-color: var(--border); background: var(--panel-2); }
-.nav-link.active { border-color: #ffc9d6; box-shadow: inset 3px 0 0 var(--brand); }
+.nav-link.active { border-color: #dcc6f2; box-shadow: inset 3px 0 0 var(--brand); }
 
 /* Buttons */
 .btn { border-color: var(--border-strong); box-shadow: 0 1px 0 rgba(20, 20, 26, 0.04); }
@@ -2218,7 +2219,7 @@ a:focus-visible {
    mirrors by itself when <html dir="rtl">. These rules cover the rest. */
 
 [dir='rtl'] {
-  --font: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  --font: 'IBM Plex Sans Arabic', 'Manrope', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
 }
 
 /* Arabic letters must never be spaced apart or forced to capitals. */
@@ -2494,9 +2495,94 @@ a:focus-visible {
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--brand, #fd3a69);
+  color: var(--brand-ink, #7a3fb4);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 .link-btn:hover { opacity: 0.8; }
+
+/* ---------- Lavish Look theme (dashboard 1.15.0) ----------------------
+   Same look as the app: white, purple #9255C8 for everything you press or
+   pick, #7A3FB4 for prices and links, black only for text, serif headlines
+   (Bodoni Moda / Amiri), rounded pill buttons, the LL frame logo. */
+
+[dir='rtl'] { --font-display: 'Amiri', 'Bodoni Moda', Georgia, serif; }
+
+.page-title,
+.brand-title,
+.auth-title,
+.card-title.display { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.01em; }
+.page-title { font-size: 26px; }
+
+/* Pill buttons, purple for the main action */
+.btn { border-radius: 999px; padding-inline: 18px; min-height: 40px; }
+.btn.small { border-radius: 999px; padding-inline: 12px; }
+.btn.primary,
+.btn.brand { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 8px 18px -10px rgba(146, 85, 200, 0.8); }
+.btn.primary:hover:not(:disabled),
+.btn.brand:hover:not(:disabled) { background: var(--brand-ink); border-color: var(--brand-ink); }
+.btn:active:not(:disabled) { transform: scale(0.96); }
+.icon-btn { border-radius: 999px; }
+.icon-btn:hover:not(:disabled) { color: var(--brand); }
+
+/* Sidebar: black-to-purple brand header like the app's side menu */
+.sidebar { background: #fff; }
+.brand {
+  background: var(--brand-gradient);
+  border-radius: var(--radius-lg);
+  padding: 16px 14px;
+  color: #fff;
+}
+.brand-title { font-size: 20px; color: #fff; }
+.brand-subtitle { color: #c7a2f0; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+[dir='rtl'] .brand-subtitle { letter-spacing: 0; text-transform: none; }
+.brand-mark { background: none; box-shadow: none; width: 40px; height: 40px; border-radius: 0; }
+.ll-mark { display: block; flex: 0 0 auto; }
+.nav-link.active { background: var(--brand-soft); color: var(--brand-ink); border-color: #dcc6f2; box-shadow: inset 3px 0 0 var(--brand); }
+.nav-link:hover svg { color: var(--brand); }
+.nav-section { color: var(--muted); letter-spacing: 0.14em; }
+
+/* Topbar and chips */
+.eyebrow { color: var(--brand-ink); }
+.avatar { background: var(--brand-soft); color: var(--brand-ink); }
+.badge.brand, .pill.brand { background: var(--brand-soft); color: var(--brand-ink); }
+
+/* Fields: purple focus ring */
+input:focus, select:focus, textarea:focus { border-color: var(--brand) !important; box-shadow: 0 0 0 3px rgba(146, 85, 200, 0.16) !important; outline: none; }
+input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
+
+/* Switch (used by the product and store settings) */
+.ll-switch { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.ll-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.ll-switch .track { flex: 0 0 auto; width: 40px; height: 24px; border-radius: 999px; background: var(--border-strong); position: relative; transition: background 0.15s var(--ease); margin-top: 1px; }
+.ll-switch .track::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: transform 0.15s var(--ease); }
+.ll-switch input:checked + .track { background: var(--brand); }
+.ll-switch input:checked + .track::after { transform: translateX(16px); }
+[dir='rtl'] .ll-switch input:checked + .track::after { transform: translateX(-16px); }
+.ll-switch input:focus-visible + .track { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ll-switch .switch-text { min-width: 0; }
+.ll-switch .switch-title { font-weight: 700; font-size: 14px; }
+.ll-switch .switch-help { font-size: 12px; color: var(--muted); }
+
+/* Live letter counter under a field */
+.char-count { font-size: 12px; color: var(--muted); text-align: end; margin-top: 4px; }
+.char-count.full { color: var(--brand-ink); font-weight: 700; }
+
+/* Sizes: tap to mark a size sold out */
+.size-stock { display: flex; flex-wrap: wrap; gap: 8px; }
+.size-stock button { min-width: 44px; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border-strong); background: #fff; font-weight: 700; cursor: pointer; }
+.size-stock button.out { background: var(--panel-2); color: var(--faint); text-decoration: line-through; border-style: dashed; }
+
+/* Customer note on an order item */
+.customer-note { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--brand-soft); color: var(--ink); font-size: 13px; border-inline-start: 3px solid var(--brand); white-space: pre-wrap; word-break: break-word; }
+.customer-note b { color: var(--brand-ink); }
+
+/* Pickup / delivery chip */
+.fulfil-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--brand-soft); color: var(--brand-ink); }
+.fulfil-chip.pickup { background: #141210; color: #c7a2f0; }
+
+/* Sign-in page: black-to-purple like the app */
+.auth-hero, .auth-side { background: var(--brand-gradient) !important; }
+.auth-hero h1 { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.01em; }
+:root { --bg: #fbfafd; }

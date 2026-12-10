@@ -24,8 +24,8 @@ function buildLineItems(order) {
   const shippingFee = Number(order.shipping_fee || 0);
   const itemsSubtotal = Math.max(0, total - taxAmount - shippingFee);
   const lineItems = [{ name: 'Order subtotal', quantity: 1, unit_amount: Math.max(1, toBaisa(itemsSubtotal)) }];
-  if (taxAmount > 0) lineItems.push({ name: 'Tax (5%)', quantity: 1, unit_amount: toBaisa(taxAmount) });
-  if (shippingFee > 0) lineItems.push({ name: 'Shipping', quantity: 1, unit_amount: toBaisa(shippingFee) });
+  if (taxAmount > 0) lineItems.push({ name: 'Tax', quantity: 1, unit_amount: toBaisa(taxAmount) });
+  if (shippingFee > 0) lineItems.push({ name: 'Delivery', quantity: 1, unit_amount: toBaisa(shippingFee) });
   return lineItems;
 }
 const expectedBaisa = (order) => buildLineItems(order).reduce((s, li) => s + li.unit_amount * li.quantity, 0);

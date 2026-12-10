@@ -4,7 +4,7 @@ const { v4: uuid } = require('uuid');
 const { requireAuth, optionalAuth, isAdmin, ownsVendor } = require('../middleware/auth');
 const { toRelative } = require('../lib/url');
 const { serializeProduct } = require('../lib/serialize');
-const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
+const { PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS, PRODUCT_NAME_MAX } = require('../lib/catalog');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -37,6 +37,28 @@ function skuTaken(db, vendorId, sku, exceptId = null) {
   return !!db.get('SELECT id FROM products WHERE vendor_id = ? AND sku = ? AND id != ?', [vendorId, sku, exceptId || '']);
 }
 
+// Product name: at most PRODUCT_NAME_MAX letters (Arabic or emoji count as one).
+function productName(value) {
+  const name = v.text('name', value, 500);
+  if (name && [...name].length > PRODUCT_NAME_MAX) {
+    throw new v.ValidationError('name', `Product name must be at most ${PRODUCT_NAME_MAX} characters`);
+  }
+  return name;
+}
+
+const flag = (value) => (value === undefined || value === null ? null : (value === true || value === 1 || value === '1' || value === 'true' ? 1 : 0));
+const pick = (body, ...keys) => {
+  const key = keys.find((k) => Object.prototype.hasOwnProperty.call(body, k));
+  return key === undefined ? undefined : body[key];
+};
+
+// Sizes the store marked as sold out; only sizes the product has.
+function soldOutSizes(value, sizes) {
+  if (value === undefined || value === null) return null;
+  const list = v.stringList('soldOutSizes', value, { maxItems: 30, maxLen: 20 });
+  return Array.isArray(sizes) ? list.filter((s) => sizes.includes(s)) : list;
+}
+
 const isUniqueViolation = (err) => err && /UNIQUE constraint failed/.test(err.message || '');
 
 // Admin sees everything; a vendor sees all of its own products; everyone else
@@ -51,7 +73,7 @@ function listProducts(req, vendorId) {
   }
   const privileged = isAdmin(req) || (vendorId && ownsVendor(req, vendorId));
   if (!privileged) where.push(PUBLIC_PRODUCT_SQL);
-  const sql = `SELECT * FROM products${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
+  const sql = `SELECT ${PRODUCT_COLUMNS} FROM products${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
   return db.all(sql, params).map((row) => serializeProduct(row, req));
 }
 
@@ -65,7 +87,7 @@ router.get('/vendor/:vendorId', optionalAuth, v.handle(async (req, res) => {
 
 router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   const db = req.app.locals.db;
-  const row = db.get('SELECT * FROM products WHERE id = ?', [req.params.id]);
+  const row = db.get(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = ?`, [req.params.id]);
   if (!row) return res.status(404).json({ error: 'Product not found' });
   const privileged = ownsVendor(req, row.vendor_id);
   if (!privileged && !db.get(`SELECT id FROM products WHERE id = ? AND ${PUBLIC_PRODUCT_SQL}`, [row.id])) {
@@ -112,13 +134,16 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
   if (!db.get('SELECT id FROM vendors WHERE id = ?', [resolvedVendorId])) {
     throw new v.ValidationError('vendorId', 'Store not found');
   }
-  const cleanName = v.text('name', name, 120);
+  const cleanName = productName(name);
   const cleanPrice = v.number('price', price, { min: 0, max: 1000000 });
   const cleanDescription = v.text('description', description, MAX_DESCRIPTION) || '';
   const cleanStock = Math.trunc(v.number('stockQuantity', stockQuantity, { min: 0, max: 1000000 }) ?? 0);
   v.oneOf('status', status, PRODUCT_STATUSES);
   const sizes = v.stringList('sizes', body.sizes, { maxItems: 30, maxLen: 20 });
   const { colors = [], swatches } = readColors(body);
+  const allowNotes = flag(pick(body, 'allowNotes', 'allow_notes')) || 0;
+  const soldOut = flag(pick(body, 'soldOut', 'sold_out')) || 0;
+  const soldOutSizesList = soldOutSizes(pick(body, 'soldOutSizes', 'sold_out_sizes'), sizes) || [];
 
   let sku = normalizeSku(body.sku);
   if (sku && skuTaken(db, resolvedVendorId, sku)) {
@@ -136,21 +161,23 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
   try {
     db.run(
       `INSERT INTO products (id, vendor_id, name, description, price, sizes, colors, color_swatches, category_id, image_url,
-                             gallery, is_featured, stock_quantity, tags, sku, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             gallery, is_featured, stock_quantity, tags, sku, status, created_at, updated_at,
+                             allow_notes, sold_out, sold_out_sizes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         productId, resolvedVendorId, cleanName, cleanDescription, cleanPrice,
         JSON.stringify(sizes), JSON.stringify(colors), swatches ? JSON.stringify(swatches) : null,
         categoryId || null, imageUrl ? toRelative(imageUrl) : '',
         JSON.stringify((Array.isArray(gallery) ? gallery : []).filter(Boolean).map((g) => toRelative(g))),
         featured, cleanStock, JSON.stringify(Array.isArray(tags) ? tags : []), sku, status, now, now,
+        allowNotes, soldOut, JSON.stringify(soldOutSizesList),
       ],
     );
   } catch (err) {
     if (isUniqueViolation(err)) return res.status(409).json({ error: `SKU ${sku} is already in use`, field: 'sku' });
     throw err;
   }
-  res.status(201).json({ product: serializeProduct(db.get('SELECT * FROM products WHERE id = ?', [productId]), req) });
+  res.status(201).json({ product: serializeProduct(db.get(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = ?`, [productId]), req) });
 }));
 
 router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
@@ -166,7 +193,8 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   if (targetVendor !== existing.vendor_id && !db.get('SELECT id FROM vendors WHERE id = ?', [targetVendor])) {
     throw new v.ValidationError('vendorId', 'Store not found');
   }
-  const cleanName = name == null ? null : v.text('name', name, 120);
+  // Older names longer than the limit don't block other edits.
+  const cleanName = name == null ? null : (name === existing.name ? existing.name : productName(name));
   if (name != null && !cleanName) throw new v.ValidationError('name', 'Product name cannot be empty');
   // Only enforce the length cap when the description actually changes, so
   // older long descriptions don't block unrelated edits.
@@ -182,6 +210,9 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   if (status != null) v.oneOf('status', status, PRODUCT_STATUSES);
   const sizes = body.sizes == null ? null : v.stringList('sizes', body.sizes, { maxItems: 30, maxLen: 20 });
   const { colors, swatches } = readColors(body);
+  const allowNotes = flag(pick(body, 'allowNotes', 'allow_notes'));
+  const soldOut = flag(pick(body, 'soldOut', 'sold_out'));
+  const soldOutSizesList = soldOutSizes(pick(body, 'soldOutSizes', 'sold_out_sizes'), sizes || JSON.parse(existing.sizes || '[]'));
 
   let sku = null;
   if (Object.prototype.hasOwnProperty.call(body, 'sku')) {
@@ -211,6 +242,9 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
               tags = COALESCE(?, tags),
               sku = COALESCE(?, sku),
               status = COALESCE(?, status),
+              allow_notes = COALESCE(?, allow_notes),
+              sold_out = COALESCE(?, sold_out),
+              sold_out_sizes = COALESCE(?, sold_out_sizes),
               updated_at = ?
         WHERE id = ?`,
       [
@@ -223,14 +257,15 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
         Array.isArray(gallery) ? JSON.stringify(gallery.filter(Boolean).map((g) => toRelative(g))) : null,
         featured, targetVendor, cleanStock,
         Array.isArray(tags) ? JSON.stringify(tags) : null,
-        sku, status ?? null, new Date().toISOString(), existing.id,
+        sku, status ?? null, allowNotes, soldOut, soldOutSizesList ? JSON.stringify(soldOutSizesList) : null,
+        new Date().toISOString(), existing.id,
       ],
     );
   } catch (err) {
     if (isUniqueViolation(err)) return res.status(409).json({ error: `SKU ${sku} is already in use`, field: 'sku' });
     throw err;
   }
-  res.json({ product: serializeProduct(db.get('SELECT * FROM products WHERE id = ?', [existing.id]), req) });
+  res.json({ product: serializeProduct(db.get(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE id = ?`, [existing.id]), req) });
 }));
 
 router.delete('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {

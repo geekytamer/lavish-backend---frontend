@@ -222,7 +222,8 @@ test('orders: stock checked, guest sees status only, owner sees details', async 
   const r = await call('POST', '/api/orders', { token: tokens.customer, body: { id: 'order-1', items: [{ productId: 'p-a1', quantity: 2 }], shippingAddress: 'Muscat' } });
   assert.strictEqual(r.status, 201);
   orderId = r.body.order.id;
-  assert.strictEqual(r.body.order.total, 22.5); // 20 + 5% tax (1) + 1.5 shipping
+  assert.strictEqual(r.body.order.total, 21.5); // 20 + 1.5 shipping (no tax unless the store has it, 1.12.0)
+  assert.strictEqual(r.body.order.taxAmount, 0);
   assert.strictEqual(r.body.order.customerEmail, 'cust@test.dev');
   assert.strictEqual(db.get("SELECT stock_quantity s FROM products WHERE id = 'p-a1'").s, 3);
 
@@ -251,7 +252,7 @@ test('Thawani success redirect does not mark paid unless Thawani confirms', asyn
   assert.match(s.body.paymentUrl, /\/pay\/sess_1\?key=/);
 
   // Thawani says unpaid -> stays unpaid even though the success URL was hit.
-  thawani.getSession = async () => ({ status: 200, body: { data: { session_id: 'sess_1', client_reference_id: 'order1', payment_status: 'unpaid', total_amount: 22500 } } });
+  thawani.getSession = async () => ({ status: 200, body: { data: { session_id: 'sess_1', client_reference_id: 'order1', payment_status: 'unpaid', total_amount: 21500 } } });
   let r = await call('GET', `/api/payments/thawani/return/success?order_id=${orderId}`);
   assert.match(r.text, /status=unpaid|status=pending/);
   assert.notStrictEqual(db.get('SELECT payment_status p FROM orders WHERE id = ?', [orderId]).p, 'paid');
@@ -262,7 +263,7 @@ test('Thawani success redirect does not mark paid unless Thawani confirms', asyn
   assert.notStrictEqual(db.get('SELECT payment_status p FROM orders WHERE id = ?', [orderId]).p, 'paid');
 
   // Paid for the right amount -> paid.
-  thawani.getSession = async () => ({ status: 200, body: { data: { session_id: 'sess_1', client_reference_id: 'order1', payment_status: 'paid', total_amount: 22500 } } });
+  thawani.getSession = async () => ({ status: 200, body: { data: { session_id: 'sess_1', client_reference_id: 'order1', payment_status: 'paid', total_amount: 21500 } } });
   r = await call('GET', `/api/payments/thawani/return/success?order_id=${orderId}`);
   assert.match(r.text, /status=paid/);
   assert.strictEqual(db.get('SELECT payment_status p FROM orders WHERE id = ?', [orderId]).p, 'paid');
@@ -305,7 +306,7 @@ test('stats endpoints return real numbers', async () => {
   assert.strictEqual(vs.body.revenueByDay.at(-1).revenue, 20);
   assert.ok(vs.body.products.total >= 1);
   const as = await call('GET', '/api/admin/stats', { token: tokens.admin });
-  assert.strictEqual(as.body.revenue.paid, 22.5);
+  assert.strictEqual(as.body.revenue.paid, 21.5);
   assert.strictEqual(as.body.orders.paid, 1);
   assert.ok(as.body.users.admin >= 1);
 });
