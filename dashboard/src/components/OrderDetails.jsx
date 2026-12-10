@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FileText, History, Mail, MapPin, Phone, Printer, Split } from 'lucide-react';
+import { FileText, Gift, History, Mail, MapPin, Phone, Printer, Split } from 'lucide-react';
 import { stepLabel } from '../lib/orderSteps.js';
 import { useApiClient } from '../lib/api.js';
 import { Modal } from './Modal.jsx';
@@ -37,6 +37,7 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
             <StatusPill value={order.status} label={stepLabel(order.status)} />
             <StatusPill value={order.payment_status} label={paymentLabel(order.payment_status)} />
             {order.coupon_code ? <span className="pill brand">{t("Coupon")} {order.coupon_code}</span> : null}
+            {order.gift ? <span className="pill brand row gap-xs"><Gift size={13} /> {t("Gift")}</span> : null}
           </div>
           {asInvoice ? null : (
             <span className="muted xs row gap-xs"><FileText size={13} /> {t("Invoice")} {invoiceNumber(order.id)}</span>
@@ -65,6 +66,8 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
             {order.shipping_option ? <p className="muted xs mt-xs">{t("Delivery:")} {order.shipping_option}</p> : null}
           </div>
         </div>
+
+        {order.gift ? <GiftCard gift={order.gift} /> : null}
 
         <div className="data-table-wrap">
           <table className="data-table">
@@ -203,6 +206,33 @@ function MoneySplit({ orderId, isAdmin, paid }) {
           {!paid ? <p className="muted xs">{t("Nothing is owed until the customer has paid.")}</p> : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Gift orders: who receives it, the card message, and how to pack it. */
+function GiftCard({ gift }) {
+  return (
+    <div className="card subtle mt-sm" style={{ borderInlineStart: '4px solid var(--brand, #FD3A69)' }}>
+      <p className="eyebrow row gap-xs"><Gift size={14} /> {t("This order is a gift")}</p>
+      <div className="contact-list mt-sm">
+        <span className="small-text"><strong>{t("Deliver to:")}</strong> {gift.recipientName}</span>
+        {gift.recipientPhone ? (
+          <a className="row gap-sm small-text" href={telHref(gift.recipientPhone)}><Phone size={14} /> {gift.recipientPhone}</a>
+        ) : null}
+        {gift.senderName ? <span className="small-text"><strong>{t("From:")}</strong> {gift.senderName}</span> : null}
+      </div>
+      {gift.message ? (
+        <>
+          <p className="eyebrow mt-sm">{t("Card message")}</p>
+          <p className="small-text break" style={{ whiteSpace: 'pre-wrap' }}>“{gift.message}”</p>
+        </>
+      ) : null}
+      <p className="muted xs mt-sm">
+        {gift.hidePrices
+          ? t("Gift-wrap it, add the card message and do not put the invoice or any price in the package.")
+          : t("Gift-wrap it and add the card message.")}
+      </p>
     </div>
   );
 }

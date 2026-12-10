@@ -7,12 +7,17 @@
 //   Week/month ended  -> admins: "Pay <store> OMR X"; each store: "You will
 //                        receive OMR X" with sales, commission and net (+ emails).
 //   Admin pays store  -> store: "Lavish paid you OMR X" (+ email).
+//   Gift paid         -> recipient: WhatsApp from the Lavish Look number (+ app
+//                        inbox/push if they have an account with that mobile);
+//                        buyer: "Gift sent" (or "share the gift link").
 //
 // Every notification is stored in English and Arabic; the reader's language
 // is picked when it is listed or pushed.
 const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
+const whatsapp = require('./whatsapp');
+const { normalizePhone, giftLink } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
 const { statement, periodBounds, omanDay } = require('../lib/payouts');
@@ -126,12 +131,14 @@ async function orderPaid(db, orderId) {
     const count = mine.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
     const amount = mine.reduce((s, i) => s + (Number(i.line_total) || 0), 0);
     const names = mine.map((i) => i.product_name).filter(Boolean).slice(0, 3).join(', ');
+    const giftEn = order.is_gift ? ' 🎁 This is a gift: wrap it, add the card message and leave out the price.' : '';
+    const giftAr = order.is_gift ? ' 🎁 هذا الطلب هدية: غلّفه وأضف رسالة البطاقة ولا تضع السعر.' : '';
     create(db, {
       audience: 'vendor', vendorId: vId, type: 'new_order', dedupeKey: `new-order:${order.id}:${vId}`,
-      title: { en: `New order #${ref}`, ar: `طلب جديد #${ref}` },
+      title: { en: `New order #${ref}${order.is_gift ? ' 🎁' : ''}`, ar: `طلب جديد #${ref}${order.is_gift ? ' 🎁' : ''}` },
       body: {
-        en: `${count} item(s) · ${omr(amount)}${names ? ` · ${names}` : ''}. Set it to Preparing when you start.`,
-        ar: `${count} قطعة · ${omrAr(amount)}${names ? ` · ${names}` : ''}. غيّر الحالة إلى قيد التجهيز عند البدء.`,
+        en: `${count} item(s) · ${omr(amount)}${names ? ` · ${names}` : ''}. Set it to Preparing when you start.${giftEn}`,
+        ar: `${count} قطعة · ${omrAr(amount)}${names ? ` · ${names}` : ''}. غيّر الحالة إلى قيد التجهيز عند البدء.${giftAr}`,
       },
       data: { orderId: order.id },
     });
@@ -147,6 +154,8 @@ async function orderPaid(db, orderId) {
     data: { orderId: order.id },
   });
 
+  await giftPaid(db, order).catch(logError('Gift message'));
+
   if (order.customer_email) {
     await email.sendOrderConfirmation({
       email: order.customer_email, orderId: order.id, total: order.total, items, shippingAddress: order.shipping_address,
@@ -159,6 +168,74 @@ async function orderPaid(db, orderId) {
       });
     }
   }
+}
+
+/** App accounts (customers) whose saved mobile is this number. */
+function customersWithPhone(db, phone) {
+  if (!phone) return [];
+  const last = phone.replace(/\D/g, '').slice(-7);
+  return db.all("SELECT id, phone FROM users WHERE role = 'customer' AND phone IS NOT NULL AND phone != ''")
+    .filter((u) => u.phone.replace(/\D/g, '').endsWith(last) && normalizePhone(u.phone) === phone)
+    .map((u) => u.id);
+}
+
+/**
+ * A paid gift: tell the recipient once (WhatsApp from the Lavish Look number,
+ * plus the app if they have an account with that mobile), then tell the buyer
+ * whether the WhatsApp message went out.
+ */
+async function giftPaid(db, order) {
+  if (!order?.is_gift || !order.gift_token || !order.gift_recipient_phone) return;
+  // The payment can be reported twice (webhook + return page): claim it once.
+  const claimed = db.run('UPDATE orders SET gift_notified_at = ? WHERE id = ? AND gift_notified_at IS NULL',
+    [new Date().toISOString(), order.id]);
+  if (!claimed) return;
+
+  const name = order.gift_recipient_name || '';
+  const sender = order.gift_sender_name || '';
+  const note = order.gift_message ? ` “${order.gift_message}”` : '';
+  const link = giftLink(order.gift_token);
+
+  customersWithPhone(db, order.gift_recipient_phone)
+    .filter((userId) => userId !== order.user_id)
+    .forEach((userId) => create(db, {
+      audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
+      title: { en: 'You received a gift 🎁', ar: 'وصلتك هدية 🎁' },
+      body: {
+        en: `${sender || 'Someone'} sent you a gift from Lavish Look.${note}`,
+        ar: `${sender || 'شخص عزيز'} أرسل لك هدية من لافيش لوك.${note}`,
+      },
+      data: { giftToken: order.gift_token },
+    }));
+
+  const result = await whatsapp.sendGift({
+    to: order.gift_recipient_phone,
+    lang: order.gift_lang,
+    recipientName: name,
+    senderName: sender,
+    message: order.gift_message,
+    token: order.gift_token,
+    link,
+  });
+  db.run('UPDATE orders SET gift_whatsapp_status = ? WHERE id = ?', [result.status, order.id]);
+
+  const buyerId = customerUserId(db, order);
+  if (!buyerId) return;
+  const sent = result.status === 'sent';
+  create(db, {
+    audience: 'customer', userId: buyerId, type: 'gift_sent', dedupeKey: `gift-sent:${order.id}`,
+    title: sent ? { en: 'Your gift is on its way 🎁', ar: 'هديتك في الطريق 🎁' } : { en: 'Share your gift 🎁', ar: 'شارك هديتك 🎁' },
+    body: sent
+      ? {
+        en: `We sent ${name} a WhatsApp message from Lavish Look with your note.`,
+        ar: `أرسلنا إلى ${name} رسالة واتساب من لافيش لوك مع رسالتك.`,
+      }
+      : {
+        en: `Open the order to send ${name} the gift link on WhatsApp.`,
+        ar: `افتح الطلب لإرسال رابط الهدية إلى ${name} عبر واتساب.`,
+      },
+    data: { orderId: order.id },
+  });
 }
 
 const STEP_BODY = {
@@ -327,6 +404,8 @@ module.exports = {
   serialize,
   customerUserId,
   orderPaid,
+  giftPaid,
+  customersWithPhone,
   orderStepChanged,
   payoutReminders,
   payoutPaid,

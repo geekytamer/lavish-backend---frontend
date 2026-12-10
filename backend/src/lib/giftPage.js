@@ -1,0 +1,146 @@
+// The page a gift's recipient opens from the WhatsApp message:
+// GET /gift/<token>. Shows who it is from, the message and the pieces, and
+// offers to open the gift in the Lavish Look app.
+const config = require('../config');
+const { escapeHtml: h } = require('./html');
+
+const TEXT = {
+  en: {
+    dir: 'ltr',
+    title: 'You have a gift',
+    hi: (name) => `Hi ${name},`,
+    youHave: 'you have a gift!',
+    from: (sender) => `From ${sender}`,
+    fromSomeone: 'From someone who thinks of you',
+    status: 'Delivery',
+    pieces: 'Your gift',
+    size: 'Size',
+    color: 'Colour',
+    qty: 'Qty',
+    openApp: 'Open in the Lavish Look app',
+    getApp: 'Get the app',
+    footer: 'Lavish Look · Omani fashion brands',
+    notFoundTitle: 'Gift not found',
+    notFound: 'This gift link is not available. Please check the link in your WhatsApp message.',
+  },
+  ar: {
+    dir: 'rtl',
+    title: 'وصلتك هدية',
+    hi: (name) => `مرحباً ${name}،`,
+    youHave: 'وصلتك هدية!',
+    from: (sender) => `من ${sender}`,
+    fromSomeone: 'من شخص يفكر فيك',
+    status: 'التوصيل',
+    pieces: 'هديتك',
+    size: 'المقاس',
+    color: 'اللون',
+    qty: 'الكمية',
+    openApp: 'افتح الهدية في تطبيق لافيش لوك',
+    getApp: 'حمّل التطبيق',
+    footer: 'لافيش لوك · أزياء عُمانية',
+    notFoundTitle: 'الهدية غير موجودة',
+    notFound: 'رابط الهدية غير متاح. يرجى التحقق من الرابط في رسالة واتساب.',
+  },
+};
+
+const STYLE = `
+  :root { --ink:#141210; --ivory:#F7F3EE; --gold:#A8834F; --muted:#7A726A; --line:#E7E0D6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--ivory); color:var(--ink); font-family:'Manrope','IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif; line-height:1.55; }
+  [dir=rtl] body, [dir=rtl] .serif { font-family:'IBM Plex Sans Arabic','Amiri',system-ui,sans-serif; }
+  .wrap { max-width:480px; margin:0 auto; padding:20px 16px 40px; }
+  .brand { text-align:center; font-family:'Bodoni Moda',Georgia,serif; letter-spacing:.32em; font-size:13px; color:var(--ink); margin:4px 0 16px; }
+  .brand b { display:inline-block; border:1.5px solid var(--gold); color:var(--gold); padding:2px 6px; letter-spacing:0; margin-inline-end:8px; font-weight:700; }
+  .hero { background:var(--ink); color:var(--ivory); border-radius:4px; padding:30px 24px; text-align:center; border:1px solid var(--gold); box-shadow: inset 0 0 0 6px var(--ink), inset 0 0 0 7px rgba(168,131,79,.6); }
+  .box { width:68px; height:68px; margin:0 auto; border-radius:50%; border:1.5px solid var(--gold); display:flex; align-items:center; justify-content:center; font-size:32px; animation:pop .8s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes pop { from { transform:scale(.5) rotate(-10deg); opacity:0 } to { transform:none; opacity:1 } }
+  @media (prefers-reduced-motion: reduce) { .box { animation:none } }
+  .hero h1 { margin:14px 0 4px; font-family:'Bodoni Moda',Georgia,serif; font-size:28px; font-weight:600; }
+  [dir=rtl] .hero h1 { font-family:'Amiri',serif; }
+  .hero p { margin:0; color:var(--gold); font-weight:600; letter-spacing:.02em; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:4px; padding:18px; margin-top:14px; }
+  .note { font-family:'Bodoni Moda',Georgia,serif; font-size:19px; font-style:italic; white-space:pre-wrap; word-wrap:break-word; }
+  [dir=rtl] .note { font-family:'Amiri',serif; font-style:normal; }
+  .note::before { content:'“'; color:var(--gold); font-size:36px; line-height:0; vertical-align:-12px; margin-inline-end:4px; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.14em; color:var(--muted); font-weight:700; margin-bottom:10px; }
+  .status { display:inline-block; border:1px solid var(--gold); color:var(--gold); font-weight:700; border-radius:999px; padding:5px 14px; }
+  .item { display:flex; gap:12px; align-items:center; padding:10px 0; }
+  .item + .item { border-top:1px solid var(--line); }
+  .item img, .ph { width:72px; height:96px; object-fit:cover; border-radius:2px; background:var(--ivory); flex:none; }
+  .item b { display:block; font-weight:600; }
+  .item small { color:var(--muted); }
+  .btn { display:block; text-align:center; text-decoration:none; font-weight:700; letter-spacing:.04em; border-radius:2px; padding:15px 18px; margin-top:14px; }
+  .primary { background:var(--ink); color:var(--ivory); }
+  .ghost { background:transparent; color:var(--ink); border:1px solid var(--ink); }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; letter-spacing:.04em; }
+`;
+
+function page(lang, title, body) {
+  const t = TEXT[lang] || TEXT.en;
+  return `<!doctype html>
+<html lang="${lang}" dir="${t.dir}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>${h(title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,600;1,500&family=Manrope:wght@500;600;700&family=Amiri&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet" />
+  <style>${STYLE}</style>
+</head>
+<body><div class="wrap"><div class="brand"><b>LL</b>LAVISH LOOK</div>${body}<footer>${h(t.footer)}</footer></div></body>
+</html>`;
+}
+
+/** Full page for a gift (as returned by routes/gifts serializeGift). */
+function renderGiftPage(gift, { lang } = {}) {
+  const l = (lang || gift.lang) === 'ar' ? 'ar' : 'en';
+  const t = TEXT[l];
+  const deepLink = `lavish://gift/${encodeURIComponent(gift.token)}`;
+  const isIOSStore = config.appStoreIosUrl;
+  const items = gift.items.map((i) => {
+    const details = [
+      i.size ? `${t.size}: ${h(i.size)}` : '',
+      i.color ? `${t.color}: ${h(i.color)}` : '',
+      i.quantity > 1 ? `${t.qty}: ${h(i.quantity)}` : '',
+    ].filter(Boolean).join(' · ');
+    return `<div class="item">
+      ${i.imageUrl ? `<img src="${h(i.imageUrl)}" alt="" loading="lazy" />` : '<div class="ph"></div>'}
+      <div><b>${h(i.name)}</b>${i.storeName ? `<small>${h(i.storeName)}</small><br/>` : ''}${details ? `<small>${details}</small>` : ''}</div>
+    </div>`;
+  }).join('');
+  const body = `
+    <section class="hero">
+      <div class="box">🎁</div>
+      <h1>${h(t.hi(gift.recipientName || ''))} ${h(t.youHave)}</h1>
+      <p>${h(gift.senderName ? t.from(gift.senderName) : t.fromSomeone)}</p>
+    </section>
+    ${gift.message ? `<section class="card"><div class="note" dir="auto">${h(gift.message)}</div></section>` : ''}
+    <section class="card">
+      <div class="label">${h(t.status)}</div>
+      <span class="status">${h(l === 'ar' ? gift.statusLabelAr : gift.statusLabel)}</span>
+    </section>
+    <section class="card">
+      <div class="label">${h(t.pieces)}</div>
+      ${items}
+    </section>
+    <a class="btn primary" href="${h(deepLink)}">${h(t.openApp)}</a>
+    <a class="btn ghost" id="store" href="${h(config.appStoreAndroidUrl)}" data-ios="${h(isIOSStore)}">${h(t.getApp)}</a>
+    <script>
+      (function () {
+        var a = document.getElementById('store');
+        if (/iPad|iPhone|iPod/.test(navigator.userAgent)) a.href = a.getAttribute('data-ios');
+      })();
+    </script>`;
+  return page(l, t.title, body);
+}
+
+function renderGiftNotFound(lang) {
+  const l = lang === 'ar' ? 'ar' : 'en';
+  const t = TEXT[l];
+  return page(l, t.notFoundTitle, `
+    <section class="hero"><div class="box">🎁</div><h1>${h(t.notFoundTitle)}</h1></section>
+    <section class="card"><p>${h(t.notFound)}</p></section>`);
+}
+
+module.exports = { renderGiftPage, renderGiftNotFound };

@@ -9,6 +9,7 @@ const { escapeHtml } = require('../lib/html');
 const { vendorStats } = require('../lib/stats');
 const { toRelative } = require('../lib/url');
 const v = require('../lib/validate');
+const { giftOf } = require('../lib/gift');
 
 const router = express.Router();
 const resend = new Resend(config.resendApiKey);
@@ -205,6 +206,7 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
     `SELECT oi.*,
             o.customer_email, o.customer_phone, o.shipping_address, o.created_at,
             o.status as order_status, o.payment_status, o.total as order_total,
+            o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices,
             p.name as product_name, p.sku as product_sku, p.description as product_description, p.image_url as product_image_url
        FROM order_items oi
        JOIN orders o ON oi.order_id = o.id
@@ -225,6 +227,8 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
         customer_email: row.customer_email,
         customer_phone: row.customer_phone,
         shipping_address: row.shipping_address,
+        // Gift: deliver to the recipient, add the card message, no prices in the box.
+        gift: giftOf(row, { withToken: false }),
         items: [],
         subtotal: 0,
       };
