@@ -17,6 +17,7 @@ const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
 const whatsapp = require('./whatsapp');
+const config = require('../config');
 const { normalizePhone, giftLink } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
@@ -96,6 +97,36 @@ function customerUserId(db, order) {
   return row ? row.id : null;
 }
 
+/** The customer's app language: their latest phone, else the gift's, else the default. */
+function customerLang(db, userId, order) {
+  const device = userId ? db.get('SELECT lang FROM device_tokens WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1', [userId]) : null;
+  const lang = device?.lang || order?.gift_lang || config.whatsappDefaultLang;
+  return lang === 'ar' ? 'ar' : 'en';
+}
+
+/**
+ * The same order message the app shows, also sent to the customer's WhatsApp
+ * number (from the Lavish Look business number). Works for guest orders too.
+ * Sent once per `key`; does nothing until WhatsApp is set up.
+ */
+async function whatsappToCustomer(db, order, { key, title, body, userId }) {
+  if (!whatsapp.enabled() || !config.whatsappOrderUpdates) return null;
+  const to = normalizePhone(order?.customer_phone);
+  if (!to) return null;
+  const lang = customerLang(db, userId, order);
+  const id = uuid();
+  const claimed = db.run(
+    `INSERT OR IGNORE INTO whatsapp_messages (id, dedupe_key, order_id, to_phone, template, lang, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'sending', ?)`,
+    [id, key, order.id, to, config.whatsappOrderTemplate, lang, new Date().toISOString()],
+  );
+  if (!claimed) return null;
+  const result = await whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: body[lang] || body.en });
+  db.run('UPDATE whatsapp_messages SET status = ?, error = ?, meta_id = ? WHERE id = ?',
+    [result.status, result.error || null, result.id || null, id]);
+  return result;
+}
+
 function orderItemsWithNames(db, orderId) {
   return db.all(
     `SELECT oi.*, p.name AS product_name FROM order_items oi
@@ -114,17 +145,19 @@ async function orderPaid(db, orderId) {
   const vendors = Object.fromEntries(vendorIds.map((vId) => [vId, db.get('SELECT id, name, email FROM vendors WHERE id = ?', [vId]) || { id: vId, name: vId }]));
 
   const userId = customerUserId(db, order);
+  const placed = {
+    title: { en: 'Order placed', ar: 'تم استلام طلبك' },
+    body: {
+      en: `Thank you! Your order #${ref} (${omr(order.total)}) is confirmed. We'll tell you when it's on its way.`,
+      ar: `شكراً لك! تم تأكيد طلبك رقم #${ref} بقيمة ${omrAr(order.total)}. سنخبرك عندما يكون في الطريق.`,
+    },
+  };
   if (userId) {
     create(db, {
-      audience: 'customer', userId, type: 'order_placed', dedupeKey: `order-placed:${order.id}`,
-      title: { en: 'Order placed', ar: 'تم استلام طلبك' },
-      body: {
-        en: `Thank you! Your order #${ref} (${omr(order.total)}) is confirmed. We'll tell you when it's on its way.`,
-        ar: `شكراً لك! تم تأكيد طلبك رقم #${ref} بقيمة ${omrAr(order.total)}. سنخبرك عندما يكون في الطريق.`,
-      },
-      data: { orderId: order.id },
+      audience: 'customer', userId, type: 'order_placed', dedupeKey: `order-placed:${order.id}`, ...placed, data: { orderId: order.id },
     });
   }
+  await whatsappToCustomer(db, order, { key: `order-placed:${order.id}`, userId, ...placed }).catch(logError('WhatsApp order'));
 
   vendorIds.forEach((vId) => {
     const mine = items.filter((i) => i.vendor_id === vId);
@@ -220,8 +253,16 @@ async function giftPaid(db, order) {
   db.run('UPDATE orders SET gift_whatsapp_status = ? WHERE id = ?', [result.status, order.id]);
 
   const buyerId = customerUserId(db, order);
-  if (!buyerId) return;
   const sent = result.status === 'sent';
+  if (sent) {
+    await whatsappToCustomer(db, order, {
+      key: `gift-sent:${order.id}`,
+      userId: buyerId,
+      title: { en: 'Your gift is on its way 🎁', ar: 'هديتك في الطريق 🎁' },
+      body: { en: `We sent ${name} a WhatsApp message from Lavish Look with your note.`, ar: `أرسلنا إلى ${name} رسالة واتساب من لافيش لوك مع رسالتك.` },
+    }).catch(logError('WhatsApp gift sent'));
+  }
+  if (!buyerId) return;
   create(db, {
     audience: 'customer', userId: buyerId, type: 'gift_sent', dedupeKey: `gift-sent:${order.id}`,
     title: sent ? { en: 'Your gift is on its way 🎁', ar: 'هديتك في الطريق 🎁' } : { en: 'Share your gift 🎁', ar: 'شارك هديتك 🎁' },
@@ -275,15 +316,19 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
   // Name the store only when the order has several stores.
   const store = vendorId && vendorCount > 1 ? (db.get('SELECT name FROM vendors WHERE id = ?', [vendorId])?.name || '') : '';
   const userId = customerUserId(db, order);
+  const extra = note ? ` (${note})` : '';
+  const step = {
+    title: STEP_TITLE[status],
+    body: { en: STEP_BODY[status].en(ref, store) + extra, ar: STEP_BODY[status].ar(ref, store) + extra },
+  };
   if (userId) {
-    const extra = note ? ` (${note})` : '';
     create(db, {
-      audience: 'customer', userId, type: `order_${status}`,
-      title: STEP_TITLE[status],
-      body: { en: STEP_BODY[status].en(ref, store) + extra, ar: STEP_BODY[status].ar(ref, store) + extra },
+      audience: 'customer', userId, type: `order_${status}`, ...step,
       data: { orderId: order.id, status, vendorId: vendorId || null },
     });
   }
+  await whatsappToCustomer(db, order, { key: `order-${status}:${order.id}:${vendorId || 'all'}`, userId, ...step })
+    .catch(logError('WhatsApp order'));
   if (order.customer_email) {
     await email.sendStatusUpdate({ email: order.customer_email, orderId: order.id, status, note, storeName: store });
   }
@@ -406,6 +451,7 @@ module.exports = {
   orderPaid,
   giftPaid,
   customersWithPhone,
+  whatsappToCustomer,
   orderStepChanged,
   payoutReminders,
   payoutPaid,

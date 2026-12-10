@@ -2,6 +2,11 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.11.0 — 2026-12-10
+- **Order updates on WhatsApp.** The same messages the app shows the customer (order placed, being prepared, on its way, delivered, cancelled, "your gift is on its way") are also sent from the Lavish Look WhatsApp number to the mobile on the order, in the customer's app language. Guest orders too. Template `lavish_order_update` (body `{{1}}` title, `{{2}}` message), see `docs/WHATSAPP_GIFTS.md`. Off until `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set; `WHATSAPP_ORDER_UPDATES=off` turns only this part off.
+- Each WhatsApp message is sent once and saved in the new `whatsapp_messages` table (sent/failed and Meta's reason).
+- Phone push (Firebase): the server account was missing the "Firebase Cloud Messaging API Admin" role in Google Cloud, so every push was refused (403). Fixed in Google Cloud on 2026-12-10, no code change.
+
 ## 1.10.0 — 2026-12-08
 - **Send as a gift.** `POST /orders` takes an optional `gift: { recipientName, recipientPhone, message?, senderName?, hidePrices?, lang? }`. The order is delivered to the recipient (the address on the order is theirs); `message` max 300, names max 60. Mobile numbers are saved as `+968XXXXXXXX` (local 8-digit Omani mobiles get +968; other countries need their code). A bad gift answers `400 { field: "gift.recipientName" | "gift.recipientPhone" | "gift.message" }`. `senderName` defaults to the account name, `hidePrices` to true.
 - Orders now carry `gift` (or `null`): `{ recipientName, recipientPhone, senderName, message, hidePrices, whatsappStatus, notifiedAt, token, link }`. Stores get it too (so they wrap it, add the card and leave out the price) but never `token`/`link`; `GET /vendors/:id/orders` includes it.
