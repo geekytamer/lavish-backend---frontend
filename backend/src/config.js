@@ -49,6 +49,13 @@ const config = {
   whatsappGiftLink: (process.env.WHATSAPP_GIFT_LINK || "button").toLowerCase(),
   // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
   giftLinkBase: process.env.GIFT_LINK_BASE || "",
+  // Order updates on WhatsApp (1.11.0): the same order messages the app shows
+  // (placed, preparing, on its way, delivered, cancelled, gift sent) also go to
+  // the customer's WhatsApp number. Needs WHATSAPP_TOKEN too. "off" turns it off.
+  whatsappOrderUpdates: (process.env.WHATSAPP_ORDER_UPDATES || "on").toLowerCase() !== "off",
+  whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_order_update",
+  // Language for WhatsApp when we don't know the customer's app language.
+  whatsappDefaultLang: (process.env.WHATSAPP_DEFAULT_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   // Payout reminders are checked on this interval (minutes). 0 = off.
   reminderCheckMinutes: Number(process.env.REMINDER_CHECK_MINUTES || 30),
   // Thawani environment. Defaults to the UAT (test) gateway, which is what the

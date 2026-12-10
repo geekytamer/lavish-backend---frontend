@@ -1,4 +1,14 @@
-# Gifts on WhatsApp (server 1.10.0)
+# WhatsApp from the Lavish Look number (server 1.10.0 gifts, 1.11.0 order updates)
+
+Two kinds of WhatsApp messages, both off until `WHATSAPP_TOKEN` and
+`WHATSAPP_PHONE_NUMBER_ID` are set:
+
+1. **Gifts** (1.10.0): the person receiving a gift is told (template `lavish_gift`).
+2. **Order updates** (1.11.0): the same messages the app shows the customer
+   (order placed, being prepared, on its way, delivered, cancelled, gift sent)
+   also go to the customer's mobile on the order (template `lavish_order_update`).
+   Guest orders get them too. Turn off with `WHATSAPP_ORDER_UPDATES=off`.
+
 
 When a customer sends a gift from the app and the payment goes through, the
 person receiving it gets a WhatsApp message **from the Lavish Look business
@@ -77,6 +87,43 @@ The message language follows the app language of the buyer at checkout.
 When the buyer leaves the message empty `{{3}}` is "🎁"; when there is no
 sender name it is "someone special" / "شخص يحبك".
 
+## 2b. The order update template (1.11.0)
+
+WhatsApp Manager → **Message templates → Create template**:
+
+- Name: `lavish_order_update` (or set `WHATSAPP_ORDER_TEMPLATE`)
+- Category: **Utility**
+- Languages: English (`en`) and Arabic (`ar`), same name
+- Body variables: `{{1}}` the title (e.g. "Your order is on its way"),
+  `{{2}}` the message (e.g. "Your order #A1B2C3D4 is on its way to you.")
+- No button.
+
+English body:
+
+```
+Lavish Look order update: *{{1}}*
+
+{{2}}
+
+Open the Lavish Look app to see your order.
+```
+Example values: `{{1}}` = `Your order is on its way`, `{{2}}` = `Your order #A1B2C3D4 is on its way to you.`
+
+Arabic body:
+
+```
+تحديث طلبك من لافيش لوك: *{{1}}*
+
+{{2}}
+
+افتح تطبيق لافيش لوك لمشاهدة طلبك.
+```
+
+The language follows the customer's app language (their phone), else the
+gift's language, else `WHATSAPP_DEFAULT_LANG` (default `en`). Every message
+is saved in the `whatsapp_messages` table with `sent` / `failed` and Meta's
+reason, and is sent only once.
+
 ## 3. Turn it on
 
 In the server `.env`:
@@ -86,6 +133,9 @@ WHATSAPP_TOKEN=EAAG...
 WHATSAPP_PHONE_NUMBER_ID=123456789012345
 # only if different from the defaults:
 # WHATSAPP_GIFT_TEMPLATE=lavish_gift
+# WHATSAPP_ORDER_TEMPLATE=lavish_order_update
+# WHATSAPP_ORDER_UPDATES=off      (to stop order updates, keep gifts)
+# WHATSAPP_DEFAULT_LANG=ar
 # GIFT_LINK_BASE=https://api.lavishlook.app
 ```
 
