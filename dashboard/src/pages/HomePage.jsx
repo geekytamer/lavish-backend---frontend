@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftRight, ChevronDown, ChevronUp, Columns2, Edit, Eye, EyeOff, GalleryHorizontal, GripVertical,
-  LayoutGrid, Plus, RectangleHorizontal, Save, Search, Shapes, Store, Trash2, Upload, X,
+  LayoutGrid, Plus, RectangleHorizontal, Save, Search, Shapes, Store, Trash2, Type, Upload, X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { errorMessage, uploadFile, useApiClient } from '../lib/api.js';
@@ -16,6 +16,8 @@ import { ImageBox } from '../components/ImageBox.jsx';
 import { CuratedPicker } from '../components/CuratedPicker.jsx';
 import { Segmented } from '../components/Segmented.jsx';
 import { Switch } from '../components/ProductEditor.jsx';
+import { BannerPreview, BannerStyleFields } from '../components/BannerStyle.jsx';
+import { DEFAULT_BANNER_STYLE, bannerStyle } from '../lib/bannerStyle.js';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
@@ -154,7 +156,7 @@ export function HomePage() {
     setUploading(true);
     try {
       const url = await uploadFile(api, cropped);
-      if (url) edit(block.id, { banners: [...block.banners, { imageUrl: url, link: '', titleEn: '', titleAr: '' }] });
+      if (url) edit(block.id, { banners: [...block.banners, { imageUrl: url, link: '', titleEn: '', titleAr: '', subtitleEn: '', subtitleAr: '', ctaEn: '', ctaAr: '', style: { ...DEFAULT_BANNER_STYLE } }] });
     } catch (err) {
       notify({ type: 'error', message: errorMessage(err) });
     } finally {
@@ -344,6 +346,7 @@ function BlockEditor({ block, onChange, vendors, products, vendorName, uploading
 
 function BannerEditor({ block, onChange, vendors, products, vendorName, uploading, onPick }) {
   const meta = TYPES[block.type];
+  const [wordsOpen, setWordsOpen] = useState(null);
   const setBanner = (i, patch) => onChange({ banners: block.banners.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
   const moveBanner = (i, dir) => {
     const j = i + dir;
@@ -363,7 +366,7 @@ function BannerEditor({ block, onChange, vendors, products, vendorName, uploadin
           const link = splitLink(b.link);
           const setLink = (type, target = '') => setBanner(i, { link: type ? `${type}:${target}` : '' });
           return (
-            <div key={`${b.imageUrl}-${i}`} className="hb-banner">
+            <div key={`${b.imageUrl}-${i}`} className={clsx('hb-banner', wordsOpen === i && 'has-words')}>
               <ImageBox src={b.imageUrl} alt="" rounded={10} style={{ aspectRatio: String(meta.aspect) }} />
               <div className="stack gap-xs" style={{ flex: 1, minWidth: 0 }}>
                 <label className="label">
@@ -392,8 +395,14 @@ function BannerEditor({ block, onChange, vendors, products, vendorName, uploadin
                   <button type="button" className="icon-btn" onClick={() => moveBanner(i, -1)} disabled={i === 0} title={t("Move up")}><ChevronUp size={14} /></button>
                   <button type="button" className="icon-btn" onClick={() => moveBanner(i, 1)} disabled={i === block.banners.length - 1} title={t("Move down")}><ChevronDown size={14} /></button>
                   <button type="button" className="icon-btn danger" onClick={() => onChange({ banners: block.banners.filter((_, j) => j !== i) })} title={t("Remove")}><Trash2 size={14} /></button>
+                  <button type="button" className={clsx('btn ghost sm', wordsOpen === i && 'active')} onClick={() => setWordsOpen(wordsOpen === i ? null : i)}>
+                    <Type size={14} /> {b.titleEn || b.titleAr ? t("Words and colours") : t("Add words and colours")}
+                  </button>
                 </div>
               </div>
+              {wordsOpen === i ? (
+                <BannerWords banner={b} aspect={meta.aspect} showButton={!!b.link} onChange={(patch) => setBanner(i, patch)} />
+              ) : null}
             </div>
           );
         })}
@@ -404,6 +413,43 @@ function BannerEditor({ block, onChange, vendors, products, vendorName, uploadin
           <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={onPick} />
         </label>
       ) : null}
+    </div>
+  );
+}
+
+/** Title, words and button in English and Arabic, colours, and a preview. */
+function BannerWords({ banner, aspect, showButton, onChange }) {
+  const field = (key, label, max, rtl) => (
+    <label className="label">
+      {label}
+      <input className="input" dir={rtl ? 'rtl' : undefined} maxLength={max} value={banner[key] || ''} onChange={(e) => onChange({ [key]: e.target.value })} />
+    </label>
+  );
+  return (
+    <div className="hb-words">
+      <BannerPreview
+        imageUrl={banner.imageUrl}
+        aspect={aspect}
+        style={banner.style}
+        showButton={showButton}
+        text={{
+          en: { title: banner.titleEn, subtitle: banner.subtitleEn, cta: banner.ctaEn },
+          ar: { title: banner.titleAr, subtitle: banner.subtitleAr, cta: banner.ctaAr },
+        }}
+      />
+      <div className="stack gap-sm">
+        <p className="muted xs">{t("Leave the title empty to show the picture alone. An empty Arabic field shows the English words.")}</p>
+        <div className="form two">
+          {field('titleEn', t("Title (English)"), 60)}
+          {field('titleAr', t("Title (Arabic)"), 60, true)}
+          {field('subtitleEn', t("Subtitle in English (optional)"), 120)}
+          {field('subtitleAr', t("Subtitle in Arabic (optional)"), 120, true)}
+          {field('ctaEn', t("Button text in English (optional)"), 30)}
+          {field('ctaAr', t("Button text in Arabic (optional)"), 30, true)}
+        </div>
+        {!showButton ? <p className="muted xs">{t("The button shows only when the banner opens something.")}</p> : null}
+        <BannerStyleFields value={banner.style} onChange={(style) => onChange({ style })} />
+      </div>
     </div>
   );
 }
@@ -467,6 +513,22 @@ function ProductPicker({ value, onChange, products, vendorName }) {
 }
 
 /** A small phone that sketches the home page, top to bottom. */
+/** Banner in the small phone preview: picture, and the title in its colours. */
+function MiniBanner({ banner }) {
+  const s = bannerStyle(banner.style);
+  const a = (k) => Math.round((s.coverStrength / 100) * k * 255).toString(16).padStart(2, '0');
+  return (
+    <>
+      <img src={banner.imageUrl} alt="" />
+      {banner.titleEn ? (
+        <div className="hb-p-cap" style={{ background: `linear-gradient(to top, ${s.coverColor}${a(1)}, ${s.coverColor}${a(0.18)} 65%, transparent)`, color: s.textColor }}>
+          {banner.titleEn}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function PhonePreview({ blocks, products, vendors, openId, showName }) {
   const photo = (p) => p?.imageUrl || p?.image_url;
   const pickedProducts = (b) => (b.source === 'manual' ? b.productIds.map((id) => products.find((p) => p.id === id)).filter(Boolean) : products.slice(0, 6));
@@ -479,11 +541,11 @@ function PhonePreview({ blocks, products, vendors, openId, showName }) {
           const head = title ? <div className="hb-p-head"><span>{title}</span>{b.seeAll ? <i>{t("See all")}</i> : null}</div> : null;
           let body = null;
           if (b.type === 'banner_slider') {
-            body = <div className="hb-p-banner" style={{ aspectRatio: '3 / 2' }}>{b.banners[0] ? <img src={b.banners[0].imageUrl} alt="" /> : <span>{t("Live ads")}</span>}</div>;
+            body = <div className="hb-p-banner" style={{ aspectRatio: '3 / 2' }}>{b.banners[0] ? <MiniBanner banner={b.banners[0]} /> : <span>{t("Live ads")}</span>}</div>;
           } else if (b.type === 'banner_pair') {
-            body = <div className="hb-p-two">{[0, 1].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[k] ? <img src={b.banners[k].imageUrl} alt="" /> : null}</div>)}</div>;
+            body = <div className="hb-p-two">{[0, 1].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[k] ? <MiniBanner banner={b.banners[k]} /> : null}</div>)}</div>;
           } else if (b.type === 'banner_full') {
-            body = <div className="hb-p-banner" style={{ aspectRatio: '2 / 1' }}>{b.banners[0] ? <img src={b.banners[0].imageUrl} alt="" /> : null}</div>;
+            body = <div className="hb-p-banner" style={{ aspectRatio: '2 / 1' }}>{b.banners[0] ? <MiniBanner banner={b.banners[0]} /> : null}</div>;
           } else if (b.type === 'stores') {
             const list = b.vendorIds.length ? b.vendorIds.map((id) => vendors.find((v) => v.id === id)).filter(Boolean) : vendors.slice(0, 8);
             const lines = b.rows === 2 ? [list.filter((_, i) => i % 2 === 0), list.filter((_, i) => i % 2 === 1)] : [list];

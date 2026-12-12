@@ -15,6 +15,8 @@ import { Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { ImageBox } from '../components/ImageBox.jsx';
 import { useImageCropper } from '../components/ImageCropper.jsx';
+import { BannerPreview, BannerStyleFields } from '../components/BannerStyle.jsx';
+import { DEFAULT_BANNER_STYLE, bannerStyle } from '../lib/bannerStyle.js';
 import { t } from '../i18n/index.js';
 
 const PRICING = { flat: t("Flat fee"), cpm: t("Per 1,000 views"), cpc: t("Per click") };
@@ -33,7 +35,7 @@ const LINK_TYPES = [
 
 const emptyPromo = {
   title: '', subtitle: '', imageUrl: '', cta: '', link: '', sortOrder: 0, location: 'home',
-  titleAr: '', subtitleAr: '', ctaAr: '',
+  titleAr: '', subtitleAr: '', ctaAr: '', style: { ...DEFAULT_BANNER_STYLE },
   startAt: '', endAt: '', priority: 0, vendorId: '', pricingModel: 'flat', rate: 0, budget: 0, active: true,
 };
 
@@ -66,6 +68,7 @@ const promoToForm = (p) => ({
   titleAr: p.title_ar || '',
   subtitleAr: p.subtitle_ar || '',
   ctaAr: p.cta_ar || '',
+  style: bannerStyle(p),
   link: p.link || '',
   sortOrder: p.sort_order ?? p.sortOrder ?? 0,
   location: p.location || 'home',
@@ -157,7 +160,8 @@ export function ContentPage() {
   };
   const savePromo = useMutation({
     mutationFn: () => {
-      const payload = { ...promoForm, startAt: localToUtc(promoForm.startAt), endAt: localToUtc(promoForm.endAt) };
+      const { style, ...rest } = promoForm;
+      const payload = { ...rest, ...bannerStyle(style), startAt: localToUtc(promoForm.startAt), endAt: localToUtc(promoForm.endAt) };
       return editingPromo ? api.patch(`/content/promos/${editingPromo.id}`, payload) : api.post('/content/promos', payload);
     },
     onSuccess: () => {
@@ -438,15 +442,15 @@ export function ContentPage() {
         }
       >
         <p className="eyebrow">{t("Banner")}</p>
-        <ImageBox src={promoForm.imageUrl} alt={t("Banner preview")} rounded={12} style={{ aspectRatio: '16 / 9', width: '100%' }}>
-          {promoForm.title || promoForm.cta ? (
-            <div className="banner-preview-text">
-              {promoForm.title ? <strong>{promoForm.title}</strong> : null}
-              {promoForm.subtitle ? <span>{promoForm.subtitle}</span> : null}
-              {promoForm.cta ? <em>{promoForm.cta}</em> : null}
-            </div>
-          ) : null}
-        </ImageBox>
+        <BannerPreview
+          imageUrl={promoForm.imageUrl}
+          style={promoForm.style}
+          showButton={!!promoForm.link}
+          text={{
+            en: { title: promoForm.title, subtitle: promoForm.subtitle, cta: promoForm.cta },
+            ar: { title: promoForm.titleAr, subtitle: promoForm.subtitleAr, cta: promoForm.ctaAr },
+          }}
+        />
         <div className="row gap-sm" style={{ flexWrap: 'wrap' }}>
           <label className="btn">
             {uploading ? <span className="spinner" /> : <Upload size={15} />} {promoForm.imageUrl ? t("Change image") : t("Upload image")}
@@ -482,6 +486,10 @@ export function ContentPage() {
             <input className="input" dir="rtl" value={promoForm.ctaAr} maxLength={30} placeholder="تسوقي الآن" onChange={(e) => setP({ ctaAr: e.target.value })} />
           </label>
         </div>
+
+        <div className="section-divider" />
+        <p className="eyebrow">{t("Colours")}</p>
+        <BannerStyleFields value={promoForm.style} onChange={(style) => setP({ style })} />
 
         <div className="section-divider" />
         <p className="eyebrow">{t("Where it shows and opens")}</p>

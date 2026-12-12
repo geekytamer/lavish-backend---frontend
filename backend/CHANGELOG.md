@@ -2,6 +2,11 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.20.0 — 2026-12-12
+For dashboard 1.20.0 and app 2.13.0. Older apps keep working (they show the usual white words).
+- **Banner colours.** Ad banners (promos) have `text_color`, `cover_color`, `cover_strength` (0-100) and `button_color` (new columns, added on start). Set with `textColor`, `coverColor`, `coverStrength`, `buttonColor` on POST/PATCH (`#RRGGBB`; anything else = the usual colour). `/content/home` and `/content/promos` send them as `style: {textColor, coverColor, coverStrength, buttonColor}` with the defaults filled in (white words, black cover at 68, white button).
+- **Home page banners** (banner slider, 2 banners, full-width banner) now also keep `subtitleEn`, `subtitleAr`, `ctaEn`, `ctaAr` and the same `style`.
+
 ## 1.19.0 — 2026-12-12
 For dashboard 1.19.0. No app change needed (app 2.12.0 works). Run `npm install` when deploying (new package `pdfkit`). No database changes.
 - **Customers get the phone app only, no emails.** Order placed, preparing, on its way, delivered, cancelled and gift messages go to the app list and as a phone notification (shows even when the app is closed). Customer emails are no longer sent.
