@@ -52,6 +52,7 @@ const vendorNav = [
   { to: '/orders', label: t("Orders"), icon: Receipt },
   { to: '/invoices', label: t("Invoices"), icon: FileText },
   { to: '/payouts', label: t("My payments"), icon: Wallet },
+  { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
   { to: '/vendor/profile', label: t("Store profile"), icon: Store },
 ];
 

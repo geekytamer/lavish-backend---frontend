@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.14.0 — 2026-12-12
+Built on 1.12.0; the WhatsApp update (1.13.0, PR #19) is separate and can be merged before or after.
+- **Show the stock count (store's choice).** Products have `show_stock` true/false (set with `showStock` on `POST`/`PATCH /products`, off by default). When on, the app shows customers how many pieces are left; when off, only "In stock" / "Out of Stock". Other edits keep the choice.
+- **Stores read their reviews.** `GET /reviews` now works for stores too and returns only reviews of their own products. Every review comes with `product_name`, `product_image`, `vendor_id`, `vendor_name`; the answer also has `canDelete` (always true for the admin).
+- **Deleting reviews, with the admin's permission.** New store setting `canDeleteReviews` (admin only, off by default, set with `PATCH /vendors/:id`; a store sending it is ignored; never shown to customers). `DELETE /reviews/:id` works for a store only when it is on and only for reviews of its own products (403 `REVIEW_DELETE_NOT_ALLOWED` / 404 otherwise). The admin can delete any review, as before.
+- Database: new columns `products.show_stock`, `vendors.can_delete_reviews` (both 0). Added automatically; nothing existing changes.
+
 ## 1.12.0 — 2026-12-10
 For app 2.3.0+ (Lavish Look, purple design). Older apps keep working. Built on 1.10.0; the WhatsApp update (1.11.0, PR #17) is separate and can be merged before or after.
 - **No more fixed 5% tax.** Tax is added only for stores the admin turned it on for (`taxEnabled`, `taxRate` % on the store, admin only), on that store's items after its own coupon. Orders return `taxAmount` (0 for most orders). The Thawani page shows "Tax" only when there is some.

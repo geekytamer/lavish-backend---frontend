@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.16.0 (2026-12-12)
+Needs backend 1.14.0.
+- **Product: "Show the stock count in the app"** switch under Price & stock (off by default). On: customers see "Only 3 left"; off: only "In stock" / "Out of Stock".
+- **Stores have a Reviews page** (menu: Reviews) with the reviews of their own products, star filter, search and a product filter. Each product in Products has a speech-bubble button that opens its reviews.
+- **Admin: "Store can delete reviews"** switch in each store's settings (Reviews section, off by default). When on, that store sees a Remove button on its reviews. When off, the store reads them only and sees a note to ask Lavish Look.
+- Admin Reviews page uses the product and store names sent by the server, with the same product filter.
+- Arabic for all new text.
+
 ## 1.15.0 (2026-12-10)
 Needs backend 1.12.0 for the new settings (on an older server they are simply not saved). Pairs with app 2.3.0+.
 

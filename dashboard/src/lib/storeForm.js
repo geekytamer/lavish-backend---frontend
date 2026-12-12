@@ -28,6 +28,7 @@ export function storeToForm(vendor = {}) {
     pickupHours: vendor.fulfillment?.pickupHours || '',
     taxEnabled: !!vendor.taxEnabled,
     taxRate: vendor.tax_rate ?? (vendor.taxEnabled ? vendor.taxRate : ''),
+    canDeleteReviews: !!vendor.canDeleteReviews,
   };
 }
 
@@ -86,6 +87,7 @@ export function storePayload(form, { isAdmin = false } = {}) {
   if (isAdmin) {
     body.taxEnabled = !!form.taxEnabled;
     body.taxRate = form.taxEnabled ? num(form.taxRate) : null;
+    body.canDeleteReviews = !!form.canDeleteReviews;
   }
   return body;
 }

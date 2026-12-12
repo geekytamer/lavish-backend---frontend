@@ -71,6 +71,9 @@ function pickFulfillment(body, existing, { admin }) {
     if (Object.prototype.hasOwnProperty.call(body, 'taxRate')) {
       out.tax_rate = v.isBlank(body.taxRate) ? null : v.number('taxRate', body.taxRate, { min: 0, max: 50 });
     }
+    if (Object.prototype.hasOwnProperty.call(body, 'canDeleteReviews')) {
+      out.can_delete_reviews = bool01('canDeleteReviews', body.canDeleteReviews);
+    }
   }
   return out;
 }

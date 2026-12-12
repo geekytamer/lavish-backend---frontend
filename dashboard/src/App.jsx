@@ -48,6 +48,7 @@ export default function App() {
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/payouts" element={<PayoutsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/reviews" element={<ReviewsPage />} />
 
               {portal === 'store' ? (
               <Route element={<RequireRole roles={['vendor']} />}>
@@ -62,7 +63,6 @@ export default function App() {
                 <Route path="/vendors/:id" element={<VendorProfilePage />} />
                 <Route path="/content" element={<ContentPage />} />
                 <Route path="/coupons" element={<CouponsPage />} />
-                <Route path="/reviews" element={<ReviewsPage />} />
                 <Route path="/users" element={<UsersPage />} />
               </Route>
               ) : null}
