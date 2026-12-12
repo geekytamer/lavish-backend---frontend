@@ -41,7 +41,10 @@ const config = {
   // buyer can still share the gift link from the app. See docs/WHATSAPP_GIFTS.md.
   whatsappToken: process.env.WHATSAPP_TOKEN || "",
   whatsappPhoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
-  whatsappApiVersion: process.env.WHATSAPP_API_VERSION || "v21.0",
+  whatsappApiVersion: process.env.WHATSAPP_API_VERSION || "v24.0",
+  // "meta" (default) or "360dialog" (partner, keeps the number in the phone app too).
+  whatsappProvider: (process.env.WHATSAPP_PROVIDER || "meta").toLowerCase(),
+  whatsapp360Url: (process.env.WHATSAPP_360_URL || "https://waba-v2.360dialog.io").replace(/\/+$/, ""),
   whatsappGiftTemplate: process.env.WHATSAPP_GIFT_TEMPLATE || "lavish_gift",
   whatsappLangEn: process.env.WHATSAPP_GIFT_LANG_EN || "en",
   whatsappLangAr: process.env.WHATSAPP_GIFT_LANG_AR || "ar",
@@ -49,6 +52,16 @@ const config = {
   whatsappGiftLink: (process.env.WHATSAPP_GIFT_LINK || "button").toLowerCase(),
   // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
   giftLinkBase: process.env.GIFT_LINK_BASE || "",
+  // Order updates on WhatsApp (1.18.0): the same order messages the app shows
+  // (placed, preparing, on its way, delivered, cancelled, gift sent) also go to
+  // the customer's WhatsApp number. Needs WHATSAPP_TOKEN too. "off" turns it off.
+  whatsappOrderUpdates: (process.env.WHATSAPP_ORDER_UPDATES || "on").toLowerCase() !== "off",
+  // Store alerts (1.18.0): every store notification also goes to the store's phone.
+  whatsappVendorAlerts: (process.env.WHATSAPP_VENDOR_ALERTS || "on").toLowerCase() !== "off",
+  whatsappVendorLang: (process.env.WHATSAPP_VENDOR_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
+  whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_order_update",
+  // Language for WhatsApp when we don't know the customer's app language.
+  whatsappDefaultLang: (process.env.WHATSAPP_DEFAULT_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   // Payout reminders are checked on this interval (minutes). 0 = off.
   reminderCheckMinutes: Number(process.env.REMINDER_CHECK_MINUTES || 30),
   // Thawani environment. Defaults to the UAT (test) gateway, which is what the
