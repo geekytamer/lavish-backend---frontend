@@ -8,6 +8,9 @@ Two kinds of WhatsApp messages, both off until `WHATSAPP_TOKEN` and
    (order placed, being prepared, on its way, delivered, cancelled, gift sent)
    also go to the customer's mobile on the order (template `lavish_order_update`).
    Guest orders get them too. Turn off with `WHATSAPP_ORDER_UPDATES=off`.
+3. **Store alerts** (1.13.0): every store notification (new order, payouts)
+   also goes to the store's Phone (else Contact number), same template.
+   Turn off with `WHATSAPP_VENDOR_ALERTS=off`; Arabic with `WHATSAPP_VENDOR_LANG=ar`.
 
 
 When a customer sends a gift from the app and the payment goes through, the

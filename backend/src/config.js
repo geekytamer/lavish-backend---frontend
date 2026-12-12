@@ -56,6 +56,9 @@ const config = {
   // (placed, preparing, on its way, delivered, cancelled, gift sent) also go to
   // the customer's WhatsApp number. Needs WHATSAPP_TOKEN too. "off" turns it off.
   whatsappOrderUpdates: (process.env.WHATSAPP_ORDER_UPDATES || "on").toLowerCase() !== "off",
+  // Store alerts (1.13.0): every store notification also goes to the store's phone.
+  whatsappVendorAlerts: (process.env.WHATSAPP_VENDOR_ALERTS || "on").toLowerCase() !== "off",
+  whatsappVendorLang: (process.env.WHATSAPP_VENDOR_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_order_update",
   // Language for WhatsApp when we don't know the customer's app language.
   whatsappDefaultLang: (process.env.WHATSAPP_DEFAULT_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",

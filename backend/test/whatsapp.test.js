@@ -121,3 +121,22 @@ test('360dialog: same message, sent to 360dialog with its API key (coexistence)'
     config.whatsappPhoneNumberId = before.id;
   }
 });
+
+test('stores get their notifications on WhatsApp too (new order), once, on the store phone', async () => {
+  const now = new Date().toISOString();
+  db.run("INSERT INTO vendors (id, name, description, tags, status, phone) VALUES ('v-b', 'Store B', '', '[]', 'active', '9555 6666')");
+  db.run("INSERT INTO products (id, vendor_id, name, price, sizes, colors, stock_quantity) VALUES ('p-b', 'v-b', 'Dress', 20, '[]', '[]', 5)");
+  db.run(`INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at)
+          VALUES ('order-vb', 'vb@t.dev', '', 'Muscat', 20, 'paid', 'paid', ?)`, [now]);
+  db.run("INSERT INTO order_items (order_id, product_id, vendor_id, quantity, line_total, status) VALUES ('order-vb', 'p-b', 'v-b', 1, 20, 'paid')");
+  await notify.orderPaid(db, 'order-vb');
+  await notify.orderPaid(db, 'order-vb');
+  await new Promise((r) => setTimeout(r, 20));
+  const mine = sent.filter((m) => m.body.to === '96895556666');
+  assert.strictEqual(mine.length, 1);
+  const [title, body] = mine[0].body.template.components[0].parameters.map((p) => p.text);
+  assert.match(title, /^New order #/);
+  assert.match(body, /Dress/);
+  const row = db.get("SELECT * FROM whatsapp_messages WHERE to_phone = '+96895556666' OR to_phone = '96895556666'");
+  assert.ok(row && row.order_id === 'order-vb');
+});
