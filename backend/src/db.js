@@ -239,6 +239,18 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
+  // --- 1.20.0: customers follow stores (bell = phone alert for new products) ---
+  db.run(`
+    CREATE TABLE IF NOT EXISTS store_follows (
+      user_id TEXT NOT NULL,
+      vendor_id TEXT NOT NULL,
+      alerts INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      seen_at TEXT,
+      PRIMARY KEY (user_id, vendor_id)
+    );
+  `);
+
   ensureColumns();
   fillArabicNames();
   ensureIndexes();
@@ -257,6 +269,7 @@ function ensureIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON orders(customer_email)',
     'CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)',
     'CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id)',
+    'CREATE INDEX IF NOT EXISTS idx_store_follows_vendor ON store_follows(vendor_id)',
     'CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(audience, user_id, created_at)',
     'CREATE INDEX IF NOT EXISTS idx_notifications_vendor ON notifications(audience, vendor_id, created_at)',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_gift_token ON orders(gift_token) WHERE gift_token IS NOT NULL',
@@ -568,6 +581,8 @@ function ensureColumns() {
     "ALTER TABLE promos ADD COLUMN title_ar TEXT",
     "ALTER TABLE promos ADD COLUMN subtitle_ar TEXT",
     "ALTER TABLE promos ADD COLUMN cta_ar TEXT",
+    // 1.20.0: when followers were last told about this store's new products.
+    "ALTER TABLE vendors ADD COLUMN followers_notified_at TEXT",
   ];
   statements.forEach((sql) => {
     try {

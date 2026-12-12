@@ -1338,4 +1338,9 @@ export default {
   "Text (Arabic)": "النص (بالعربية)",
   "These words are not known and will show as typed: {0}": "هذه الكلمات غير معروفة وستظهر كما كُتبت: {0}",
   "Example": "مثال",
+  "{0} followers": "{0} متابع",
+  "+{0} in the last {1}": "+{0} في آخر {1}",
+  "Followers with the bell on get a phone notification when you add new products.": "المتابعون الذين فعّلوا الجرس يصلهم إشعار على الهاتف عند إضافة منتجات جديدة.",
+  "New products from a store the customer follows": "منتجات جديدة من متجر يتابعه العميل",
+  "store name (in order messages: only when the order has several stores)": "اسم المتجر (في رسائل الطلبات: فقط عندما يحتوي الطلب على عدة متاجر)",
 };

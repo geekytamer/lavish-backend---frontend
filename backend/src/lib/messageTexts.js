@@ -97,6 +97,17 @@ const MESSAGES = [
     },
   },
   {
+    // 1.20.0: to customers who follow a store and keep its bell on.
+    key: 'store_new_products',
+    who: 'customer',
+    vars: ['store', 'count', 'products'],
+    title: { en: '{store} · New in', ar: '{store} · وصل حديثًا' },
+    body: {
+      en: '{count} new piece(s) just landed: {products}. Tap to see them first.',
+      ar: 'وصلت {count} قطعة جديدة: {products}. اضغط لتشاهدها أولًا.',
+    },
+  },
+  {
     key: 'store_new_order',
     who: 'store',
     vars: ['order', 'count', 'amount', 'products', 'gift'],

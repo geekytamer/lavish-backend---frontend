@@ -44,6 +44,7 @@ function serializeVendor(row, req, { full = false } = {}) {
   // Set by the admin: may this store delete reviews of its own products (1.14.0)?
   out.canDeleteReviews = !!row.can_delete_reviews;
   delete out.can_delete_reviews;
+  delete out.followers_notified_at; // internal (1.20.0)
   if (!full) {
     delete out.status_reason;
     delete out.commission_rate; // business terms: admin and the store only

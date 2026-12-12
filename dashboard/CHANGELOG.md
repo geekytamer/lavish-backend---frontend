@@ -1,5 +1,10 @@
 # Dashboard changelog
 
+## 1.20.0 (2026-12-12)
+Needs backend 1.20.0.
+- **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
+- **Messages** page: new customer message "New products from a store the customer follows" (words in English and Arabic).
+
 ## 1.18.0 (2026-12-12)
 Needs backend 1.17.0.
 - **Everything customers see can be written in English and Arabic.** App content & ads: ad campaigns have Title, Subtitle and Button text in English and Arabic; categories and store tags have Name (English) and Name (Arabic). The lists show the Arabic next to the English, and a campaign without an Arabic title says so. (Home page blocks were already in both languages.)

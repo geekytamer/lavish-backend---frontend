@@ -2,6 +2,16 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.20.0 — 2026-12-12
+For app 2.13.0 and dashboard 1.20.0. Older apps keep working (fields are only added). Numbered 1.20.0 because 1.18.0 (WhatsApp, PR #19) and 1.19.0 (other work) are taken; whichever merges later fixes package.json/CHANGELOG/db.js column list.
+- **Customers follow stores.** `POST /vendors/:id/follow { alerts }` (default bell on), `PATCH /vendors/:id/follow { alerts: true|false }` (bell on/off), `DELETE /vendors/:id/follow`, `POST /vendors/:id/follow/seen` (customer opened the store). Customers only; hidden/pending stores give 404. Each answers `{ followerCount, following, alerts }`.
+- `GET /vendors/following` (customer): `{ stores: [{ vendor, alerts, followedAt, newCount }] }`; `newCount` = live products added since the customer last opened the store.
+- `GET /vendors/:id` now has `followerCount`, `following`, `alerts`; `GET /vendors` has `followerCount` (and `following` for a signed-in customer).
+- **"New in" alerts.** Every 2 minutes the server checks for stores with new live products. Once a store has not added anything for 10 minutes, its followers with the bell on get ONE notification ("Atelier Nova · New in: 3 new piece(s) just landed: …"), in the app list and as a phone push (type `store_new_products`, data `vendorId`, `productId` when it is one product). At most one alert per store every 3 hours (later products are in the next one). Settings: `FOLLOW_ALERT_CHECK_MINUTES` (0 = off), `FOLLOW_ALERT_WAIT_MINUTES`, `FOLLOW_ALERT_GAP_HOURS`. Old products are never announced.
+- The words are in the dashboard "Messages" page (`store_new_products`).
+- Store stats (`GET /vendors/:id/stats`) have `followers: { total, withAlerts, newInPeriod }`.
+- Database: new table `store_follows`, new column `vendors.followers_notified_at`. Added automatically; nothing existing changes.
+
 ## 1.17.0 — 2026-12-12
 For dashboard 1.18.0 and app 2.12.0. Older apps keep working (new fields are only added).
 - **Arabic for what the admin writes.** Categories and store tags have `name_ar`; ad banners have `title_ar`, `subtitle_ar`, `cta_ar` (in `/content/home`, `/content/promos`, `/content/categories`, `/content/vendor-tags`). Set with `nameAr` / `titleAr`, `subtitleAr`, `ctaAr` on POST/PATCH. Empty = the app shows the English words. Home page block titles and banners were already in both languages.

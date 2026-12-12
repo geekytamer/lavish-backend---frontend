@@ -119,7 +119,16 @@ function vendorStats(db, vendorId, { days = 30, now = new Date() } = {}) {
   const insights = vendorPeriodInsights(db, vendorId, { days, now, rate, dayList });
   const commission = round3((paidRevenue * rate) / 100);
   const earnings = round3(paidRevenue - commission);
+  // 1.20.0: customers who follow the store (and how many joined in the period).
+  const since = new Date(now.getTime() - days * 86400000).toISOString();
+  const fol = db.get(
+    `SELECT COUNT(*) AS total, SUM(CASE WHEN alerts = 1 THEN 1 ELSE 0 END) AS alerts,
+            SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS recent
+       FROM store_follows WHERE vendor_id = ?`,
+    [since, vendorId],
+  ) || {};
   return {
+    followers: { total: fol.total || 0, withAlerts: fol.alerts || 0, newInPeriod: fol.recent || 0 },
     products: {
       total: p.total || 0, active: p.active || 0, draft: p.draft || 0, hidden: p.hidden || 0,
       outOfStock: p.outOfStock || 0, lowStock: p.lowStock || 0, lowStockThreshold: LOW_STOCK,

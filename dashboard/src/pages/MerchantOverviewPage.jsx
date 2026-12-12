@@ -217,6 +217,13 @@ export function MerchantOverviewPage() {
             </p>
             <h1 className="clamp-2">{vendor?.name ? t("Welcome back, {0}", { 0: vendor.name }) : t("Welcome back")}</h1>
             <p className="muted">{t("Your store's sales, visitors and products. Only paid orders count as sales.")}</p>
+            {s?.followers ? (
+              <p className="row gap-sm wrap" style={{ marginTop: 6 }}>
+                <span className="pill brand"><Users size={13} /> {t("{0} followers", { 0: plain(s.followers.total) })}</span>
+                {s.followers.newInPeriod ? <span className="muted small">{t("+{0} in the last {1}", { 0: plain(s.followers.newInPeriod), 1: periodLabel })}</span> : null}
+                <span className="muted small">{t("Followers with the bell on get a phone notification when you add new products.")}</span>
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="row gap-sm wrap">

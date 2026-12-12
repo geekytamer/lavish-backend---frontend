@@ -21,13 +21,14 @@ const NAMES = {
   gift_sent: t("Gift sent on WhatsApp (buyer)"),
   gift_share: t("Gift link to share (buyer)"),
   store_new_order: t("New order (to the store)"),
+  store_new_products: t("New products from a store the customer follows"),
 };
 
 // What each {word} becomes, with an example for the preview.
 const WORDS = {
   order: { help: t("order number"), en: '#4F2A9C1B', ar: '#4F2A9C1B' },
   total: { help: t("order total"), en: 'OMR 42.000', ar: '42.000 ر.ع' },
-  store: { help: t("store name (only when the order has several stores)"), en: 'Noor Abayas', ar: 'Noor Abayas' },
+  store: { help: t("store name (in order messages: only when the order has several stores)"), en: 'Noor Abayas', ar: 'Noor Abayas' },
   from_store: { help: t("“from Noor Abayas” when the order has several stores, otherwise nothing"), en: ' from Noor Abayas', ar: ' من Noor Abayas' },
   sender: { help: t("name of the person who sent the gift"), en: 'Aisha', ar: 'Aisha' },
   gift_message: { help: t("the gift card message"), en: ' “Happy Eid!”', ar: ' “عيد سعيد!”' },

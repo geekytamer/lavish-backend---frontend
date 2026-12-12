@@ -22,6 +22,8 @@ const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
 const { statement, periodBounds, omanDay } = require('../lib/payouts');
 const texts = require('../lib/messageTexts');
+const config = require('../config');
+const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
 
 const REMINDER_SCHEDULES = ['week', 'month', 'both', 'off'];
 const omr = (n) => `OMR ${Number(n || 0).toFixed(3)}`;
@@ -374,8 +376,61 @@ async function payoutPaid(db, payout) {
   if (emails.length) await email.sendPayoutPaid({ to: emails, vendorName: name, payout });
 }
 
+/**
+ * Followers of a store hear about its new products (1.20.0).
+ *
+ * Products are announced in batches: we wait until the store has not added
+ * anything for `waitMinutes` (so 5 pieces added in one sitting make ONE
+ * notification), and a store alerts its followers at most once every
+ * `gapHours`. Only followers who keep the store's bell on get it.
+ */
+async function runFollowAlerts(db, now = new Date(), {
+  waitMinutes = config.followAlertWaitMinutes,
+  gapHours = config.followAlertGapHours,
+} = {}) {
+  const nowIso = now.toISOString();
+  const sent = [];
+  const vendors = db.all("SELECT id, name, followers_notified_at FROM vendors WHERE status IS NULL OR status = 'active'");
+  for (const vendor of vendors) {
+    const followers = db.all('SELECT user_id FROM store_follows WHERE vendor_id = ? AND alerts = 1', [vendor.id]).map((r) => r.user_id);
+    // No one to tell (or first time we see the store): start counting from now,
+    // so a later follower is never sent a pile of old products.
+    if (!followers.length || !vendor.followers_notified_at) {
+      db.run('UPDATE vendors SET followers_notified_at = ? WHERE id = ?', [nowIso, vendor.id]);
+      continue;
+    }
+    const since = vendor.followers_notified_at;
+    const products = db.all(
+      `SELECT id, name, created_at FROM products WHERE vendor_id = ? AND ${PUBLIC_PRODUCT_SQL} AND created_at > ?
+        ORDER BY created_at ASC`,
+      [vendor.id, since],
+    );
+    if (!products.length) continue;
+    const newest = products[products.length - 1].created_at;
+    if (now - new Date(newest) < waitMinutes * 60000) continue; // still adding
+    if (now - new Date(since) < gapHours * 3600000) continue; // told them recently
+    const count = products.length;
+    const names = products.slice(-3).reverse().map((p) => p.name).filter(Boolean);
+    const msg = texts.render(db, 'store_new_products', {
+      en: { store: vendor.name, count, products: names.join(', ') },
+      ar: { store: vendor.name, count, products: names.join('، ') },
+    });
+    const data = { vendorId: vendor.id, ...(count === 1 ? { productId: products[0].id } : {}), count };
+    followers.forEach((userId) => create(db, {
+      audience: 'customer', userId, type: 'store_new_products',
+      dedupeKey: `follow:${vendor.id}:${newest}:${userId}`,
+      ...msg,
+      data,
+    }));
+    db.run('UPDATE vendors SET followers_notified_at = ? WHERE id = ?', [newest, vendor.id]);
+    sent.push({ vendorId: vendor.id, count, followers: followers.length });
+  }
+  return sent;
+}
+
 module.exports = {
   REMINDER_SCHEDULES,
+  runFollowAlerts,
   create,
   serialize,
   customerUserId,
