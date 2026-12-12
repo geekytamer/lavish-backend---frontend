@@ -186,7 +186,7 @@ async function start() {
     setTimeout(check, 15000);
     setInterval(check, config.reminderCheckMinutes * 60000).unref();
   }
-  // 1.20.0: tell followers about stores' new products (one alert per batch).
+  // 1.21.0: tell followers about stores' new products (one alert per batch).
   if (config.followAlertCheckMinutes > 0) {
     const alerts = () => notify.runFollowAlerts(db).catch((e) => console.error('Follow alerts failed', e?.message || e));
     setInterval(alerts, config.followAlertCheckMinutes * 60000).unref();

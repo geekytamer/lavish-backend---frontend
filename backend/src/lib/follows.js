@@ -1,4 +1,4 @@
-// Customers follow stores (server 1.20.0).
+// Customers follow stores (server 1.21.0).
 //
 // A follower can keep the bell on (a phone notification when the store adds
 // new products) or off (the store stays in their "Following" list only).

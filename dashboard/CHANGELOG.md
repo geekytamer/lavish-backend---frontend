@@ -1,7 +1,7 @@
 # Dashboard changelog
 
-## 1.20.0 (2026-12-12)
-Needs backend 1.20.0.
+## 1.21.0 (2026-12-12)
+Needs backend 1.21.0.
 - **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
 - **Messages** page: new customer message "New products from a store the customer follows" (words in English and Arabic).
 

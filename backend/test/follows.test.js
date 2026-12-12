@@ -1,4 +1,4 @@
-// 1.20.0: customers follow stores and hear about new products.
+// 1.21.0: customers follow stores and hear about new products.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

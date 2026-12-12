@@ -119,7 +119,7 @@ function vendorStats(db, vendorId, { days = 30, now = new Date() } = {}) {
   const insights = vendorPeriodInsights(db, vendorId, { days, now, rate, dayList });
   const commission = round3((paidRevenue * rate) / 100);
   const earnings = round3(paidRevenue - commission);
-  // 1.20.0: customers who follow the store (and how many joined in the period).
+  // 1.21.0: customers who follow the store (and how many joined in the period).
   const since = new Date(now.getTime() - days * 86400000).toISOString();
   const fol = db.get(
     `SELECT COUNT(*) AS total, SUM(CASE WHEN alerts = 1 THEN 1 ELSE 0 END) AS alerts,

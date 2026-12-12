@@ -91,7 +91,7 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
   } else {
     rows = db.all(`SELECT * FROM vendors WHERE ${ACTIVE_VENDOR_SQL}`);
   }
-  // 1.20.0: follower counts, and which stores the signed-in customer follows.
+  // 1.21.0: follower counts, and which stores the signed-in customer follows.
   const counts = follows.followerCounts(db);
   const mine = req.user?.role === 'customer'
     ? new Set(db.all('SELECT vendor_id FROM store_follows WHERE user_id = ?', [req.user.id]).map((r) => r.vendor_id))
@@ -177,7 +177,7 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
   res.status(201).json({ vendor: serializeVendor(created, req, { full: true }), message: 'Vendor created and credentials sent.' });
 }));
 
-// --- 1.20.0: customers follow stores ---------------------------------------
+// --- 1.21.0: customers follow stores ---------------------------------------
 const customerId = (req) => (req.user && req.user.role === 'customer' ? req.user.id : null);
 const publicVendor = (db, id) => db.get(`SELECT * FROM vendors WHERE id = ? AND ${ACTIVE_VENDOR_SQL}`, [id]);
 
@@ -241,7 +241,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   const row = db.get('SELECT * FROM vendors WHERE id = ?', [req.params.id]);
   const full = canSeeFull(req, req.params.id);
   if (!row || (!full && row.status && row.status !== 'active')) return res.status(404).json({ error: 'Vendor not found' });
-  // 1.20.0: follower count for everyone; following/alerts for the signed-in customer.
+  // 1.21.0: follower count for everyone; following/alerts for the signed-in customer.
   const state = follows.followState(db, customerId(req), row.id);
   res.json({ vendor: { ...serializeVendor(row, req, { full }), ...state } });
 }));

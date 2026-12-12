@@ -50,7 +50,7 @@ const config = {
   // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
   giftLinkBase: process.env.GIFT_LINK_BASE || "",
   // Payout reminders are checked on this interval (minutes). 0 = off.
-  // 1.20.0: followers hear about new products once the store has stopped
+  // 1.21.0: followers hear about new products once the store has stopped
   // adding for FOLLOW_ALERT_WAIT_MINUTES, and at most once every FOLLOW_ALERT_GAP_HOURS.
   followAlertCheckMinutes: Number(process.env.FOLLOW_ALERT_CHECK_MINUTES || 2),
   followAlertWaitMinutes: Number(process.env.FOLLOW_ALERT_WAIT_MINUTES || 10),

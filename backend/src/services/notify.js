@@ -377,7 +377,7 @@ async function payoutPaid(db, payout) {
 }
 
 /**
- * Followers of a store hear about its new products (1.20.0).
+ * Followers of a store hear about its new products (1.21.0).
  *
  * Products are announced in batches: we wait until the store has not added
  * anything for `waitMinutes` (so 5 pieces added in one sitting make ONE

@@ -2,8 +2,8 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.20.0 — 2026-12-12
-For app 2.13.0 and dashboard 1.20.0. Older apps keep working (fields are only added). Numbered 1.20.0 because 1.18.0 (WhatsApp, PR #19) and 1.19.0 (other work) are taken; whichever merges later fixes package.json/CHANGELOG/db.js column list.
+## 1.21.0 — 2026-12-12
+For app 2.14.0 and dashboard 1.21.0. Older apps keep working (fields are only added). Numbered 1.21.0 because 1.18.0 (WhatsApp, PR #19), 1.19.0 (notifications) and 1.20.0 (banner words and colours) are taken; whichever merges later fixes package.json/CHANGELOG/db.js column list.
 - **Customers follow stores.** `POST /vendors/:id/follow { alerts }` (default bell on), `PATCH /vendors/:id/follow { alerts: true|false }` (bell on/off), `DELETE /vendors/:id/follow`, `POST /vendors/:id/follow/seen` (customer opened the store). Customers only; hidden/pending stores give 404. Each answers `{ followerCount, following, alerts }`.
 - `GET /vendors/following` (customer): `{ stores: [{ vendor, alerts, followedAt, newCount }] }`; `newCount` = live products added since the customer last opened the store.
 - `GET /vendors/:id` now has `followerCount`, `following`, `alerts`; `GET /vendors` has `followerCount` (and `following` for a signed-in customer).

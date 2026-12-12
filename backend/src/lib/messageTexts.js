@@ -97,7 +97,7 @@ const MESSAGES = [
     },
   },
   {
-    // 1.20.0: to customers who follow a store and keep its bell on.
+    // 1.21.0: to customers who follow a store and keep its bell on.
     key: 'store_new_products',
     who: 'customer',
     vars: ['store', 'count', 'products'],

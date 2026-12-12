@@ -239,7 +239,7 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
-  // --- 1.20.0: customers follow stores (bell = phone alert for new products) ---
+  // --- 1.21.0: customers follow stores (bell = phone alert for new products) ---
   db.run(`
     CREATE TABLE IF NOT EXISTS store_follows (
       user_id TEXT NOT NULL,
@@ -581,7 +581,7 @@ function ensureColumns() {
     "ALTER TABLE promos ADD COLUMN title_ar TEXT",
     "ALTER TABLE promos ADD COLUMN subtitle_ar TEXT",
     "ALTER TABLE promos ADD COLUMN cta_ar TEXT",
-    // 1.20.0: when followers were last told about this store's new products.
+    // 1.21.0: when followers were last told about this store's new products.
     "ALTER TABLE vendors ADD COLUMN followers_notified_at TEXT",
   ];
   statements.forEach((sql) => {
