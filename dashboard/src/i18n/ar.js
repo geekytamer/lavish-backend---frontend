@@ -1338,6 +1338,10 @@ export default {
   "Text (Arabic)": "النص (بالعربية)",
   "These words are not known and will show as typed: {0}": "هذه الكلمات غير معروفة وستظهر كما كُتبت: {0}",
   "Example": "مثال",
+  "{0} followers": "{0} متابع",
+  "+{0} in the last {1}": "+{0} في آخر {1}",
+  "Followers with the bell on get a phone notification when you add new products.": "المتابعون الذين فعّلوا الجرس يصلهم إشعار على الهاتف عند إضافة منتجات جديدة.",
+  "New products from a store the customer follows": "منتجات جديدة من متجر يتابعه العميل",
   // 1.19.0: channels and send to many
   "We paid you (to the store)": "تم الدفع لك (للمتجر)",
   "store name": "اسم المتجر",

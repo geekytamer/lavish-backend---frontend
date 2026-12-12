@@ -11,6 +11,7 @@ const { toRelative } = require('../lib/url');
 const v = require('../lib/validate');
 const { giftOf } = require('../lib/gift');
 const { PRODUCT_COLUMNS } = require('../lib/catalog');
+const follows = require('../lib/follows');
 
 const router = express.Router();
 const resend = new Resend(config.resendApiKey);
@@ -90,7 +91,18 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
   } else {
     rows = db.all(`SELECT * FROM vendors WHERE ${ACTIVE_VENDOR_SQL}`);
   }
-  res.json({ vendors: rows.map((r) => serializeVendor(r, req, { full: canSeeFull(req, r.id) })) });
+  // 1.21.0: follower counts, and which stores the signed-in customer follows.
+  const counts = follows.followerCounts(db);
+  const mine = req.user?.role === 'customer'
+    ? new Set(db.all('SELECT vendor_id FROM store_follows WHERE user_id = ?', [req.user.id]).map((r) => r.vendor_id))
+    : null;
+  res.json({
+    vendors: rows.map((r) => ({
+      ...serializeVendor(r, req, { full: canSeeFull(req, r.id) }),
+      followerCount: counts[r.id] || 0,
+      ...(mine ? { following: mine.has(r.id) } : {}),
+    })),
+  });
 }));
 
 router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
@@ -165,12 +177,73 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
   res.status(201).json({ vendor: serializeVendor(created, req, { full: true }), message: 'Vendor created and credentials sent.' });
 }));
 
+// --- 1.21.0: customers follow stores ---------------------------------------
+const customerId = (req) => (req.user && req.user.role === 'customer' ? req.user.id : null);
+const publicVendor = (db, id) => db.get(`SELECT * FROM vendors WHERE id = ? AND ${ACTIVE_VENDOR_SQL}`, [id]);
+
+/** The signed-in customer's followed stores, newest follow first. */
+router.get('/following', requireAuth(['customer']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const rows = db.all(
+    `SELECT f.alerts, f.created_at AS followed_at, f.seen_at, v.* FROM store_follows f
+       JOIN vendors v ON v.id = f.vendor_id
+      WHERE f.user_id = ? AND (v.status IS NULL OR v.status = 'active')
+      ORDER BY datetime(f.created_at) DESC`,
+    [req.user.id],
+  );
+  const counts = follows.followerCounts(db);
+  res.json({
+    stores: rows.map((r) => ({
+      vendor: { ...serializeVendor(r, req), followerCount: counts[r.id] || 0 },
+      alerts: Boolean(r.alerts),
+      followedAt: r.followed_at,
+      newCount: follows.newProductCount(db, r.id, r.seen_at || r.followed_at),
+    })),
+  });
+}));
+
+function sendFollowState(req, res) {
+  const db = req.app.locals.db;
+  res.json(follows.followState(db, req.user.id, req.params.id));
+}
+
+/** Follow a store. Body `{ alerts: true|false }` (default true = bell on). */
+router.post('/:id/follow', requireAuth(['customer']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  if (!publicVendor(db, req.params.id)) return res.status(404).json({ error: 'Vendor not found' });
+  const alerts = req.body && req.body.alerts != null ? bool01('alerts', req.body.alerts) === 1 : undefined;
+  follows.follow(db, req.user.id, req.params.id, { alerts });
+  sendFollowState(req, res);
+}));
+
+/** Turn the bell on or off for a followed store (follows it if needed). */
+router.patch('/:id/follow', requireAuth(['customer']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  if (!publicVendor(db, req.params.id)) return res.status(404).json({ error: 'Vendor not found' });
+  const alerts = bool01('alerts', req.body && req.body.alerts);
+  follows.follow(db, req.user.id, req.params.id, { alerts: alerts === 1 });
+  sendFollowState(req, res);
+}));
+
+router.delete('/:id/follow', requireAuth(['customer']), v.handle(async (req, res) => {
+  follows.unfollow(req.app.locals.db, req.user.id, req.params.id);
+  sendFollowState(req, res);
+}));
+
+/** The customer opened the store: its products are no longer "new". */
+router.post('/:id/follow/seen', requireAuth(['customer']), v.handle(async (req, res) => {
+  follows.markSeen(req.app.locals.db, req.user.id, req.params.id);
+  res.json({ ok: true });
+}));
+
 router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const row = db.get('SELECT * FROM vendors WHERE id = ?', [req.params.id]);
   const full = canSeeFull(req, req.params.id);
   if (!row || (!full && row.status && row.status !== 'active')) return res.status(404).json({ error: 'Vendor not found' });
-  res.json({ vendor: serializeVendor(row, req, { full }) });
+  // 1.21.0: follower count for everyone; following/alerts for the signed-in customer.
+  const state = follows.followState(db, customerId(req), row.id);
+  res.json({ vendor: { ...serializeVendor(row, req, { full }), ...state } });
 }));
 
 router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {

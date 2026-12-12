@@ -26,6 +26,7 @@ const NAMES = {
   gift_sent: t("Gift sent on WhatsApp (buyer)"),
   gift_share: t("Gift link to share (buyer)"),
   store_new_order: t("New order (to the store)"),
+  store_new_products: t("New products from a store the customer follows"),
   store_payout_paid: t("We paid you (to the store)"),
 };
 
