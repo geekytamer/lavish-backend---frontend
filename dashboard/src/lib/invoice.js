@@ -1,3 +1,4 @@
+import { llMarkSvg } from './llMark.js';
 import { formatCurrencyStr, formatDateTime, shortId } from './formatters.jsx';
 import { getLang, isRTL, t } from '../i18n/index.js';
 
@@ -20,11 +21,17 @@ export const paymentLabel = (s) => {
  */
 export function invoiceTotals(order, isAdmin) {
   const itemsTotal = order.itemsTotal ?? (order.items || []).reduce((s, it) => s + (Number(it.line_total) || 0), 0);
-  if (!isAdmin) return { lines: [[t("Items"), itemsTotal]], total: order.amount ?? itemsTotal };
+  if (!isAdmin) {
+    // A store's part: its items, plus its own delivery fee and tax when it has them.
+    const lines = [[t("Items"), itemsTotal]];
+    if (Number(order.ownDeliveryFee)) lines.push([t("Delivery fee"), Number(order.ownDeliveryFee)]);
+    if (Number(order.ownTax)) lines.push([t("Tax"), Number(order.ownTax)]);
+    return { lines, total: order.amount ?? itemsTotal };
+  }
   const lines = [[t("Subtotal"), itemsTotal]];
   if (Number(order.discount_amount)) lines.push([t('Discount') + (order.coupon_code ? ` (${order.coupon_code})` : ''), -Number(order.discount_amount)]);
   if (Number(order.tax_amount)) lines.push([t("Tax"), Number(order.tax_amount)]);
-  if (order.shipping_fee != null) lines.push([t("Shipping"), Number(order.shipping_fee) || 0]);
+  if (order.shipping_fee != null) lines.push([t("Delivery"), Number(order.shipping_fee) || 0]);
   return { lines, total: Number(order.total) || 0 };
 }
 
@@ -36,7 +43,7 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
   const rows = (order.items || [])
     .map(
       (it) => `<tr>
-        <td>${esc(it.product_name)}${[it.color, it.size].filter(Boolean).length ? `<div class="muted">${esc([it.color, it.size].filter(Boolean).join(' / '))}</div>` : ''}</td>
+        <td>${esc(it.product_name)}${[it.color, it.size].filter(Boolean).length ? `<div class="muted">${esc([it.color, it.size].filter(Boolean).join(' / '))}</div>` : ''}${it.note ? `<div class="muted">${esc(t('Customer note:'))} “${esc(it.note)}”</div>` : ''}</td>
         <td class="num">${esc(it.quantity)}</td>
         <td class="num">${esc(formatCurrencyStr(it.line_total))}</td>
       </tr>`,
@@ -49,7 +56,7 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
 <style>
   body{font-family:'IBM Plex Sans Arabic',-apple-system,'Segoe UI',Roboto,sans-serif;color:#14141a;margin:0;padding:40px;font-size:14px}
   .head{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #14141a;padding-bottom:18px;margin-bottom:24px}
-  .brand{font-size:22px;font-weight:800;letter-spacing:-.02em}.brand span{color:#fd3a69}
+  .brand{font-size:22px;font-weight:800;letter-spacing:-.02em}.brand span{color:#9255c8}
   h2{margin:0 0 4px;font-size:20px}.muted{color:#6b6b78;font-size:12px}
   .grid{display:flex;gap:40px;margin-bottom:24px;flex-wrap:wrap}.grid div{min-width:180px}
   .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b6b78;margin-bottom:4px}
@@ -60,14 +67,14 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
   .paid{background:#ecfdf3;color:#166534}.foot{margin-top:40px;color:#6b6b78;font-size:12px}
   @media print{body{padding:0}}
 </style></head><body>
-<div class="head"><div><div class="brand">Lavish<span>.</span></div><div class="muted">${esc(storeName || 'lavishlook.app')}</div></div>
+<div class="head"><div><div class="brand">${llMarkSvg(30)} Lavish <span>Look</span></div><div class="muted">${esc(storeName || 'lavishlook.app')}</div></div>
 <div style="text-align:end"><h2>${t('Invoice')}</h2><div>${esc(invoiceNumber(order.id))}</div><div class="muted">${t('Order')} ${esc(order.id)}</div>
 <div class="muted">${esc(formatDateTime(order.created_at))}</div><div style="margin-top:6px"><span class="status ${order.payment_status === 'paid' ? 'paid' : ''}">${esc(paymentLabel(order.payment_status))}</span></div></div></div>
 <div class="grid"><div><div class="label">${t('Bill to')}</div>${esc(order.customer_email || '—')}<br>${esc(order.customer_phone || '')}</div>
 <div><div class="label">${t('Ship to')}</div>${esc(order.shipping_address || '—')}</div></div>
 <table><thead><tr><th>${t('Item')}</th><th class="num">${t('Qty')}</th><th class="num">${t('Amount')}</th></tr></thead><tbody>${rows}</tbody>
 <tfoot>${totalRows}<tr class="grand"><td colspan="2">${t('Total')}</td><td class="num">${esc(formatCurrencyStr(total))}</td></tr></tfoot></table>
-<div class="foot">${t('Thank you for shopping with Lavish.')}</div>
+<div class="foot">${t('Thank you for shopping with Lavish Look.')}</div>
 </body></html>`);
   win.document.close();
   openPrintDialog(win);
@@ -126,7 +133,7 @@ export function printStatement(data, { periodLabel } = {}) {
 <style>
   body{font-family:'IBM Plex Sans Arabic',-apple-system,'Segoe UI',Roboto,sans-serif;color:#14141a;margin:0;padding:40px;font-size:13px}
   .head{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #14141a;padding-bottom:18px;margin-bottom:20px}
-  .brand{font-size:22px;font-weight:800}.brand span{color:#fd3a69}h2{margin:0 0 4px;font-size:20px}h3{margin:24px 0 8px;font-size:15px}
+  .brand{font-size:22px;font-weight:800}.brand span{color:#9255c8}h2{margin:0 0 4px;font-size:20px}h3{margin:24px 0 8px;font-size:15px}
   .muted{color:#6b6b78;font-size:11px}
   table{width:100%;border-collapse:collapse}th{text-align:start;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#6b6b78;border-bottom:1px solid #ddd;padding:6px 4px}
   td{padding:8px 4px;border-bottom:1px solid #eee;vertical-align:top}.num{text-align:end;white-space:nowrap}
@@ -135,7 +142,7 @@ export function printStatement(data, { periodLabel } = {}) {
   .sum .grand{font-weight:800;font-size:16px;border-top:2px solid #14141a;padding-top:8px;margin-top:4px}
   @media print{body{padding:0}}
 </style></head><body>
-<div class="head"><div><div class="brand">Lavish<span>.</span></div><div class="muted">lavishlook.app</div></div>
+<div class="head"><div><div class="brand">${llMarkSvg(30)} Lavish <span>Look</span></div><div class="muted">lavishlook.app</div></div>
 <div style="text-align:end"><h2>${t('Payout statement')}</h2><div><strong>${esc(data.vendor?.name)}</strong></div><div class="muted">${esc(periodLabel || '')}</div>
 <div class="muted">${t('Commission')}: ${esc(data.vendor?.commissionRate)}%</div></div></div>
 <table><thead>${head}</thead><tbody>${orderRows(data.orders || []) || `<tr><td colspan="7" class="muted">${t('No paid orders in this period.')}</td></tr>`}</tbody></table>

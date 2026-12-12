@@ -3,7 +3,7 @@ const { v4: uuid } = require('uuid');
 const { requireAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
 const { serializeVendor, serializeProduct } = require('../lib/serialize');
-const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
+const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('../lib/catalog');
 const { estimateSpend, derivePromoStatus, isServable } = require('../lib/ads');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 const { getSetting, setSetting } = require('../lib/settings');
@@ -80,7 +80,7 @@ function featuredVendors(db, req, { all = false } = {}) {
 
 function featuredProducts(db, req, { all = false } = {}) {
   return db
-    .all(`SELECT * FROM products WHERE is_featured = 1${all ? '' : ` AND ${PUBLIC_PRODUCT_SQL}`} ORDER BY featured_order ASC`)
+    .all(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE is_featured = 1${all ? '' : ` AND ${PUBLIC_PRODUCT_SQL}`} ORDER BY featured_order ASC`)
     .map((row) => serializeProduct(row, req));
 }
 

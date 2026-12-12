@@ -2,10 +2,22 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.11.0 — 2026-12-10
+## 1.13.0 — 2026-12-12
+WhatsApp order updates (first made as 1.11.0 in PR #17, now on top of 1.12.0).
 - **Order updates on WhatsApp.** The same messages the app shows the customer (order placed, being prepared, on its way, delivered, cancelled, "your gift is on its way") are also sent from the Lavish Look WhatsApp number to the mobile on the order, in the customer's app language. Guest orders too. Template `lavish_order_update` (body `{{1}}` title, `{{2}}` message), see `docs/WHATSAPP_GIFTS.md`. Off until `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set; `WHATSAPP_ORDER_UPDATES=off` turns only this part off.
 - Each WhatsApp message is sent once and saved in the new `whatsapp_messages` table (sent/failed and Meta's reason).
 - Phone push (Firebase): the server account was missing the "Firebase Cloud Messaging API Admin" role in Google Cloud, so every push was refused (403). Fixed in Google Cloud on 2026-12-10, no code change.
+
+## 1.12.0 — 2026-12-10
+For app 2.3.0+ (Lavish Look, purple design). Older apps keep working. Built on 1.10.0; the WhatsApp update (1.11.0, PR #17) is separate and can be merged before or after.
+- **No more fixed 5% tax.** Tax is added only for stores the admin turned it on for (`taxEnabled`, `taxRate` % on the store, admin only), on that store's items after its own coupon. Orders return `taxAmount` (0 for most orders). The Thawani page shows "Tax" only when there is some.
+- **Pickup or delivery per store.** Stores (and the admin) set `fulfillment: { delivery, pickup, deliveryFee, freeDeliveryOver, deliveryEta, pickupAddress, pickupHours }` with `PATCH /vendors/:id`; every store is returned with it (`deliveryFee` defaults to 1.5 when empty). `POST /orders` takes `fulfillment: { "<vendorId>": "pickup" | "delivery" }` (a store left out gets delivery when it offers it). The order returns `shippingAmount` (sum of the stores' delivery fees, 0 for pickup, 0 when over the store's free-delivery amount), `fulfillment` per store (mode, fee, tax, pickup address/hours) and each `vendorReceipts[id]` has `fulfillment`, `deliveryFee`, `taxAmount`. A store that does not offer the chosen way answers 400 `field: "fulfillment"`. Without `fulfillment` (older apps) the old flat `shippingOption` fee is used, as before.
+- **Money split:** a store's own delivery fee and its tax are paid to that store with its sales (commission is only on sales). The older flat fee stays with Lavish. Payout statements and the order split show `delivery` and `tax`.
+- **Customer notes.** Products have `allow_notes` (true/false, set with `allowNotes`). Order items take `note` (max 300) and save it only when the product allows notes; it comes back on the order for the customer, the store and the admin.
+- **Sold out by the store.** Products have `sold_out` (`soldOut`) and `sold_out_sizes` (`soldOutSizes`, only sizes the product has). Every product now has `in_stock` true/false. Customers see `stock_quantity` 0 for a sold-out product (the store and admin still see the real count). Ordering a sold-out product or size answers 400.
+- **`sold`** on every product: pieces sold in paid orders (cancelled lines not counted), for the app's Best-selling sort.
+- **Product names at most 40 characters** (an Arabic letter or emoji counts as one). Older longer names can stay until the name is changed.
+- Database: new columns `vendors.offers_delivery`, `offers_pickup`, `delivery_fee`, `free_delivery_over`, `delivery_eta`, `pickup_address`, `pickup_hours`, `tax_enabled`, `tax_rate`; `products.allow_notes`, `sold_out`, `sold_out_sizes`; `orders.fulfillment`; `order_items.note`, `delivery_share`, `tax_share`. Added automatically; nothing existing changes, and existing stores start as "delivery only, standard fee, no tax".
 
 ## 1.10.0 — 2026-12-08
 - **Send as a gift.** `POST /orders` takes an optional `gift: { recipientName, recipientPhone, message?, senderName?, hidePrices?, lang? }`. The order is delivered to the recipient (the address on the order is theirs); `message` max 300, names max 60. Mobile numbers are saved as `+968XXXXXXXX` (local 8-digit Omani mobiles get +968; other countries need their code). A bad gift answers `400 { field: "gift.recipientName" | "gift.recipientPhone" | "gift.message" }`. `senderName` defaults to the account name, `hidePrices` to true.

@@ -20,6 +20,7 @@ import { t } from '../i18n/index.js';
 
 function StockPill({ product }) {
   const stock = stockOf(product);
+  if (product.sold_out) return <span className="pill danger">{t("Sold out")}</span>;
   if (stock <= 0) return <span className="pill danger">{t("Out of stock")}</span>;
   if (stock < LOW_STOCK) return <span className="pill amber">{stock} {t("left")}</span>;
   return <span className="pill success">{stock} {t("in stock")}</span>;
@@ -124,6 +125,9 @@ export function ProductsPage() {
         colors: form.colors.map((c) => c.name),
         colorSwatches: form.colors.filter((c) => c.hex).map((c) => ({ name: c.name, hex: c.hex })),
         tags: form.tags,
+        allowNotes: !!form.allowNotes,
+        soldOut: !!form.soldOut,
+        soldOutSizes: (form.soldOutSizes || []).filter((s) => form.sizes.includes(s)),
       };
       return editing ? api.patch(`/products/${editing.id}`, payload) : api.post('/products', payload);
     },

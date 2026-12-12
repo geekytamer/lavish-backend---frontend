@@ -22,6 +22,7 @@ import { version as appVersion } from '../../package.json';
 import { t } from '../i18n/index.js';
 import { LanguageToggle } from './LanguageToggle.jsx';
 import { NotificationBell } from './NotificationBell.jsx';
+import { LLMark } from './LLMark.jsx';
 
 const adminNav = [
   { section: t("Overview") },
@@ -89,16 +90,16 @@ export default function Layout() {
   const title = path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
 
   useEffect(() => {
-    document.title = t("{0} · Lavish {1}", { 0: title, 1: isAdmin ? t("Admin") : t("Merchant") });
+    document.title = t("{0} · Lavish Look {1}", { 0: title, 1: isAdmin ? t("Admin") : t("Merchant") });
   }, [title, isAdmin]);
 
   return (
     <div className="app-shell">
       <aside className={`sidebar ${navOpen ? 'open' : ''}`} aria-label={t("Main navigation")}>
         <Link to="/" className="brand">
-          <div className="brand-mark">L</div>
+          <div className="brand-mark"><LLMark size={40} first="#ffffff" second="#C7A2F0" /></div>
           <div style={{ minWidth: 0 }}>
-            <div className="brand-title">{t("Lavish")}</div>
+            <div className="brand-title">{t("Lavish Look")}</div>
             <div className="brand-subtitle">{isAdmin ? t("Super admin") : t("Merchant dashboard")}</div>
           </div>
         </Link>

@@ -1,10 +1,10 @@
-# WhatsApp from the Lavish Look number (server 1.10.0 gifts, 1.11.0 order updates)
+# WhatsApp from the Lavish Look number (server 1.10.0 gifts, 1.13.0 order updates)
 
 Two kinds of WhatsApp messages, both off until `WHATSAPP_TOKEN` and
 `WHATSAPP_PHONE_NUMBER_ID` are set:
 
 1. **Gifts** (1.10.0): the person receiving a gift is told (template `lavish_gift`).
-2. **Order updates** (1.11.0): the same messages the app shows the customer
+2. **Order updates** (1.13.0): the same messages the app shows the customer
    (order placed, being prepared, on its way, delivered, cancelled, gift sent)
    also go to the customer's mobile on the order (template `lavish_order_update`).
    Guest orders get them too. Turn off with `WHATSAPP_ORDER_UPDATES=off`.
@@ -87,7 +87,7 @@ The message language follows the app language of the buyer at checkout.
 When the buyer leaves the message empty `{{3}}` is "🎁"; when there is no
 sender name it is "someone special" / "شخص يحبك".
 
-## 2b. The order update template (1.11.0)
+## 2b. The order update template (1.13.0)
 
 WhatsApp Manager → **Message templates → Create template**:
 

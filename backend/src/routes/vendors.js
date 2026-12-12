@@ -10,6 +10,7 @@ const { vendorStats } = require('../lib/stats');
 const { toRelative } = require('../lib/url');
 const v = require('../lib/validate');
 const { giftOf } = require('../lib/gift');
+const { PRODUCT_COLUMNS } = require('../lib/catalog');
 
 const router = express.Router();
 const resend = new Resend(config.resendApiKey);
@@ -34,6 +35,43 @@ function pickProfileFields(body) {
   Object.entries(PROFILE_FIELDS).forEach(([key, validate]) => {
     if (Object.prototype.hasOwnProperty.call(body, key)) out[key] = validate(body[key]);
   });
+  return out;
+}
+
+// Pickup / delivery (store or admin) and tax (admin only). Accepts the app's
+// shape `fulfillment: { pickup, delivery, deliveryFee, freeDeliveryOver,
+// deliveryEta, pickupAddress, pickupHours }` and `taxEnabled`, `taxRate`.
+const bool01 = (field, val) => {
+  if (val === true || val === 1 || val === '1' || val === 'true') return 1;
+  if (val === false || val === 0 || val === '0' || val === 'false') return 0;
+  throw new v.ValidationError(field, `${field} must be true or false`);
+};
+const money = (field, val) => (v.isBlank(val) ? null : v.number(field, val, { min: 0, max: 1000 }));
+const FULFILLMENT_FIELDS = {
+  delivery: ['offers_delivery', (val) => bool01('delivery', val)],
+  pickup: ['offers_pickup', (val) => bool01('pickup', val)],
+  deliveryFee: ['delivery_fee', (val) => money('deliveryFee', val)],
+  freeDeliveryOver: ['free_delivery_over', (val) => money('freeDeliveryOver', val)],
+  deliveryEta: ['delivery_eta', (val) => v.text('deliveryEta', val, 60)],
+  pickupAddress: ['pickup_address', (val) => v.text('pickupAddress', val, 300)],
+  pickupHours: ['pickup_hours', (val) => v.text('pickupHours', val, 120)],
+};
+
+function pickFulfillment(body, existing, { admin }) {
+  const out = {};
+  const f = body.fulfillment && typeof body.fulfillment === 'object' ? body.fulfillment : {};
+  Object.entries(FULFILLMENT_FIELDS).forEach(([key, [column, validate]]) => {
+    if (Object.prototype.hasOwnProperty.call(f, key)) out[column] = validate(f[key]);
+  });
+  const delivery = out.offers_delivery ?? (existing ? (existing.offers_delivery ?? 1) : 1);
+  const pickup = out.offers_pickup ?? (existing ? (existing.offers_pickup ?? 0) : 0);
+  if (!delivery && !pickup) throw new v.ValidationError('fulfillment', 'Choose delivery, pickup or both');
+  if (admin) {
+    if (Object.prototype.hasOwnProperty.call(body, 'taxEnabled')) out.tax_enabled = bool01('taxEnabled', body.taxEnabled);
+    if (Object.prototype.hasOwnProperty.call(body, 'taxRate')) {
+      out.tax_rate = v.isBlank(body.taxRate) ? null : v.number('taxRate', body.taxRate, { min: 0, max: 50 });
+    }
+  }
   return out;
 }
 
@@ -68,6 +106,7 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
   const { email: _loginEmail, ...profileBody } = body;
   if (body.contact_email !== undefined) profileBody.email = body.contact_email;
   const profile = pickProfileFields(profileBody);
+  const fulfillment = pickFulfillment(body, null, { admin: true });
 
   const db = req.app.locals.db;
   if (db.get('SELECT id FROM users WHERE lower(email) = ?', [loginEmail])) {
@@ -91,6 +130,9 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
         profile.contact_number ?? null, profile.phone ?? null, profile.email ?? null, profile.location_text ?? null,
         profile.latitude ?? null, profile.longitude ?? null, profile.instagram ?? null],
     );
+    Object.entries(fulfillment).forEach(([column, value]) => {
+      exec(`UPDATE vendors SET ${column} = ? WHERE id = ?`, [value, vendorId]); // columns from FULFILLMENT_FIELDS
+    });
     exec(
       'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [userId, loginEmail, hashedPassword, 'vendor', vendorId, now, 'active'],
@@ -144,6 +186,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   // Vendors may not set their own rating.
   const ratingVal = isVendor || rating == null ? null : v.number('rating', rating, { min: 0, max: 5 });
   const profile = pickProfileFields(body);
+  Object.assign(profile, pickFulfillment(body, existing, { admin: !isVendor }));
 
   const sets = [
     'name = COALESCE(?, name)', 'description = COALESCE(?, description)', 'rating = COALESCE(?, rating)',
@@ -156,7 +199,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
     new Date().toISOString(),
   ];
   Object.entries(profile).forEach(([key, value]) => {
-    sets.push(`${key} = ?`); // keys come from the PROFILE_FIELDS allowlist
+    sets.push(`${key} = ?`); // keys come from the PROFILE_FIELDS / FULFILLMENT_FIELDS allowlists
     params.push(value);
   });
   params.push(req.params.id);
@@ -206,7 +249,7 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
     `SELECT oi.*,
             o.customer_email, o.customer_phone, o.shipping_address, o.created_at,
             o.status as order_status, o.payment_status, o.total as order_total,
-            o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices,
+            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices,
             p.name as product_name, p.sku as product_sku, p.description as product_description, p.image_url as product_image_url
        FROM order_items oi
        JOIN orders o ON oi.order_id = o.id
@@ -229,6 +272,13 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
         shipping_address: row.shipping_address,
         // Gift: deliver to the recipient, add the card message, no prices in the box.
         gift: giftOf(row, { withToken: false }),
+        // This store's part only: pickup or delivery, its delivery fee and tax.
+        fulfillment: (() => {
+          let all = {};
+          try { all = JSON.parse(row.order_fulfillment || '{}') || {}; } catch (e) { all = {}; }
+          const mine = all[req.params.id] || {};
+          return { mode: mine.mode || 'delivery', deliveryFee: Number(mine.fee) || 0, taxAmount: Number(mine.tax) || 0 };
+        })(),
         items: [],
         subtotal: 0,
       };
@@ -244,6 +294,7 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
       color: row.color,
       size: row.size,
       line_total: row.line_total,
+      note: row.note || null,
       status: row.status,
     });
     grouped[orderId].subtotal += row.line_total || 0;
@@ -274,7 +325,7 @@ router.get('/:id/profile', requireAuth(['admin', 'vendor']), requireOwner, v.han
   const vendorId = req.params.id;
   const vendor = serializeVendor(db.get('SELECT * FROM vendors WHERE id = ?', [vendorId]), req, { full: true });
   if (!vendor) return res.status(404).json({ error: 'Not found' });
-  const products = db.all('SELECT * FROM products WHERE vendor_id = ?', [vendorId]).map((p) => serializeProduct(p, req));
+  const products = db.all(`SELECT ${PRODUCT_COLUMNS} FROM products WHERE vendor_id = ?`, [vendorId]).map((p) => serializeProduct(p, req));
   const receipts = receiptsFor(db, vendorId);
   const payouts = db.all('SELECT * FROM payouts WHERE vendor_id = ? ORDER BY datetime(created_at) DESC', [vendorId]);
   // Kept as before (all receipts) for dashboard compatibility; paid-only

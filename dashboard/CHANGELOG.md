@@ -1,5 +1,21 @@
 # Dashboard changelog
 
+## 1.15.0 (2026-12-10)
+Needs backend 1.12.0 for the new settings (on an older server they are simply not saved). Pairs with app 2.3.0+.
+
+**Lavish Look design, like the app**
+- Name "Lavish Look" and the LL frame logo (sidebar, sign-in pages, printed invoices, browser tab icon).
+- Black and purple (#9255C8) instead of pink: buttons, links, the open page in the menu, switches, focus rings and charts. Prices and links in #7A3FB4.
+- The app's fonts: Bodoni Moda for page titles (Amiri in Arabic), Manrope for text (IBM Plex Sans Arabic in Arabic).
+- Rounded pill buttons, black-to-purple sidebar header and sign-in panel. Same for the admin and the store dashboards, in English and Arabic.
+
+**New settings for the new app**
+- Product form: the name has a live counter and stops at 40 letters; an "Available / Sold out" switch; tap a size to mark only that size sold out; an "Allow customer notes" switch.
+- Store profile: "Delivery & pickup" (delivery on/off, pickup on/off, delivery fee, free delivery from an amount, delivery time, pickup address and hours). Store owners and the admin can change it.
+- Store profile, admin only: "This store charges tax (VAT)" with the tax %. Stores see whether tax is on.
+- Orders: each item shows the customer's note in a purple box (also on the printed invoice); the order shows "Delivery" or "Customer picks up" per store with its delivery fee and tax. A store's invoice now adds its own delivery fee and tax to its items. The money split shows "Delivery + tax" per store.
+- Products list: "Sold out" tag on products the store switched off.
+
 ## 1.14.0 (2026-12-08)
 Works with backend 1.10.0 (older servers simply show no gifts). Pairs with app 1.8.0+11.
 

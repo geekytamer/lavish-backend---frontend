@@ -226,7 +226,7 @@ db.run = (sql) => db.exec(sql);
       updated_at TEXT NOT NULL
     );
   `);
-  // WhatsApp messages sent to customers (1.11.0): each one once, with Meta's answer.
+  // WhatsApp messages sent to customers (1.13.0): each one once, with Meta's answer.
   db.run(`
     CREATE TABLE IF NOT EXISTS whatsapp_messages (
       id TEXT PRIMARY KEY,
@@ -536,6 +536,23 @@ function ensureColumns() {
     "ALTER TABLE orders ADD COLUMN gift_token TEXT",
     "ALTER TABLE orders ADD COLUMN gift_notified_at TEXT",
     "ALTER TABLE orders ADD COLUMN gift_whatsapp_status TEXT",
+    // --- 1.12.0: pickup/delivery + tax per store, customer notes, sold out ---
+    "ALTER TABLE vendors ADD COLUMN offers_delivery INTEGER DEFAULT 1",
+    "ALTER TABLE vendors ADD COLUMN offers_pickup INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN delivery_fee REAL",
+    "ALTER TABLE vendors ADD COLUMN free_delivery_over REAL",
+    "ALTER TABLE vendors ADD COLUMN delivery_eta TEXT",
+    "ALTER TABLE vendors ADD COLUMN pickup_address TEXT",
+    "ALTER TABLE vendors ADD COLUMN pickup_hours TEXT",
+    "ALTER TABLE vendors ADD COLUMN tax_enabled INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN tax_rate REAL",
+    "ALTER TABLE products ADD COLUMN allow_notes INTEGER DEFAULT 0",
+    "ALTER TABLE products ADD COLUMN sold_out INTEGER DEFAULT 0",
+    "ALTER TABLE products ADD COLUMN sold_out_sizes TEXT",
+    "ALTER TABLE orders ADD COLUMN fulfillment TEXT",
+    "ALTER TABLE order_items ADD COLUMN note TEXT",
+    "ALTER TABLE order_items ADD COLUMN delivery_share REAL DEFAULT 0",
+    "ALTER TABLE order_items ADD COLUMN tax_share REAL DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {

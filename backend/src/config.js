@@ -49,7 +49,7 @@ const config = {
   whatsappGiftLink: (process.env.WHATSAPP_GIFT_LINK || "button").toLowerCase(),
   // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
   giftLinkBase: process.env.GIFT_LINK_BASE || "",
-  // Order updates on WhatsApp (1.11.0): the same order messages the app shows
+  // Order updates on WhatsApp (1.13.0): the same order messages the app shows
   // (placed, preparing, on its way, delivered, cancelled, gift sent) also go to
   // the customer's WhatsApp number. Needs WHATSAPP_TOKEN too. "off" turns it off.
   whatsappOrderUpdates: (process.env.WHATSAPP_ORDER_UPDATES || "on").toLowerCase() !== "off",
