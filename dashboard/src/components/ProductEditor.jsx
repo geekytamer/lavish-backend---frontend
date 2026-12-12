@@ -285,6 +285,12 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                     <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.price} placeholder="0.000" onChange={(e) => set({ price: e.target.value })} />
                   </div>
                 </Field>
+                <Field label={t("Old price (optional)")} hint={t("For a sale: the price before. The app shows it crossed out.")} error={shown.compareAtPrice}>
+                  <div className={clsx('input-group', shown.compareAtPrice && 'invalid')}>
+                    <span className="input-addon">{t("OMR")}</span>
+                    <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.compareAtPrice} placeholder={t("No sale")} onChange={(e) => set({ compareAtPrice: e.target.value })} />
+                  </div>
+                </Field>
                 <Field label={t("Stock quantity")} error={shown.stockQuantity}>
                   <div className="input-group">
                     <button type="button" className="btn ghost" style={{ borderRadius: 0 }} onClick={() => set({ stockQuantity: String(Math.max(0, stock - 1)) })} aria-label={t("Decrease stock")}>

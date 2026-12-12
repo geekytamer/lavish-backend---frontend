@@ -2,6 +2,16 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.15.0 — 2026-12-12
+For app 2.9.0 and dashboard 1.17.0. Older apps keep working (they still get `homeSettings`, `featuredVendors`, `featuredProducts`). Built on 1.14.0; the WhatsApp update (PR #19, 1.13.0) is separate: whichever merges second fixes package.json/CHANGELOG/db.js column list.
+- **Home page built from blocks.** The admin builds the app home page in the dashboard "Home page" from blocks, any order, as many as they like: `banner_slider`, `stores`, `categories`, `banner_pair`, `banner_full`, `product_row`, `product_grid`. Saved in the `home_blocks` setting. Admin: `GET /content/home-blocks` (all blocks, hidden too, plus `counts`) and `PUT /content/home-blocks { blocks, options: { showProductName } }`. Unknown types are dropped, links must be `store:`, `product:` or `tag:`, at most 40 blocks, 20 products and 20 stores per block, 10 slider pictures.
+- Product blocks fill themselves from `source`: `manual` (the admin's picks, in order), `newest`, `trending` (most viewed in the last 7 days), `most_liked`, `best_selling`, `on_sale`, `store` (one store's newest). Only live products of live stores.
+- `GET /content/home` now also returns `homeBlocks` (visible blocks only, already filled with `products` / `vendors` / `banners`; empty blocks left out; an empty slider has `usePromos: true` = show the live ads) and `homeOptions: { showProductName }`.
+- `GET /content/home/blocks/:id/products` = "See all": the picked products, or up to 100 for automatic blocks. 404 for hidden or unknown blocks.
+- First time (nothing saved): the blocks start from the older home layout (ads, featured stores, categories, featured products) plus Trending, Most liked and New arrivals rows.
+- **Old price for sales.** Products have `compare_at_price` (set with `compareAtPrice` on `POST`/`PATCH /products`; empty or 0 clears it; must be above the price, otherwise 400). Returned only when it is above the price. When a new price reaches the old price, the sale ends by itself.
+- Database: new column `products.compare_at_price`. Added automatically; nothing existing changes.
+
 ## 1.14.0 — 2026-12-12
 Built on 1.12.0; the WhatsApp update (1.13.0, PR #19) is separate and can be merged before or after.
 - **Show the stock count (store's choice).** Products have `show_stock` true/false (set with `showStock` on `POST`/`PATCH /products`, off by default). When on, the app shows customers how many pieces are left; when off, only "In stock" / "Out of Stock". Other edits keep the choice.

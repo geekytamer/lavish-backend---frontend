@@ -118,6 +118,8 @@ export function ProductsPage() {
         status: form.status,
         description: form.description.trim(),
         price: Number(form.price),
+        // Empty clears the old price (no sale).
+        compareAtPrice: form.compareAtPrice === '' || form.compareAtPrice == null ? null : Number(form.compareAtPrice),
         stockQuantity: Number(form.stockQuantity),
         imageUrl: urls[0] || '',
         gallery: urls,
