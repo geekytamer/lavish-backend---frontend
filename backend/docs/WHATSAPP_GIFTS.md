@@ -28,8 +28,10 @@ works the same.
    add the **WhatsApp** product.
 3. WhatsApp → **API Setup** → **Add phone number** → add the Lavish Look
    number and verify it by SMS/call.
-   - A number already used in the normal WhatsApp or WhatsApp Business *app*
-     must be removed from that app first (or migrated), it can't be in both.
+   - A number already used in the WhatsApp Business *app* can stay there:
+     choose "Connect your existing WhatsApp Business app" (coexistence) and
+     scan the QR code with the phone. A number in the normal WhatsApp app
+     must be removed from it first.
    - Set the display name "Lavish Look" (Meta reviews it).
 4. Copy the **Phone number ID** (not the phone number itself) →
    `WHATSAPP_PHONE_NUMBER_ID`.
