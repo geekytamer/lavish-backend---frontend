@@ -155,7 +155,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // Only products that are actually for sale can be ordered.
   const productIds = [...new Set(items.map((i) => i.productId))];
   const rows = db.all(
-    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes FROM products
+    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock FROM products
       WHERE id IN (${productIds.map(() => '?').join(',')}) AND ${PUBLIC_PRODUCT_SQL}`,
     productIds,
   );
@@ -177,8 +177,11 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   for (const [pid, qty] of Object.entries(wanted)) {
     const product = productMap[pid];
     if ((product.stock_quantity || 0) < qty) {
+      // The number left is told only when the store shows it (owner, 2026-12-12).
       return res.status(400).json({
-        error: `Insufficient stock for product: ${product.name}. Available: ${product.stock_quantity || 0}`,
+        error: product.show_stock
+          ? `Insufficient stock for product: ${product.name}. Available: ${product.stock_quantity || 0}`
+          : `Not enough pieces of ${product.name} left`,
       });
     }
   }
