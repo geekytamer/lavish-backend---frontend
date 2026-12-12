@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -13,7 +13,8 @@
     "fix:media": "node scripts/normalize-media.js",
     "demo:add": "node scripts/seed-live-demo.js add",
     "demo:remove": "node scripts/seed-live-demo.js remove",
-    "demo:status": "node scripts/seed-live-demo.js status"
+    "demo:status": "node scripts/seed-live-demo.js status",
+    "demo:arabic": "node scripts/seed-live-demo.js arabic"
   },
   "keywords": [],
   "author": "",

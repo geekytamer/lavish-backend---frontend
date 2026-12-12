@@ -71,6 +71,9 @@ function serializeProduct(row, req) {
     // The store chose to show customers how many pieces are left (1.14.0).
     show_stock: !!row.show_stock,
     sold: Number(row.sold) || 0,
+    // Average stars (0 = no reviews yet) and how many reviews (1.17.0).
+    rating: Number(row.rating) || 0,
+    review_count: Number(row.review_count) || 0,
     // Old price, only when it is above today's price (1.15.0).
     compare_at_price: Number(row.compare_at_price) > Number(row.price) ? Number(row.compare_at_price) : null,
     sizes: parseJson(row.sizes, []),

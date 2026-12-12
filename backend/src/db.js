@@ -240,6 +240,7 @@ db.run = (sql) => db.exec(sql);
   `);
 
   ensureColumns();
+  fillArabicNames();
   ensureIndexes();
   seedIfNeeded();
   normalizeMedia();
@@ -313,6 +314,24 @@ function normalizeMedia() {
     "INSERT INTO app_settings (key, value) VALUES ('media_normalized', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
   );
   console.log('Normalized stored media URLs to relative paths.');
+}
+
+// 1.17.0, once: categories and store tags that have no Arabic name yet get the
+// Arabic for common names (Abayas -> عبايات). The admin can change them in the
+// dashboard. Names we don't know stay empty.
+function fillArabicNames() {
+  const done = get("SELECT value FROM app_settings WHERE key = 'arabic_names_filled'");
+  if (done && done.value === '1') return;
+  const { arabicFor } = require('./lib/arabicNames');
+  ['categories', 'vendor_tags'].forEach((table) => {
+    all(`SELECT id, name FROM ${table} WHERE name_ar IS NULL OR name_ar = ''`).forEach((row) => {
+      const ar = arabicFor(row.name);
+      if (ar) run(`UPDATE ${table} SET name_ar = ? WHERE id = ?`, [ar, row.id]);
+    });
+  });
+  run(
+    "INSERT INTO app_settings (key, value) VALUES ('arabic_names_filled', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+  );
 }
 
 // Resolved immediately — kept so `await db.ready` in index.js still works.
@@ -543,6 +562,12 @@ function ensureColumns() {
     // 1.15.0: old price, shown crossed out when the product is on sale.
     "ALTER TABLE products ADD COLUMN compare_at_price REAL",
     "ALTER TABLE vendors ADD COLUMN can_delete_reviews INTEGER DEFAULT 0",
+    // 1.17.0: Arabic for everything the admin writes that customers see.
+    "ALTER TABLE categories ADD COLUMN name_ar TEXT",
+    "ALTER TABLE vendor_tags ADD COLUMN name_ar TEXT",
+    "ALTER TABLE promos ADD COLUMN title_ar TEXT",
+    "ALTER TABLE promos ADD COLUMN subtitle_ar TEXT",
+    "ALTER TABLE promos ADD COLUMN cta_ar TEXT",
   ];
   statements.forEach((sql) => {
     try {
