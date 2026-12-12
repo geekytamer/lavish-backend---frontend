@@ -1,14 +1,19 @@
-// Admin "Messages" (dashboard 1.18.0, server 1.17.0): the words of the
-// notifications customers and stores get, in English and Arabic. The same
-// words go to the app's notification list, the phone notification and, for
-// customers, the email. An empty field keeps our default words.
+// Admin "Messages" (dashboard 1.19.0, server 1.19.0).
+//   Phone app     the words of every notification (phone + app list / bell)
+//   Email         only the 2 store emails: new order, and "we paid you" + PDF invoice
+//   WhatsApp      off for now; the words are kept for Meta's approval later
+//   Send to many  one message to all customers, all stores or everyone
+// Each message has a "Send" switch. An empty field keeps our default words.
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MessageCircle, RotateCcw, Save } from 'lucide-react';
+import { Mail, MessageCircle, RotateCcw, Save, Send, Smartphone } from 'lucide-react';
+import { clsx } from 'clsx';
 import { errorMessage, useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { Segmented } from '../components/Segmented.jsx';
+import { ConfirmDialog } from '../components/Modal.jsx';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
+import { formatDateTime } from '../lib/formatters.jsx';
 import { t } from '../i18n/index.js';
 
 const NAMES = {
@@ -21,24 +26,32 @@ const NAMES = {
   gift_sent: t("Gift sent on WhatsApp (buyer)"),
   gift_share: t("Gift link to share (buyer)"),
   store_new_order: t("New order (to the store)"),
+  store_payout_paid: t("We paid you (to the store)"),
 };
 
 // What each {word} becomes, with an example for the preview.
 const WORDS = {
   order: { help: t("order number"), en: '#4F2A9C1B', ar: '#4F2A9C1B' },
   total: { help: t("order total"), en: 'OMR 42.000', ar: '42.000 ر.ع' },
-  store: { help: t("store name (only when the order has several stores)"), en: 'Noor Abayas', ar: 'Noor Abayas' },
+  store: { help: t("store name"), en: 'Noor Abayas', ar: 'Noor Abayas' },
   from_store: { help: t("“from Noor Abayas” when the order has several stores, otherwise nothing"), en: ' from Noor Abayas', ar: ' من Noor Abayas' },
   sender: { help: t("name of the person who sent the gift"), en: 'Aisha', ar: 'Aisha' },
   gift_message: { help: t("the gift card message"), en: ' “Happy Eid!”', ar: ' “عيد سعيد!”' },
   name: { help: t("name of the person who gets the gift"), en: 'Maryam', ar: 'Maryam' },
   count: { help: t("number of pieces"), en: '2', ar: '2' },
-  amount: { help: t("the store's amount"), en: 'OMR 42.000', ar: '42.000 ر.ع' },
+  amount: { help: t("the amount"), en: 'OMR 412.500', ar: '412.500 ر.ع' },
   products: { help: t("product names"), en: 'Lace Cuff Abaya', ar: 'Lace Cuff Abaya' },
   gift: { help: t("gift note for the store, only for gifts"), en: '', ar: '' },
+  period: { help: t("the dates paid for"), en: '2026-12-01 to 2026-12-07', ar: '2026-12-01 إلى 2026-12-07' },
+  reference: { help: t("bank reference, when typed"), en: ' Reference: BM-88217.', ar: ' المرجع: BM-88217.' },
 };
 
-const FIELDS = ['titleEn', 'titleAr', 'bodyEn', 'bodyAr'];
+// The fields of each channel: [field, label, multi-line, max].
+const CHANNEL_FIELDS = {
+  app: [['title', t("Title"), false, 120], ['body', t("Text"), true, 400]],
+  email: [['emailSubject', t("Subject"), false, 120], ['emailHeading', t("Heading"), false, 120], ['emailBody', t("Text"), true, 800]],
+  whatsapp: [['waBody', t("WhatsApp text"), true, 400]],
+};
 
 function fill(template, lang) {
   return String(template || '')
@@ -51,17 +64,140 @@ function fill(template, lang) {
 
 const unknownWords = (text, vars) => [...String(text || '').matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).filter((w) => !vars.includes(w));
 
+function SendSwitch({ on, onChange, disabled, label }) {
+  return (
+    <label className="switch" style={{ opacity: disabled ? 0.5 : 1 }}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function PhonePreview({ title, body, lang }) {
+  return (
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} style={{ background: '#fff', border: '1px solid #eee', borderRadius: 18, padding: '10px 12px', boxShadow: '0 2px 8px rgba(60,20,100,.08)' }}>
+      <div className="row gap-xs muted xs" style={{ alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ width: 20, height: 20, borderRadius: 5, background: '#111', color: '#c7a2f0', fontWeight: 800, fontSize: 9, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>LL</span>
+        <strong style={{ color: '#111' }}>{lang === 'ar' ? 'لافيش لوك' : 'Lavish Look'}</strong> · {lang === 'ar' ? 'الآن' : 'now'}
+      </div>
+      <div style={{ fontWeight: 700, fontSize: 14 }}>{title}</div>
+      <div style={{ fontSize: 13, color: '#333', whiteSpace: 'pre-line' }}>{body}</div>
+    </div>
+  );
+}
+
+const WHO_ROWS = [
+  [t("Customer: order steps"), '✓', '—'],
+  [t("Customer: gifts"), '✓', '—'],
+  [t("Store: new order"), t("✓ bell"), '✓'],
+  [t("Store: we paid you + PDF invoice"), t("✓ bell"), '✓'],
+  [t("Admin: new orders, stores to pay"), t("✓ bell"), '—'],
+];
+
+function WhoGetsWhat() {
+  return (
+    <div className="card">
+      <h3>{t("Who gets what")}</h3>
+      <table className="data-table" style={{ marginTop: 8 }}>
+        <thead><tr><th>{t("Message")}</th><th>{t("Phone app")}</th><th>{t("Email")}</th><th>WhatsApp</th></tr></thead>
+        <tbody>
+          {WHO_ROWS.map(([name, app, mail]) => (
+            <tr key={name}><td>{name}</td><td className="font-bold" style={{ color: '#1a8f4c' }}>{app}</td><td className="font-bold" style={{ color: mail === '—' ? '#bbb' : '#1a8f4c' }}>{mail}</td><td className="muted">{t("off")}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted xs">{t("“Bell” is the notification list in the dashboard. Phone notifications show even when the app is closed.")}</p>
+    </div>
+  );
+}
+
+function Broadcast() {
+  const api = useApiClient();
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const empty = { to: 'customers', titleEn: '', titleAr: '', bodyEn: '', bodyAr: '' };
+  const [form, setForm] = useState(empty);
+  const [confirm, setConfirm] = useState(false);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const info = useQuery({ queryKey: ['broadcast', api.base], queryFn: () => api.get('/admin/broadcast') });
+  const reach = info.data?.reach || {};
+  const count = form.to === 'customers' ? reach.customers : form.to === 'stores' ? reach.stores : (reach.customers || 0) + (reach.stores || 0);
+  const send = useMutation({
+    mutationFn: () => api.post('/admin/broadcast', form),
+    onSuccess: (d) => {
+      notify({ type: 'success', message: t("Sent to {0} customers and {1} stores.", { 0: d.customers, 1: d.stores }) });
+      setConfirm(false);
+      setForm(empty);
+      qc.invalidateQueries({ queryKey: ['broadcast', api.base] });
+    },
+    onError: (err) => { setConfirm(false); notify({ type: 'error', message: errorMessage(err) }); },
+  });
+  const toLabel = { customers: t("All customers"), stores: t("All stores"), everyone: t("Everyone") };
+  return (
+    <div className="stack gap-lg">
+      <div className="card">
+        <h3><Send size={16} /> {t("Send a message to many people")}</h3>
+        <p className="muted xs">{t("Customers get it on their phone and in the app. Stores see it in the dashboard bell. Demo accounts are left out.")}</p>
+        <div className="label" style={{ marginTop: 10 }}>
+          {t("Send to")}
+          <Segmented ariaLabel={t("Send to")} value={form.to} onChange={(v) => set({ to: v })} options={Object.entries(toLabel).map(([value, label]) => ({ value, label }))} />
+          <span className="field-hint">{info.isLoading ? '' : t("{0} accounts", { 0: count || 0 })}</span>
+        </div>
+        <div className="form two">
+          <label className="label">{t("Title (English)")}<input className="input" maxLength={80} value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} /></label>
+          <label className="label">{t("Title (Arabic)")}<input className="input" dir="rtl" maxLength={80} value={form.titleAr} onChange={(e) => set({ titleAr: e.target.value })} /></label>
+          <label className="label">{t("Text (English)")}<textarea className="input" rows={3} maxLength={300} value={form.bodyEn} onChange={(e) => set({ bodyEn: e.target.value })} /></label>
+          <label className="label">{t("Text (Arabic)")}<textarea className="input" dir="rtl" rows={3} maxLength={300} value={form.bodyAr} onChange={(e) => set({ bodyAr: e.target.value })} /></label>
+        </div>
+        {form.titleEn ? (
+          <div className="form two" style={{ marginTop: 8 }}>
+            <PhonePreview title={form.titleEn} body={form.bodyEn} lang="en" />
+            <PhonePreview title={form.titleAr || form.titleEn} body={form.titleAr ? form.bodyAr : form.bodyEn} lang="ar" />
+          </div>
+        ) : null}
+        <div style={{ marginTop: 12 }}>
+          <button type="button" className="btn brand" disabled={!form.titleEn.trim() || send.isPending} onClick={() => setConfirm(true)}>
+            <Send size={15} /> {t("Send now")}
+          </button>
+        </div>
+      </div>
+      <div className="card">
+        <h3>{t("Sent before")}</h3>
+        {(info.data?.sent || []).length ? (
+          <table className="data-table">
+            <thead><tr><th>{t("When")}</th><th>{t("To")}</th><th>{t("Title")}</th><th>{t("Customers")}</th><th>{t("Stores")}</th></tr></thead>
+            <tbody>
+              {info.data.sent.map((s) => (
+                <tr key={s.at}><td>{formatDateTime(s.at)}</td><td>{toLabel[s.to] || s.to}</td><td>{s.titleEn}{s.titleAr ? <span className="muted"> · {s.titleAr}</span> : null}</td><td>{s.customers}</td><td>{s.stores}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="muted xs">{t("Nothing sent yet.")}</p>}
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        title={t("Send to {0}?", { 0: toLabel[form.to] })}
+        message={t("{0} accounts get this message now. It can't be taken back.", { 0: count || 0 })}
+        confirmLabel={t("Send now")}
+        busy={send.isPending}
+        onConfirm={() => send.mutate()}
+        onCancel={() => setConfirm(false)}
+      />
+    </div>
+  );
+}
+
 export function MessagesPage() {
   const api = useApiClient();
   const qc = useQueryClient();
   const { notify } = useToast();
+  const [channel, setChannel] = useState('app');
   const [who, setWho] = useState('customer');
   // null = nothing changed yet (show what the server has).
   const [draft, setDraft] = useState(null);
 
   const query = useQuery({ queryKey: ['admin-messages', api.base], queryFn: () => api.get('/admin/messages').then((d) => d.messages || []) });
   const messages = useMemo(() => query.data || [], [query.data]);
-
   const saved = useMemo(() => Object.fromEntries(messages.map((m) => [m.key, { ...m.custom }])), [messages]);
   const texts = draft ?? saved;
   const dirty = draft !== null;
@@ -82,9 +218,15 @@ export function MessagesPage() {
       return { ...all, [key]: { ...(all[key] || {}), [field]: value } };
     });
   };
-  const reset = (key) => setDraft((prev) => ({ ...(prev ?? saved), [key]: {} }));
+  const reset = (key, fields) => setDraft((prev) => {
+    const all = prev ?? saved;
+    const next = { ...(all[key] || {}) };
+    fields.forEach((f) => { delete next[`${f}En`]; delete next[`${f}Ar`]; });
+    return { ...all, [key]: next };
+  });
 
-  const shown = messages.filter((m) => m.who === who);
+  const fields = CHANNEL_FIELDS[channel] || [];
+  const shown = messages.filter((m) => m.channels?.[channel] && (channel !== 'app' || m.who === who));
 
   return (
     <div className="stack gap-lg">
@@ -92,89 +234,115 @@ export function MessagesPage() {
         <div className="card-head">
           <div>
             <p className="eyebrow">{t("Notifications")}</p>
-            <h3>{t("Message words")}</h3>
-            <p className="muted xs">
-              {t("Change the words of the messages in English and Arabic. They are used in the app's notification list, the phone notification and the customer's email. Leave a field empty to keep our words.")}
-            </p>
-            <p className="muted xs">
-              {t("WhatsApp messages are not here: Meta must approve every WhatsApp text, so they are changed in WhatsApp Manager.")}
-            </p>
+            <h3>{t("Messages")}</h3>
+            <p className="muted xs">{t("Change the words in English and Arabic. Leave a field empty to keep our words.")}</p>
           </div>
-          <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty}>
-            {save.isPending ? <span className="spinner" /> : <Save size={16} />} {dirty ? t("Save messages") : t("Saved")}
-          </button>
+          {channel !== 'send' ? (
+            <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty}>
+              {save.isPending ? <span className="spinner" /> : <Save size={16} />} {dirty ? t("Save messages") : t("Saved")}
+            </button>
+          ) : null}
         </div>
         <Segmented
-          ariaLabel={t("Who gets the message")}
-          value={who}
-          onChange={setWho}
+          ariaLabel={t("Channel")}
+          value={channel}
+          onChange={setChannel}
           options={[
-            { value: 'customer', label: t("To customers") },
-            { value: 'store', label: t("To stores") },
+            { value: 'app', label: t("Phone app"), icon: Smartphone },
+            { value: 'email', label: t("Email"), icon: Mail },
+            { value: 'whatsapp', label: t("WhatsApp (off)"), icon: MessageCircle },
+            { value: 'send', label: t("Send to many"), icon: Send },
           ]}
         />
       </div>
 
-      {query.isLoading ? (
-        <SkeletonRows rows={4} height={140} />
-      ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => query.refetch()} />
-      ) : (
-        shown.map((m) => {
-          const mine = texts[m.key] || {};
-          const value = (f) => mine[f] || '';
-          const final = (f) => mine[f] || m.defaults[f];
-          const changed = FIELDS.some((f) => mine[f]);
-          const bad = [...new Set(FIELDS.flatMap((f) => unknownWords(value(f), m.vars)))];
-          return (
-            <div key={m.key} className="card">
-              <div className="card-head">
-                <div>
-                  <h3><MessageCircle size={16} /> {NAMES[m.key] || m.key}</h3>
-                  <p className="muted xs">
-                    {t("Words you can use:")}{' '}
-                    {m.vars.map((w) => (
-                      <span key={w} className="pill subtle" style={{ marginInlineEnd: 4 }} title={WORDS[w]?.help}>{`{${w}}`} {WORDS[w] ? `= ${WORDS[w].help}` : ''}</span>
-                    ))}
-                  </p>
-                </div>
-                {changed ? (
-                  <button type="button" className="btn" onClick={() => reset(m.key)}><RotateCcw size={15} /> {t("Use our words")}</button>
-                ) : <span className="pill subtle">{t("Our words")}</span>}
+      {channel === 'send' ? <Broadcast /> : (
+        <div className="row gap-lg" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div className="stack gap-lg" style={{ flex: '2 1 520px', minWidth: 0 }}>
+            {channel === 'app' ? (
+              <Segmented ariaLabel={t("Who gets the message")} value={who} onChange={setWho}
+                options={[{ value: 'customer', label: t("To customers") }, { value: 'store', label: t("To stores") }]} />
+            ) : null}
+            {channel === 'email' ? (
+              <p className="muted xs">{t("Only stores get emails: a new order, and “we paid you” with the payment invoice as a PDF. Customers get no emails, only the phone app.")}</p>
+            ) : null}
+            {channel === 'whatsapp' ? (
+              <div className="card" style={{ background: '#fffdf3', borderColor: '#f1e3b0' }}>
+                <strong>{t("WhatsApp is off.")}</strong>
+                <p className="muted xs">{t("Nothing is sent on WhatsApp now. You can write the texts already: when WhatsApp is turned on, these texts are sent to Meta, who must approve each one before it can be used.")}</p>
               </div>
-              <div className="form two">
-                <label className="label">
-                  {t("Title (English)")}
-                  <input className="input" maxLength={120} value={value('titleEn')} placeholder={m.defaults.titleEn} onChange={(e) => edit(m.key, 'titleEn', e.target.value)} />
-                </label>
-                <label className="label">
-                  {t("Title (Arabic)")}
-                  <input className="input" dir="rtl" maxLength={120} value={value('titleAr')} placeholder={m.defaults.titleAr} onChange={(e) => edit(m.key, 'titleAr', e.target.value)} />
-                </label>
-                <label className="label">
-                  {t("Text (English)")}
-                  <textarea className="input" rows={3} maxLength={400} value={value('bodyEn')} placeholder={m.defaults.bodyEn} onChange={(e) => edit(m.key, 'bodyEn', e.target.value)} />
-                </label>
-                <label className="label">
-                  {t("Text (Arabic)")}
-                  <textarea className="input" dir="rtl" rows={3} maxLength={400} value={value('bodyAr')} placeholder={m.defaults.bodyAr} onChange={(e) => edit(m.key, 'bodyAr', e.target.value)} />
-                </label>
-              </div>
-              {bad.length ? (
-                <p className="field-error">{t("These words are not known and will show as typed: {0}", { 0: bad.map((w) => `{${w}}`).join(', ') })}</p>
-              ) : null}
-              <p className="eyebrow" style={{ marginTop: 12 }}>{t("Example")}</p>
-              <div className="form two">
-                <div className="muted xs" style={{ background: 'var(--surface-2, #f6f4f1)', padding: 10, borderRadius: 10 }}>
-                  <strong>{fill(final('titleEn'), 'en')}</strong><br />{fill(final('bodyEn'), 'en')}
-                </div>
-                <div className="muted xs" dir="rtl" style={{ background: 'var(--surface-2, #f6f4f1)', padding: 10, borderRadius: 10 }}>
-                  <strong>{fill(final('titleAr'), 'ar')}</strong><br />{fill(final('bodyAr'), 'ar')}
-                </div>
-              </div>
-            </div>
-          );
-        })
+            ) : null}
+            {query.isLoading ? (
+              <SkeletonRows rows={4} height={140} />
+            ) : query.isError ? (
+              <ErrorState error={query.error} onRetry={() => query.refetch()} />
+            ) : (
+              shown.map((m) => {
+                const mine = texts[m.key] || {};
+                const value = (f) => mine[f] || '';
+                const final = (f) => mine[f] || m.defaults[f] || '';
+                const changed = fields.some(([f]) => mine[`${f}En`] || mine[`${f}Ar`]);
+                const bad = [...new Set(fields.flatMap(([f]) => [...unknownWords(value(`${f}En`), m.vars), ...unknownWords(value(`${f}Ar`), m.vars)]))];
+                const offField = channel === 'email' ? 'emailOff' : 'appOff';
+                const on = channel === 'whatsapp' ? false : !mine[offField];
+                return (
+                  <div key={m.key} className={clsx('card', !on && channel !== 'whatsapp' && 'muted')}>
+                    <div className="card-head">
+                      <div>
+                        <h3>{NAMES[m.key] || m.key}</h3>
+                        <p className="muted xs">
+                          {t("Words you can use:")}{' '}
+                          {m.vars.map((w) => (
+                            <span key={w} className="pill subtle" style={{ marginInlineEnd: 4 }} title={WORDS[w]?.help}>{`{${w}}`} {WORDS[w] ? `= ${WORDS[w].help}` : ''}</span>
+                          ))}
+                        </p>
+                      </div>
+                      <div className="row gap-sm" style={{ alignItems: 'center' }}>
+                        {changed ? <button type="button" className="btn" onClick={() => reset(m.key, fields.map(([f]) => f))}><RotateCcw size={15} /> {t("Use our words")}</button> : null}
+                        <SendSwitch on={on} disabled={channel === 'whatsapp'} label={channel === 'whatsapp' ? t("Off") : t("Send")}
+                          onChange={(v) => edit(m.key, offField, !v)} />
+                      </div>
+                    </div>
+                    <div className="form two">
+                      {fields.map(([f, label, multi, max]) => ['En', 'Ar'].map((lang) => {
+                        const props = {
+                          className: 'input', maxLength: max, value: value(`${f}${lang}`), placeholder: m.defaults[`${f}${lang}`] || '',
+                          dir: lang === 'Ar' ? 'rtl' : undefined, onChange: (e) => edit(m.key, `${f}${lang}`, e.target.value),
+                        };
+                        return (
+                          <label key={f + lang} className="label">
+                            {lang === 'En' ? t("{0} (English)", { 0: label }) : t("{0} (Arabic)", { 0: label })}
+                            {multi ? <textarea rows={3} {...props} /> : <input {...props} />}
+                          </label>
+                        );
+                      }))}
+                    </div>
+                    {bad.length ? <p className="field-error">{t("These words are not known and will show as typed: {0}", { 0: bad.map((w) => `{${w}}`).join(', ') })}</p> : null}
+                    <p className="eyebrow" style={{ marginTop: 12 }}>{t("Example")}</p>
+                    <div className="form two">
+                      {['en', 'ar'].map((lang) => {
+                        const L = lang === 'ar' ? 'Ar' : 'En';
+                        if (channel === 'app') return <PhonePreview key={lang} lang={lang} title={fill(final(`title${L}`), lang)} body={fill(final(`body${L}`), lang)} />;
+                        if (channel === 'email') {
+                          return (
+                            <div key={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="muted xs" style={{ background: '#f6f4f9', padding: 10, borderRadius: 10 }}>
+                              <div>{t("Subject:")} <strong>{fill(final(`emailSubject${L}`), lang)}</strong></div>
+                              <div style={{ fontSize: 15, fontWeight: 700, color: '#111', margin: '6px 0' }}>{fill(final(`emailHeading${L}`), lang)}</div>
+                              <div>{fill(final(`emailBody${L}`), lang)}</div>
+                              {m.key === 'store_payout_paid' ? <div style={{ marginTop: 6 }}>📎 Lavish-Look-payment.pdf</div> : null}
+                            </div>
+                          );
+                        }
+                        return <div key={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="xs" style={{ background: '#e7f8ec', padding: 10, borderRadius: 10, whiteSpace: 'pre-line' }}>{fill(final(`waBody${L}`), lang)}</div>;
+                      })}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <div style={{ flex: '1 1 300px' }}><WhoGetsWhat /></div>
+        </div>
       )}
     </div>
   );
