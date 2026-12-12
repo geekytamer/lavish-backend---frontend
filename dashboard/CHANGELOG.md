@@ -4,6 +4,13 @@
 Needs backend 1.21.0.
 - **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
 - **Messages** page: new customer message "New products from a store the customer follows" (words in English and Arabic).
+## 1.20.0 (2026-12-12)
+Needs backend 1.20.0.
+- **Banner words and colours.** In App content & ads (ad campaigns) and in Home page (banner blocks) you can now pick the words colour, the cover colour (the fade over the photo behind the words), how strong the cover is, and the button colour. Pick a ready colour or any colour.
+- **See it before you save**: a preview shows the banner as the app draws it, with an English / Arabic switch.
+- Home page banners: a new "Add words and colours" button under each picture, with title, subtitle and button words in English and Arabic.
+- Arabic for all new text.
+
 ## 1.19.0 (2026-12-12)
 Needs backend 1.19.0.
 - **Messages page has 4 tabs: Phone app, Email, WhatsApp (off), Send to many.**

@@ -1388,4 +1388,18 @@ export default {
   "{0} (English)": "{0} (بالإنجليزية)",
   "{0} (Arabic)": "{0} (بالعربية)",
   "Subject:": "الموضوع:",
+  // Banner words and colours (1.20.0)
+  "Add words and colours": "إضافة الكلمات والألوان",
+  "Words and colours": "الكلمات والألوان",
+  "Any colour": "أي لون",
+  "Back to the usual colours": "الرجوع للألوان المعتادة",
+  "Button colour": "لون الزر",
+  "Cover colour (behind the text)": "لون الغطاء (خلف الكلام)",
+  "Cover strength": "قوة الغطاء",
+  "How it looks in the app": "كيف يظهر في التطبيق",
+  "Leave the title empty to show the picture alone. An empty Arabic field shows the English words.": "اترك العنوان فارغاً لتظهر الصورة وحدها. إذا تُرك الحقل العربي فارغاً تظهر الكلمات الإنجليزية.",
+  "No title: the picture shows alone, without words or cover.": "بدون عنوان: تظهر الصورة وحدها بدون كلام أو غطاء.",
+  "Preview language": "لغة المعاينة",
+  "Text colour": "لون الكلام",
+  "The button shows only when the banner opens something.": "يظهر الزر فقط عندما يفتح الإعلان شيئاً.",
 };

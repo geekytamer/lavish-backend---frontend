@@ -8,6 +8,7 @@ const { estimateSpend, derivePromoStatus, isServable } = require('../lib/ads');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 const { getSetting, setSetting } = require('../lib/settings');
 const home = require('../lib/homeBlocks');
+const { readStyle, fullStyle } = require('../lib/bannerStyle');
 
 const router = express.Router();
 
@@ -105,6 +106,8 @@ function publicPromo(row, db, req) {
     image_url: resolveUrl(req, row.image_url),
     cta: row.cta,
     cta_ar: row.cta_ar || '',
+    // 1.20.0: colours chosen in the dashboard (defaults when not set).
+    style: fullStyle(row),
     link: row.link,
     location: row.location || 'home',
     vendor_id: row.vendor_id || null,
@@ -226,17 +229,19 @@ router.post('/promos', requireAuth(['admin']), (req, res) => {
   } = req.body || {};
   if (!title) return res.status(400).json({ error: 'Title required' });
   const db = req.app.locals.db;
+  const style = readStyle(req.body || {});
   db.run(
     `INSERT INTO promos
        (id, title, subtitle, image_url, cta, link, sort_order, active, location,
         start_at, end_at, priority, vendor_id, pricing_model, rate, budget, impressions, clicks,
-        title_ar, subtitle_ar, cta_ar)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
+        title_ar, subtitle_ar, cta_ar, text_color, cover_color, cover_strength, button_color)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?)`,
     [
       uuid(), title, subtitle || '', imageUrl || '', cta || '', link || '', sortOrder,
       active ? 1 : 0, location, startAt || null, endAt || null, Number(priority) || 0,
       vendorId || null, pricingModel || 'flat', Number(rate) || 0, Number(budget) || 0,
       optText(titleAr, 80) || '', optText(subtitleAr, 120) || '', optText(ctaAr, 30) || '',
+      style.textColor, style.coverColor, style.coverStrength, style.buttonColor,
     ],
   );
   res.status(201).json({ ok: true });
@@ -251,6 +256,7 @@ router.patch('/promos/:id', requireAuth(['admin']), (req, res) => {
   // sql.js throws on `undefined` bindings, so a partial PATCH must coerce
   // omitted fields to null.
   const nz = (v) => (v === undefined ? null : v);
+  const style = readStyle(req.body || {});
   db.run(
     `UPDATE promos SET
        title = COALESCE(?, title),
@@ -270,7 +276,11 @@ router.patch('/promos/:id', requireAuth(['admin']), (req, res) => {
        budget = COALESCE(?, budget),
        title_ar = COALESCE(?, title_ar),
        subtitle_ar = COALESCE(?, subtitle_ar),
-       cta_ar = COALESCE(?, cta_ar)
+       cta_ar = COALESCE(?, cta_ar),
+       text_color = COALESCE(?, text_color),
+       cover_color = COALESCE(?, cover_color),
+       cover_strength = COALESCE(?, cover_strength),
+       button_color = COALESCE(?, button_color)
      WHERE id = ?`,
     [
       nz(title), nz(subtitle), nz(imageUrl), nz(cta), nz(link), nz(sortOrder),
@@ -278,7 +288,8 @@ router.patch('/promos/:id', requireAuth(['admin']), (req, res) => {
       nz(startAt), nz(endAt), priority == null ? null : Number(priority),
       nz(vendorId), nz(pricingModel), rate == null ? null : Number(rate),
       budget == null ? null : Number(budget),
-      optText(titleAr, 80), optText(subtitleAr, 120), optText(ctaAr, 30), req.params.id,
+      optText(titleAr, 80), optText(subtitleAr, 120), optText(ctaAr, 30),
+      style.textColor, style.coverColor, style.coverStrength, style.buttonColor, req.params.id,
     ],
   );
   res.json({ ok: true });

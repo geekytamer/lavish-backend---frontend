@@ -16,6 +16,7 @@ const { resolveUrl, toRelative } = require('./url');
 const { serializeVendor, serializeProduct } = require('./serialize');
 const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('./catalog');
 const { getSetting, setSetting } = require('./settings');
+const { readStyle, fullStyle } = require('./bannerStyle');
 
 const BLOCK_TYPES = ['banner_slider', 'stores', 'categories', 'banner_pair', 'banner_full', 'product_row', 'product_grid'];
 const PRODUCT_SOURCES = ['manual', 'newest', 'trending', 'most_liked', 'best_selling', 'on_sale', 'store'];
@@ -40,6 +41,12 @@ function cleanBanner(b) {
     link: LINK_RE.test(link) ? link : '',
     titleEn: str(b.titleEn, 60),
     titleAr: str(b.titleAr, 60),
+    // 1.20.0: words under the title, button text and colours.
+    subtitleEn: str(b.subtitleEn, 120),
+    subtitleAr: str(b.subtitleAr, 120),
+    ctaEn: str(b.ctaEn, 30),
+    ctaAr: str(b.ctaAr, 30),
+    style: readStyle(b.style || {}),
   };
 }
 
@@ -234,7 +241,17 @@ function blockVendors(db, req, block) {
 }
 
 function publicBanner(req, b) {
-  return { image_url: resolveUrl(req, b.imageUrl), link: b.link, titleEn: b.titleEn, titleAr: b.titleAr };
+  return {
+    image_url: resolveUrl(req, b.imageUrl),
+    link: b.link,
+    titleEn: b.titleEn,
+    titleAr: b.titleAr,
+    subtitleEn: b.subtitleEn || '',
+    subtitleAr: b.subtitleAr || '',
+    ctaEn: b.ctaEn || '',
+    ctaAr: b.ctaAr || '',
+    style: fullStyle(b.style || {}),
+  };
 }
 
 // The blocks as the app gets them: only visible ones, already filled, and

@@ -139,3 +139,38 @@ test('old price: store sets it, it must be above the price, on-sale block uses i
   const cleared = await call('PATCH', `/api/products/${created.body.product.id}`, { token: tokens.vendor, body: { compareAtPrice: '' } });
   assert.strictEqual(cleared.body.product.compare_at_price, null);
 });
+
+test('banner colours (1.20.0): ads and home banners keep the chosen colours, bad values fall back', async () => {
+  const made = await call('POST', '/api/content/promos', {
+    token: tokens.admin,
+    body: { title: 'Sale', titleAr: 'تخفيضات', textColor: '#fde68a', coverColor: '#3b1a55', coverStrength: 40, buttonColor: 'red' },
+  });
+  assert.strictEqual(made.status, 201);
+  let pub = await call('GET', '/api/content/home');
+  let ad = pub.body.promos.find((p) => p.title === 'Sale');
+  assert.deepStrictEqual(ad.style, { textColor: '#FDE68A', coverColor: '#3B1A55', coverStrength: 40, buttonColor: '#FFFFFF' });
+  await call('PATCH', `/api/content/promos/${ad.id}`, { token: tokens.admin, body: { coverStrength: 150 } });
+  pub = await call('GET', '/api/content/home');
+  ad = pub.body.promos.find((p) => p.title === 'Sale');
+  assert.strictEqual(ad.style.coverStrength, 100, 'strength is kept between 0 and 100');
+  assert.strictEqual(ad.style.textColor, '#FDE68A', 'other colours stay');
+
+  const saved = await call('PUT', '/api/content/home-blocks', {
+    token: tokens.admin,
+    body: {
+      blocks: [{
+        id: 'hb-full2', type: 'banner_full',
+        banners: [{
+          imageUrl: '/uploads/c.jpg', titleEn: 'New in', titleAr: 'وصل حديثاً', subtitleEn: 'This week', ctaAr: 'تسوقي',
+          style: { textColor: '#141210', coverColor: '#ffffff', coverStrength: 30 },
+        }],
+      }],
+    },
+  });
+  assert.strictEqual(saved.status, 200);
+  pub = await call('GET', '/api/content/home');
+  const b = pub.body.homeBlocks.find((x) => x.id === 'hb-full2').banners[0];
+  assert.strictEqual(b.subtitleEn, 'This week');
+  assert.strictEqual(b.ctaAr, 'تسوقي');
+  assert.deepStrictEqual(b.style, { textColor: '#141210', coverColor: '#FFFFFF', coverStrength: 30, buttonColor: '#FFFFFF' });
+});
