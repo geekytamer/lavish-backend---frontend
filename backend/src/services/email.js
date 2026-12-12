@@ -11,8 +11,11 @@ const emailEnabled = () => Boolean(config.resendApiKey && config.resendApiKey !=
 const omr = (n) => `OMR ${Number(n || 0).toFixed(3)}`;
 const shortId = (id) => String(id || '').slice(0, 8).toUpperCase();
 
+// Demo accounts (scripts/seed-live-demo.js) have no real mailbox: never email them.
+const isDemoAddress = (addr) => /@demo\.lavishlook\.app$/i.test(String(addr).trim()) || /@demo\.test$/i.test(String(addr).trim());
+
 async function send({ from, to, subject, html }) {
-  const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
+  const list = (Array.isArray(to) ? to : [to]).filter(Boolean).filter((a) => !isDemoAddress(a));
   if (!list.length) return false;
   if (!emailEnabled()) {
     console.log(`[EMAIL-MOCK] To: ${list.join(', ')} | Subject: ${subject}`);

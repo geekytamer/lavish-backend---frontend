@@ -2,6 +2,12 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.16.0 — 2026-12-12
+For app 2.10.0 (app 2.9.0 also works). No database changes.
+- **Demo stores you can take out again.** New script `scripts/seed-live-demo.js` (`npm run demo:add -- --logins FILE`, `npm run demo:remove`, `npm run demo:status`). It backs up the database first, then adds 10 stores (4 abaya, 2 dress, 2 makeup, 2 clothes) with logos, cover photos and 66 products (photos downloaded once into `uploads/demo-*`), 40 demo customers, about 90 days of paid orders with order steps, store visits and product views, reviews, paid weekly store payments (last week left to pay), 4 home page ads, 5 categories and a full home page layout. Store logins are `<name>@demo.lavishlook.app`; their random passwords are only appended to the `--logins` file. `remove` takes out everything it added (ids `v-demo-*`, `p-demo-*`, `cat-demo-*`, `tag-demo-*`, `promo-demo-*`, `demo-pay-*`, `demo-rev-*`, accounts and orders of `@demo.lavishlook.app`), subtracts the visits it added and puts the earlier home page layout back.
+- **No emails to demo accounts.** The server never emails an address ending in `@demo.lavishlook.app` (or `@demo.test`).
+- **Stock stays private.** When a store has not turned on "Show the stock count", a customer ordering more pieces than are left gets "Not enough pieces of … left" without the number.
+
 ## 1.15.0 — 2026-12-12
 For app 2.9.0 and dashboard 1.17.0. Older apps keep working (they still get `homeSettings`, `featuredVendors`, `featuredProducts`). Built on 1.14.0; the WhatsApp update (PR #19, 1.13.0) is separate: whichever merges second fixes package.json/CHANGELOG/db.js column list.
 - **Home page built from blocks.** The admin builds the app home page in the dashboard "Home page" from blocks, any order, as many as they like: `banner_slider`, `stores`, `categories`, `banner_pair`, `banner_full`, `product_row`, `product_grid`. Saved in the `home_blocks` setting. Admin: `GET /content/home-blocks` (all blocks, hidden too, plus `counts`) and `PUT /content/home-blocks { blocks, options: { showProductName } }`. Unknown types are dropped, links must be `store:`, `product:` or `tag:`, at most 40 blocks, 20 products and 20 stores per block, 10 slider pictures.
