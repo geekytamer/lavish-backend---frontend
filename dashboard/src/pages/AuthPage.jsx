@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Eye, EyeOff, Lock, LogIn, Mail, Package, ShieldCheck } from 'lucide-react';
+import { BarChart3, Eye, EyeOff, KeyRound, Lock, LogIn, Mail, Package, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/app-context.js';
 import { t } from '../i18n/index.js';
 import { LanguageToggle } from '../components/LanguageToggle.jsx';
@@ -16,13 +16,16 @@ export function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
-  const { login, isAuthed, signOutReason, portal } = useApp();
+  const { login, confirmCode, isAuthed, signOutReason, portal } = useApp();
   const isAdminDoor = portal === 'admin';
   const [form, setForm] = useState({ email: '', password: '' });
   const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // 1.23.0: admins type a 6-digit code from their email after the password.
+  const [codeStep, setCodeStep] = useState(null); // { challenge, sentTo }
+  const [code, setCode] = useState('');
 
   if (isAuthed) return <Navigate to={location.state?.from || '/'} replace />;
 
@@ -32,9 +35,22 @@ export function AuthPage() {
     setLoading(true);
     try {
       qc.clear(); // never show one account's cached data to another
-      await login({ email: form.email.trim(), password: form.password, remember });
+      if (codeStep) {
+        await confirmCode({ challenge: codeStep.challenge, code: code.trim(), email: form.email.trim(), remember });
+      } else {
+        const result = await login({ email: form.email.trim(), password: form.password, remember });
+        if (result?.needsCode) {
+          setCodeStep({ challenge: result.challenge, sentTo: result.sentTo });
+          setCode('');
+          return;
+        }
+      }
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
+      if (err.code === 'CODE_EXPIRED') {
+        setCodeStep(null);
+        setForm((f) => ({ ...f, password: '' }));
+      }
       setError(err.message || t("Login failed"));
     } finally {
       setLoading(false);
@@ -73,6 +89,34 @@ export function AuthPage() {
             <LanguageToggle />
           </div>
           {signOutReason && !error ? <p className="pill amber" style={{ whiteSpace: 'normal' }}>{REASONS[signOutReason] || REASONS.expired}</p> : null}
+          {codeStep ? (
+            <>
+          <label className="label">
+            {t("Code from your email")}
+            <div className="input-group">
+              <span className="input-addon"><KeyRound size={15} /></span>
+              <input
+                className="input mono"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                dir="ltr"
+                maxLength={6}
+                autoFocus
+                placeholder="123456"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </div>
+          </label>
+          <p className="muted xs" style={{ marginTop: -6 }}>
+            {t("We sent a 6-digit code to {0}. It works for 10 minutes.", { 0: codeStep?.sentTo || '' })}
+          </p>
+          <button type="button" className="btn ghost sm" onClick={() => { setCodeStep(null); setError(''); }}>
+            {t("Back")}
+          </button>
+            </>
+          ) : (
+            <>
           <label className="label">
             {t("Email")}
             <div className="input-group">
@@ -121,8 +165,10 @@ export function AuthPage() {
           <p className="muted xs" style={{ marginTop: -6 }}>
             {t("Each browser tab keeps its own sign-in, so you can open different accounts in different tabs.")}
           </p>
+            </>
+          )}
           {error ? <p className="error" role="alert">{error}</p> : null}
-          <button type="submit" className="btn brand block" disabled={loading || !form.email || !form.password}>
+          <button type="submit" className="btn brand block" disabled={loading || (codeStep ? code.length !== 6 : (!form.email || !form.password))}>
             {loading ? <span className="spinner" /> : <LogIn size={16} />}
             {loading ? t("Signing in…") : t("Sign in")}
           </button>

@@ -1,4 +1,5 @@
 const express = require('express');
+const { passwordProblem } = require('../lib/passwords');
 const { v4: uuid } = require('uuid');
 const bcrypt = require('bcryptjs');
 const { Resend } = require('resend');
@@ -111,7 +112,8 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Name, email, and password are required' });
   }
-  if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters', field: 'password' });
+  const weak = passwordProblem(String(password), 'vendor');
+  if (weak) return res.status(400).json({ error: weak, field: 'password' });
   v.oneOf('status', status, VENDOR_STATUSES);
   const loginEmail = v.email('email', email);
   const cleanName = v.text('name', name, 120);

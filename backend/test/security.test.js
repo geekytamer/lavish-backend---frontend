@@ -62,14 +62,15 @@ test('uploads are saved with an image extension, never the name the client sent'
   assert.strictEqual(served.headers.get('x-content-type-options'), 'nosniff');
 });
 
-test('an order placed by another account is not visible just by typing your email', async () => {
+test('orders are only matched by account, never by a typed email (1.23.0)', async () => {
   db.run(`INSERT INTO orders (id, user_id, customer_email, total, status, payment_status, created_at)
           VALUES ('o-att', 'u-att', 'victim@test.dev', 5, 'pending', 'pending', ?)`, [new Date().toISOString()]);
   db.run(`INSERT INTO orders (id, user_id, customer_email, total, status, payment_status, created_at)
           VALUES ('o-guest', NULL, 'victim@test.dev', 7, 'pending', 'pending', ?)`, [new Date().toISOString()]);
   const list = await (await fetch(`${base}/api/orders`, { headers: { Authorization: `Bearer ${tokens.victim}` } })).json();
   const ids = list.orders.map((o) => o.id);
-  assert.ok(ids.includes('o-guest'));
+  // A guest order with your email is not yours: emails are not verified.
+  assert.ok(!ids.includes('o-guest'));
   assert.ok(!ids.includes('o-att'));
   const one = await (await fetch(`${base}/api/orders/o-att`, { headers: { Authorization: `Bearer ${tokens.victim}` } })).json();
   assert.strictEqual(one.order.items, undefined); // status only

@@ -259,8 +259,23 @@ async function sendPayoutPaid({ to, payout, texts, invoicePdf, orders }) {
   });
 }
 
+// 1.23.0: admin sign-in code. Returns true only if the email really went out.
+async function sendAdminLoginCode({ to, code }) {
+  const big = `<p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:16px 0;">${esc(code)}</p>`;
+  return send({
+    from: 'Lavish Look Security <no-reply@lavishlook.app>',
+    to,
+    subject: `Your sign-in code: ${code} · رمز الدخول`,
+    html: layout({
+      en: { heading: 'Admin sign-in code', html: `<p>Type this code on the admin sign-in page. It works for 10 minutes.</p>${big}<p>If this was not you, change your password now.</p>` },
+      ar: { heading: 'رمز دخول المشرف', html: `<p>اكتب هذا الرمز في صفحة دخول المشرف. صالح لمدة 10 دقائق.</p>${big}<p>إذا لم تكن أنت، غيّر كلمة المرور الآن.</p>` },
+    }),
+  });
+}
+
 module.exports = {
   emailEnabled,
+  sendAdminLoginCode,
   sendOrderConfirmation,
   sendSaleNotification,
   sendStatusUpdate,

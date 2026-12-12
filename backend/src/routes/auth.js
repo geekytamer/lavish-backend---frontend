@@ -5,6 +5,11 @@ const { requireAuth, signToken } = require('../middleware/auth');
 const { clientIp } = require('../lib/adGuard');
 const { createLimiter } = require('../lib/rateLimit');
 const v = require('../lib/validate');
+const config = require('../config');
+const mailer = require('../services/email');
+const loginCodes = require('../lib/loginCodes');
+const { passwordProblem } = require('../lib/passwords');
+const { revokeSessions } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -12,8 +17,26 @@ const router = express.Router();
 // 20 registrations per IP per hour.
 const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
+const codeLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 15 });
 
-const MIN_PASSWORD = 6;
+// Compared against when the email is unknown, so a wrong email takes as long
+// as a wrong password and nobody can test which emails have accounts.
+const DUMMY_HASH = bcrypt.hashSync('lavish-no-such-account', 10);
+
+// 1.23.0: the admin dashboard sends its secret word in this header. When the
+// server has ADMIN_DOOR set, admin accounts can't sign in from anywhere else.
+function cameThroughAdminDoor(req) {
+  if (!config.adminDoor) return true;
+  const sent = Buffer.from(String(req.get('X-Lavish-Door') || ''));
+  const want = Buffer.from(config.adminDoor);
+  return sent.length === want.length && require('crypto').timingSafeEqual(sent, want);
+}
+
+function finishLogin(db, user, res) {
+  db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [new Date().toISOString(), user.id]);
+  const token = signToken(user);
+  res.json({ token, userId: user.id, role: user.role, vendorId: user.vendor_id });
+}
 
 function publicUser(row) {
   return {
@@ -39,9 +62,8 @@ router.post('/register', v.handle(async (req, res) => {
     return res.status(429).json({ error: 'Too many sign-ups from this network. Try again later.' });
   }
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
-    return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD} characters` });
-  }
+  const weak = passwordProblem(password, 'customer');
+  if (weak) return res.status(400).json({ error: weak, field: 'password' });
   const cleanEmail = v.email('email', email);
   const cleanName = v.text('name', name, 100);
   const cleanPhone = v.phone('phone', phone);
@@ -83,10 +105,13 @@ router.post('/login', v.handle(async (req, res) => {
   const user =
     db.get('SELECT * FROM users WHERE email = ?', [email]) ||
     db.get('SELECT * FROM users WHERE lower(email) = ?', [String(email).trim().toLowerCase()]);
-  if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-
-  const ok = await bcrypt.compare(String(password), user.password_hash);
-  if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
+  const ok = await bcrypt.compare(String(password), user ? user.password_hash : DUMMY_HASH);
+  if (!user || !ok) return res.status(401).json({ error: 'Invalid credentials' });
+  // Admins only sign in through the hidden admin dashboard. Anywhere else the
+  // answer is the same as a wrong password, so it gives nothing away.
+  if (user.role === 'admin' && !cameThroughAdminDoor(req)) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
 
   if (user.status === 'disabled') {
     return res.status(403).json({ error: 'This account has been disabled', code: 'ACCOUNT_DISABLED' });
@@ -99,9 +124,32 @@ router.post('/login', v.handle(async (req, res) => {
   }
 
   loginLimiter.reset(key);
-  db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [new Date().toISOString(), user.id]);
-  const token = signToken(user);
-  res.json({ token, userId: user.id, role: user.role, vendorId: user.vendor_id });
+
+  // 1.23.0: admins also type a 6-digit code sent to their email.
+  if (user.role === 'admin' && config.adminEmailCode && mailer.emailEnabled()) {
+    const { challenge, code } = loginCodes.start(user.id);
+    const sent = await mailer.sendAdminLoginCode({ to: user.email, code });
+    if (!sent) return res.status(503).json({ error: 'Could not send the sign-in code. Please try again in a minute.' });
+    return res.json({ needsCode: true, challenge, sentTo: loginCodes.maskEmail(user.email) });
+  }
+  finishLogin(db, user, res);
+}));
+
+// Second step for admins: the code from the email.
+router.post('/login/code', v.handle(async (req, res) => {
+  const { challenge, code } = req.body || {};
+  if (!codeLimiter.hit(clientIp(req)).allowed) {
+    return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
+  }
+  if (!cameThroughAdminDoor(req)) return res.status(401).json({ error: 'Wrong code' });
+  const result = loginCodes.check(challenge, code);
+  if (result.error) return res.status(401).json({ error: result.error, code: result.expired ? 'CODE_EXPIRED' : 'WRONG_CODE' });
+  const db = req.app.locals.db;
+  const user = db.get('SELECT * FROM users WHERE id = ?', [result.userId]);
+  if (!user || user.role !== 'admin' || user.status === 'disabled') {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  finishLogin(db, user, res);
 }));
 
 router.get('/me', requireAuth(), v.handle(async (req, res) => {
@@ -120,16 +168,18 @@ router.post('/change-password', requireAuth(), v.handle(async (req, res) => {
   if (!currentPassword || !newPassword) {
     return res.status(400).json({ error: 'currentPassword and newPassword are required' });
   }
-  if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD) {
-    return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD} characters`, field: 'newPassword' });
-  }
+  const weak = passwordProblem(newPassword, req.user.role);
+  if (weak) return res.status(400).json({ error: weak, field: 'newPassword' });
   const db = req.app.locals.db;
   const row = db.get('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
   const ok = await bcrypt.compare(String(currentPassword), row.password_hash);
   if (!ok) return res.status(400).json({ error: 'Current password is incorrect', field: 'currentPassword' });
   const hash = await bcrypt.hash(newPassword, 10);
   db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, req.user.id]);
-  res.json({ ok: true });
+  // Every other device is signed out; this one gets a fresh sign-in.
+  revokeSessions(db, req.user.id);
+  const fresh = db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
+  res.json({ ok: true, token: signToken(fresh) });
 }));
 
 module.exports = router;

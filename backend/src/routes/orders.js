@@ -62,12 +62,12 @@ function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, 
   return item;
 }
 
+// 1.23.0: an order belongs only to the account that placed it. Guest orders
+// are no longer matched by email: emails are not verified, so anyone could
+// sign up with someone else's email and read their address and phone.
 function ownsOrder(user, order) {
   if (!user || !order) return false;
-  if (order.user_id) return order.user_id === user.id;
-  // Guest orders (placed signed-out) match the account's email. An order placed
-  // by another account never does, even if it typed this email.
-  return !!(order.customer_email && user.email && order.customer_email.toLowerCase() === user.email.toLowerCase());
+  return !!order.user_id && order.user_id === user.id;
 }
 
 router.get('/', optionalAuth, v.handle(async (req, res) => {
@@ -82,8 +82,8 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
     totalRow = db.get('SELECT COUNT(*) as count FROM orders');
     orderRows = db.all('SELECT * FROM orders ORDER BY datetime(created_at) DESC LIMIT ? OFFSET ?', [limit, offset]);
   } else if (user) {
-    const where = '(user_id = ? OR (user_id IS NULL AND lower(customer_email) = ?))';
-    const args = [user.id, String(user.email || '').toLowerCase()];
+    const where = 'user_id = ?';
+    const args = [user.id];
     totalRow = db.get(`SELECT COUNT(*) as count FROM orders WHERE ${where}`, args);
     orderRows = db.all(
       `SELECT * FROM orders WHERE ${where} ORDER BY datetime(created_at) DESC LIMIT ? OFFSET ?`,

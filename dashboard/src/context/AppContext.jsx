@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ADMIN_BASE,
   DEFAULT_API_BASE,
   LEGACY_STORAGE_KEYS,
   PORTAL_ROLE,
   currentPortal,
+  doorHeaders,
   rememberKey,
   sessionKey,
 } from '../lib/config.js';
@@ -89,19 +89,8 @@ export function AppProvider({ children }) {
     });
   }, [portal]);
 
-  const login = useCallback(async ({ email: loginEmail, password, remember = true }) => {
-    const res = await fetch(`${DEFAULT_API_BASE}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: loginEmail, password }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (data?.code === 'VENDOR_SUSPENDED') {
-        throw new Error(t("This store is suspended. Please contact Lavish support."));
-      }
-      throw new Error(data?.error || t("Login failed"));
-    }
+  // Turns a successful sign-in answer into this tab's session.
+  const acceptLogin = useCallback((data, loginEmail, remember) => {
     const origin = typeof window !== 'undefined' ? window.location.origin.replace(/^https?:\/\//, '') : '';
     // Each door only lets in its own kind of account.
     if (portal === 'admin' && data.role !== 'admin') {
@@ -112,11 +101,8 @@ export function AppProvider({ children }) {
       );
     }
     if (portal === 'store' && data.role !== 'vendor') {
-      throw new Error(
-        data.role === 'admin'
-          ? t("Administrators sign in at {0}", { 0: `${origin}${ADMIN_BASE}` })
-          : t("This account cannot access the dashboard. Please use the Lavish app."),
-      );
+      // 1.23.0: never say where the admin page is.
+      throw new Error(t("This account cannot access the dashboard. Please use the Lavish app."));
     }
     if (data.role === 'vendor' && !data.vendorId) {
       throw new Error(t("This merchant account is not linked to a store yet. Please contact Lavish support."));
@@ -127,6 +113,37 @@ export function AppProvider({ children }) {
     setSession(next);
     return data;
   }, [portal]);
+
+  const post = useCallback(async (path, body) => {
+    const res = await fetch(`${DEFAULT_API_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...doorHeaders(portal) },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (data?.code === 'VENDOR_SUSPENDED') {
+        throw new Error(t("This store is suspended. Please contact Lavish support."));
+      }
+      const err = new Error(data?.error || t("Login failed"));
+      err.code = data?.code;
+      throw err;
+    }
+    return data;
+  }, [portal]);
+
+  // Step 1: email + password. Admins then get { needsCode, challenge, sentTo }
+  // and finish with confirmCode (1.23.0).
+  const login = useCallback(async ({ email: loginEmail, password, remember = true }) => {
+    const data = await post('/auth/login', { email: loginEmail, password });
+    if (data.needsCode) return data;
+    return acceptLogin(data, loginEmail, remember);
+  }, [post, acceptLogin]);
+
+  const confirmCode = useCallback(async ({ challenge, code, email: loginEmail, remember = true }) => {
+    const data = await post('/auth/login/code', { challenge, code });
+    return acceptLogin(data, loginEmail, remember);
+  }, [post, acceptLogin]);
 
   const logout = useCallback(() => {
     setSignOutReason('');
@@ -154,10 +171,11 @@ export function AppProvider({ children }) {
       isAuthed: Boolean(token) && role === PORTAL_ROLE[portal],
       signOutReason,
       login,
+      confirmCode,
       logout,
       handleUnauthorized,
     }),
-    [portal, token, role, vendorId, email, signOutReason, login, logout, handleUnauthorized],
+    [portal, token, role, vendorId, email, signOutReason, login, confirmCode, logout, handleUnauthorized],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -9,10 +9,25 @@ function readToken(req) {
   return header.startsWith('Bearer ') ? header.slice(7) : null;
 }
 
+// 1.23.0: dashboard accounts (admin, store) get sign-ins that end on their
+// own; customers keep the app setting (unset = stay signed in).
+function expiresFor(role) {
+  if (role === 'admin') return config.jwtExpiresAdmin;
+  if (role === 'vendor') return config.jwtExpiresVendor;
+  return config.jwtExpiresIn;
+}
+
 function signToken(user) {
-  const payload = { sub: user.id, role: user.role, vendorId: user.vendor_id || null };
-  const opts = config.jwtExpiresIn ? { expiresIn: config.jwtExpiresIn } : undefined;
-  return jwt.sign(payload, config.jwtSecret, opts);
+  const payload = {
+    sub: user.id, role: user.role, vendorId: user.vendor_id || null, tv: Number(user.token_version || 0),
+  };
+  const expiresIn = expiresFor(user.role);
+  return jwt.sign(payload, config.jwtSecret, expiresIn ? { expiresIn } : undefined);
+}
+
+// Signs the account out on every device (password changed, account disabled).
+function revokeSessions(db, userId) {
+  db.run('UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id = ?', [userId]);
 }
 
 // Verify the token AND re-load the account, so a deleted/disabled user or a
@@ -26,12 +41,21 @@ function resolveUser(token) {
     return { status: 401, error: 'Invalid token' };
   }
   const row = db.get(
-    'SELECT id, email, role, vendor_id, status, name, phone FROM users WHERE id = ?',
+    'SELECT id, email, role, vendor_id, status, name, phone, token_version FROM users WHERE id = ?',
     [decoded.sub],
   );
   if (!row) return { status: 401, error: 'Account no longer exists' };
+  // Dashboard accounts must have a sign-in that ends. Tokens made before
+  // 1.23.0 never ended, so they are refused once and the person signs in again.
+  if ((row.role === 'admin' || row.role === 'vendor') && expiresFor(row.role) && !decoded.exp) {
+    return { status: 401, error: 'Session ended. Please sign in again.', code: 'SESSION_ENDED' };
+  }
   if (row.status === 'disabled') {
     return { status: 403, error: 'Account disabled', code: 'ACCOUNT_DISABLED' };
+  }
+  // Signed out everywhere since this token was made (e.g. password changed).
+  if (Number(decoded.tv || 0) !== Number(row.token_version || 0)) {
+    return { status: 401, error: 'Session ended. Please sign in again.', code: 'SESSION_ENDED' };
   }
   if (row.role === 'vendor') {
     const vendor = row.vendor_id ? db.get('SELECT id, status FROM vendors WHERE id = ?', [row.vendor_id]) : null;
@@ -84,4 +108,4 @@ const isAdmin = (req) => req.user?.role === 'admin';
 const ownsVendor = (req, vendorId) =>
   isAdmin(req) || (req.user?.role === 'vendor' && req.user.vendorId === vendorId);
 
-module.exports = { requireAuth, optionalAuth, signToken, isAdmin, ownsVendor, ROLES };
+module.exports = { requireAuth, optionalAuth, signToken, revokeSessions, isAdmin, ownsVendor, ROLES };

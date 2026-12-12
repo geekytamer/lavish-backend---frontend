@@ -7,18 +7,34 @@ export const LEGACY_STORAGE_KEYS = ['lavish.jwt', 'lavish.role', 'lavish.vendorI
 
 /**
  * The dashboard has two separate doors:
- *   /admin/...  Lavish administrators only
- *   /...        store owners (merchants) only
+ *   /<secret>/... Lavish administrators only (1.23.0: a secret address)
+ *   /...          store owners (merchants) only
  * Each door keeps its own login, and each browser tab keeps its own login,
  * so several accounts can be open side by side.
+ *
+ * 1.23.0: the live site is built twice (scripts/build-dashboards.sh):
+ *   VITE_PORTAL=store  the store dashboard. It has no admin pages and no
+ *                      trace of the admin address.
+ *   VITE_PORTAL=admin  the admin dashboard, served only under the secret
+ *                      address VITE_ADMIN_BASE. It sends VITE_ADMIN_DOOR to
+ *                      the server, which refuses admin sign-ins without it.
+ * Unset (npm run dev): one build with both doors, admin at /admin.
+ * The secret is never written in this repository.
  */
-export const ADMIN_BASE = '/admin';
+export const PORTAL_BUILD = import.meta.env.VITE_PORTAL || 'both';
+export const ADMIN_BASE = (import.meta.env.VITE_ADMIN_BASE || '/admin').replace(/\/$/, '');
+export const ADMIN_DOOR = import.meta.env.VITE_ADMIN_DOOR || '';
 
 export function currentPortal() {
+  if (PORTAL_BUILD === 'store') return 'store';
+  if (PORTAL_BUILD === 'admin') return 'admin';
   if (typeof window === 'undefined') return 'store';
   const p = window.location.pathname;
   return p === ADMIN_BASE || p.startsWith(`${ADMIN_BASE}/`) ? 'admin' : 'store';
 }
+
+// Sent with admin sign-in requests only.
+export const doorHeaders = (portal) => (portal === 'admin' && ADMIN_DOOR ? { 'X-Lavish-Door': ADMIN_DOOR } : {});
 
 // Which account role each door accepts.
 export const PORTAL_ROLE = { admin: 'admin', store: 'vendor' };
