@@ -19,6 +19,7 @@ export function emptyProductForm(vendorId = '') {
     colors: [], // [{ name, hex }]
     tags: [],
     allowNotes: false,
+    showStock: false,
     soldOut: false,
     soldOutSizes: [],
   };
@@ -45,6 +46,7 @@ export function productToForm(product, vendorId) {
     colors: (product.colors || []).map((name) => ({ name, hex: colorHex(name, swatches) })),
     tags: product.tags || [],
     allowNotes: !!(product.allow_notes ?? product.allowNotes),
+    showStock: !!(product.show_stock ?? product.showStock),
     soldOut: !!(product.sold_out ?? product.soldOut),
     soldOutSizes: product.sold_out_sizes || product.soldOutSizes || [],
   };

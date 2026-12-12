@@ -142,6 +142,7 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
   const sizes = v.stringList('sizes', body.sizes, { maxItems: 30, maxLen: 20 });
   const { colors = [], swatches } = readColors(body);
   const allowNotes = flag(pick(body, 'allowNotes', 'allow_notes')) || 0;
+  const showStock = flag(pick(body, 'showStock', 'show_stock')) || 0;
   const soldOut = flag(pick(body, 'soldOut', 'sold_out')) || 0;
   const soldOutSizesList = soldOutSizes(pick(body, 'soldOutSizes', 'sold_out_sizes'), sizes) || [];
 
@@ -162,15 +163,15 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
     db.run(
       `INSERT INTO products (id, vendor_id, name, description, price, sizes, colors, color_swatches, category_id, image_url,
                              gallery, is_featured, stock_quantity, tags, sku, status, created_at, updated_at,
-                             allow_notes, sold_out, sold_out_sizes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             allow_notes, sold_out, sold_out_sizes, show_stock)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         productId, resolvedVendorId, cleanName, cleanDescription, cleanPrice,
         JSON.stringify(sizes), JSON.stringify(colors), swatches ? JSON.stringify(swatches) : null,
         categoryId || null, imageUrl ? toRelative(imageUrl) : '',
         JSON.stringify((Array.isArray(gallery) ? gallery : []).filter(Boolean).map((g) => toRelative(g))),
         featured, cleanStock, JSON.stringify(Array.isArray(tags) ? tags : []), sku, status, now, now,
-        allowNotes, soldOut, JSON.stringify(soldOutSizesList),
+        allowNotes, soldOut, JSON.stringify(soldOutSizesList), showStock,
       ],
     );
   } catch (err) {
@@ -211,6 +212,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   const sizes = body.sizes == null ? null : v.stringList('sizes', body.sizes, { maxItems: 30, maxLen: 20 });
   const { colors, swatches } = readColors(body);
   const allowNotes = flag(pick(body, 'allowNotes', 'allow_notes'));
+  const showStock = flag(pick(body, 'showStock', 'show_stock'));
   const soldOut = flag(pick(body, 'soldOut', 'sold_out'));
   const soldOutSizesList = soldOutSizes(pick(body, 'soldOutSizes', 'sold_out_sizes'), sizes || JSON.parse(existing.sizes || '[]'));
 
@@ -245,6 +247,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
               allow_notes = COALESCE(?, allow_notes),
               sold_out = COALESCE(?, sold_out),
               sold_out_sizes = COALESCE(?, sold_out_sizes),
+              show_stock = COALESCE(?, show_stock),
               updated_at = ?
         WHERE id = ?`,
       [
@@ -258,6 +261,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
         featured, targetVendor, cleanStock,
         Array.isArray(tags) ? JSON.stringify(tags) : null,
         sku, status ?? null, allowNotes, soldOut, soldOutSizesList ? JSON.stringify(soldOutSizesList) : null,
+        showStock,
         new Date().toISOString(), existing.id,
       ],
     );

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AtSign, Camera, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
+import { AtSign, Camera, MessageSquare, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -295,6 +295,24 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
               {form.taxEnabled
                 ? t("Tax {0}% is added to your items. Ask Lavish Look to change it.", { 0: form.taxRate })
                 : t("No tax is added to your items. If your store is registered for tax (VAT), ask Lavish Look to turn it on.")}
+            </p>
+          )}
+        </section>
+
+        <section className="form-section">
+          <div className="form-section-title"><MessageSquare size={15} /> {t("Reviews")}</div>
+          {isAdmin ? (
+            <Switch
+              checked={form.canDeleteReviews}
+              onChange={(canDeleteReviews) => set({ canDeleteReviews })}
+              title={t("Store can delete reviews")}
+              help={t("Off by default. When on, this store can delete customer reviews of its own products from its dashboard.")}
+            />
+          ) : (
+            <p className="field-hint">
+              {form.canDeleteReviews
+                ? t("You can delete reviews of your products on the Reviews page.")
+                : t("You can read your reviews on the Reviews page. To delete reviews, ask Lavish Look to allow it.")}
             </p>
           )}
         </section>

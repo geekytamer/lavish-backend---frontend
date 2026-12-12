@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Search, Star, Trash2 } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { formatDate, relativeTime } from '../lib/formatters.jsx';
-import { productImage } from '../lib/catalog.js';
+import { useApp } from '../context/app-context.js';
 import { StatCard } from '../components/StatCard.jsx';
 import { ImageBox, Avatar } from '../components/ImageBox.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
@@ -30,14 +31,23 @@ export function ReviewsPage() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [toDelete, setToDelete] = useState(null);
+  const { isAdmin } = useApp();
+  // ?product=<id> opens the reviews of one product (link from the Products page).
+  const [params, setParams] = useSearchParams();
+  const productFilter = params.get('product') || 'all';
+  const setProductFilter = (id) => setParams(id === 'all' ? {} : { product: id }, { replace: true });
 
-  const reviews = useQuery({ queryKey: ['reviews', api.base], queryFn: () => api.get('/reviews').then((d) => d.reviews || []) });
-  const products = useQuery({ queryKey: ['products', api.base, 'admin', ''], queryFn: () => api.get('/products').then((d) => d.products || []) });
-  const vendors = useQuery({ queryKey: ['vendors', api.base], queryFn: () => api.get('/vendors').then((d) => d.vendors || []) });
-
-  const productById = useMemo(() => Object.fromEntries((products.data || []).map((p) => [p.id, p])), [products.data]);
-  const vendorName = useMemo(() => Object.fromEntries((vendors.data || []).map((v) => [v.id, v.name])), [vendors.data]);
-  const list = useMemo(() => reviews.data || [], [reviews.data]);
+  // The server sends each review with its product and store names (1.14.0).
+  // A store gets only reviews of its own products, plus `canDelete`.
+  const reviews = useQuery({ queryKey: ['reviews', api.base], queryFn: () => api.get('/reviews') });
+  const canDelete = isAdmin || !!reviews.data?.canDelete;
+  const all = useMemo(() => reviews.data?.reviews || [], [reviews.data]);
+  const productOptions = useMemo(() => {
+    const seen = new Map();
+    all.forEach((r) => { if (!seen.has(r.product_id)) seen.set(r.product_id, r.product_name || t("Removed product")); });
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [all]);
+  const list = useMemo(() => (productFilter === 'all' ? all : all.filter((r) => r.product_id === productFilter)), [all, productFilter]);
 
   const summary = useMemo(() => {
     const dist = [0, 0, 0, 0, 0];
@@ -57,13 +67,12 @@ export function ReviewsPage() {
       if (rating === 'low' && n > 2) return false;
       if (rating !== 'all' && rating !== 'low' && n !== Number(rating)) return false;
       if (!q) return true;
-      const p = productById[r.product_id];
-      return [r.user_name, r.comment, p?.name, vendorName[p?.vendor_id]].some((x) => String(x || '').toLowerCase().includes(q));
+      return [r.user_name, r.comment, r.product_name, r.vendor_name].some((x) => String(x || '').toLowerCase().includes(q));
     });
     const tItem = (r) => new Date(r.created_at).getTime() || 0;
     const sorters = { newest: (a, b) => tItem(b) - tItem(a), oldest: (a, b) => tItem(a) - tItem(b), low: (a, b) => a.rating - b.rating, high: (a, b) => b.rating - a.rating };
     return [...out].sort(sorters[sort]);
-  }, [list, rating, search, sort, productById, vendorName]);
+  }, [list, rating, search, sort]);
 
   const remove = useMutation({
     mutationFn: (id) => api.del(`/reviews/${id}`),
@@ -107,7 +116,11 @@ export function ReviewsPage() {
               ]}
             />
             <div className="toolbar">
-              <SearchBox value={search} onChange={setSearch} placeholder={t("Customer, comment, product or store")} icon={Search} />
+              <SearchBox value={search} onChange={setSearch} placeholder={isAdmin ? t("Customer, comment, product or store") : t("Customer, comment or product")} icon={Search} />
+              <select className="input" value={productFilter} onChange={(e) => setProductFilter(e.target.value)} aria-label={t("Product")}>
+                <option value="all">{t("All products")}</option>
+                {productOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
               <select className="input" value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t("Sort")}>
                 <option value="newest">{t("Newest first")}</option>
                 <option value="oldest">{t("Oldest first")}</option>
@@ -115,6 +128,9 @@ export function ReviewsPage() {
                 <option value="high">{t("Highest rating")}</option>
               </select>
             </div>
+            {!isAdmin && !loading && !canDelete ? (
+              <p className="field-hint">{t("You can read your reviews here. To delete reviews, ask Lavish Look to allow it.")}</p>
+            ) : null}
           </div>
 
           {loading ? (
@@ -128,7 +144,7 @@ export function ReviewsPage() {
           ) : (
             <div className="stack gap-sm">
               {filtered.map((r) => {
-                const p = productById[r.product_id];
+                const hasProduct = Boolean(r.product_name);
                 return (
                   <article key={r.id} className="list-item" style={{ padding: 14 }}>
                     <div className="row gap-md" style={{ alignItems: 'flex-start' }}>
@@ -148,15 +164,17 @@ export function ReviewsPage() {
                         )}
                         <div className="row between wrap gap-sm mt-xs">
                           <div className="row gap-sm" style={{ minWidth: 0 }}>
-                            <ImageBox src={p ? productImage(p) : null} style={{ width: 28, height: 34 }} rounded={6} iconSize={12} />
+                            <ImageBox src={r.product_image || null} style={{ width: 28, height: 34 }} rounded={6} iconSize={12} />
                             <div style={{ minWidth: 0 }}>
-                              <div className="xs font-bold truncate">{p?.name || t("Removed product")}</div>
-                              {p ? <div className="muted xs truncate">{vendorName[p.vendor_id] || p.vendor_id}</div> : null}
+                              <div className="xs font-bold truncate">{r.product_name || t("Removed product")}</div>
+                              {isAdmin && hasProduct ? <div className="muted xs truncate">{r.vendor_name || r.vendor_id}</div> : null}
                             </div>
                           </div>
-                          <button type="button" className="btn small danger" onClick={() => setToDelete(r)}>
-                            <Trash2 size={14} /> {t("Remove")}
-                          </button>
+                          {canDelete ? (
+                            <button type="button" className="btn small danger" onClick={() => setToDelete(r)}>
+                              <Trash2 size={14} /> {t("Remove")}
+                            </button>
+                          ) : null}
                         </div>
                       </div>
                     </div>

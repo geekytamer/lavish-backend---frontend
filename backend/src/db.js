@@ -538,6 +538,9 @@ function ensureColumns() {
     "ALTER TABLE order_items ADD COLUMN note TEXT",
     "ALTER TABLE order_items ADD COLUMN delivery_share REAL DEFAULT 0",
     "ALTER TABLE order_items ADD COLUMN tax_share REAL DEFAULT 0",
+    // --- 1.14.0: stock count shown in the app (store's choice), review deletion by stores (admin grants) ---
+    "ALTER TABLE products ADD COLUMN show_stock INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN can_delete_reviews INTEGER DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {

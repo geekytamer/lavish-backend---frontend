@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Edit, LayoutGrid, List, Package, PackageCheck, Plus, Search, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Edit, LayoutGrid, List, MessageSquare, Package, PackageCheck, Plus, Search, Trash2, Wallet } from 'lucide-react';
 import { useApiClient, uploadFile } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { useToast } from '../context/toast-context.js';
@@ -126,6 +126,7 @@ export function ProductsPage() {
         colorSwatches: form.colors.filter((c) => c.hex).map((c) => ({ name: c.name, hex: c.hex })),
         tags: form.tags,
         allowNotes: !!form.allowNotes,
+        showStock: !!form.showStock,
         soldOut: !!form.soldOut,
         soldOutSizes: (form.soldOutSizes || []).filter((s) => form.sizes.includes(s)),
       };
@@ -201,6 +202,9 @@ export function ProductsPage() {
 
   const renderActions = (p) => (
     <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+      <Link className="icon-btn" to={`/reviews?product=${encodeURIComponent(p.id)}`} aria-label={t("Reviews of {0}", { 0: p.name })} title={t("Reviews")}>
+        <MessageSquare size={15} />
+      </Link>
       <button type="button" className="icon-btn" onClick={() => openEdit(p)} aria-label={t("Edit {0}", { 0: p.name })} title={t("Edit")}>
         <Edit size={15} />
       </button>
@@ -328,9 +332,14 @@ export function ProductsPage() {
                     <button type="button" className="btn small" onClick={() => openEdit(p)}>
                       <Edit size={14} /> {t("Edit")}
                     </button>
-                    <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={t("Delete {0}", { 0: p.name })}>
-                      <Trash2 size={15} />
-                    </button>
+                    <div className="row gap-xs">
+                      <Link className="icon-btn" to={`/reviews?product=${encodeURIComponent(p.id)}`} aria-label={t("Reviews of {0}", { 0: p.name })} title={t("Reviews")}>
+                        <MessageSquare size={15} />
+                      </Link>
+                      <button type="button" className="icon-btn danger" onClick={() => setToDelete(p)} aria-label={t("Delete {0}", { 0: p.name })}>
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
