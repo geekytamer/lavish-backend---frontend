@@ -2685,3 +2685,60 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
 .hb-p-cap { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 8px; font-size: 11px; font-weight: 800; line-height: 1.1; }
 .bs-range { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; min-width: 0; max-width: 360px; }
 .bs-range input[type=range] { flex: 1; min-width: 0; width: auto; accent-color: #9255c8; padding: 0; border: 0; background: none; height: 20px; }
+
+/* ---------- Phone widget (1.22.0) ---------- */
+.pw-layout { grid-template-columns: minmax(0, 1fr) 360px; }
+.pw-looks { display: flex; gap: 8px; flex-wrap: wrap; }
+.pw-look {
+  flex: 1 1 110px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid #ddd2ea; background: #fff; font: inherit; font-weight: 700; cursor: pointer; color: inherit;
+}
+.pw-look.on { border: 2px solid #9255c8; background: #f7f1fd; }
+.pw-dot { width: 20px; height: 20px; border-radius: 6px; border: 1px solid #ccc; }
+.pw-wall {
+  margin-top: 12px; border-radius: 26px; padding: 24px 12px; display: flex; justify-content: center;
+  background: radial-gradient(120% 90% at 20% 0%, #d9c4f2, #6f5a96 70%, #2e2540);
+}
+.pw-widget { background: #fff; color: #141210; border-radius: 22px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.pw-widget.size-small { width: 158px; height: 158px; }
+.pw-widget.size-medium { width: 330px; height: 158px; padding: 10px; }
+.pw-widget.size-large { width: 330px; min-height: 354px; padding: 14px; }
+.pw-widget.look-black { background: #141210; color: #fff; }
+.pw-widget.look-purple { background: #9255c8; color: #fff; }
+.pw-empty { padding: 20px; font-size: 12px; text-align: center; opacity: .7; }
+.pw-small { position: relative; width: 100%; height: 100%; background: #f4f1f7; }
+.pw-small img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pw-small-cap {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px 12px;
+  color: #fff; background: linear-gradient(to bottom, transparent 35%, rgba(20,18,16,.85));
+}
+.pw-small-cap strong { font-size: 13px; } .pw-small-cap b { font-size: 13px; }
+.pw-new { font-size: 9px; font-weight: 700; letter-spacing: 1.2px; color: #c7a2f0; }
+.pw-medium { display: flex; gap: 10px; height: 100%; }
+.pw-medium .pw-banner { width: 150px; flex: 0 0 150px; height: 100%; }
+.pw-large { display: grid; gap: 10px; }
+.pw-head { display: flex; align-items: center; gap: 8px; }
+.pw-head strong { flex: 1; font-size: 15px; }
+.pw-head i { font-style: normal; font-size: 11px; font-weight: 700; text-decoration: underline; color: #7a3fb4; }
+.look-black .pw-head i { color: #c7a2f0; } .look-purple .pw-head i { color: #fff; }
+.pw-mark { width: 26px; height: 26px; border-radius: 7px; background: #141210; }
+.look-black .pw-mark, .look-purple .pw-mark { background: #fff; }
+.pw-banner {
+  position: relative; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(135deg, #141210 10%, #3b1a55 60%, #9255c8);
+}
+.pw-banner.big { height: 126px; }
+.pw-banner img { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
+.pw-cap { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 6px; padding: 10px 12px; }
+.pw-cap strong { font-size: 16px; line-height: 1.1; }
+.pw-cap em { font-style: normal; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 4px 10px; }
+.pw-tiles { display: flex; gap: 8px; flex: 1; min-width: 0; }
+.pw-tile { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 11px; }
+.pw-photo { position: relative; height: 112px; border-radius: 12px; overflow: hidden; background: #f4f1f7; }
+.pw-photo.big { height: 92px; }
+.pw-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pw-tag { position: absolute; top: 5px; inset-inline-start: 5px; font-size: 9px; font-weight: 700; background: #9255c8; color: #fff; padding: 2px 6px; border-radius: 8px; direction: ltr; }
+.pw-store { font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pw-price { color: #7a3fb4; white-space: nowrap; }
+.look-black .pw-price { color: #c7a2f0; } .look-purple .pw-price { color: #fff; }
+@media (max-width: 1100px) { .pw-layout { grid-template-columns: minmax(0, 1fr); } .pw-layout .hb-preview { display: block; position: static; } }
