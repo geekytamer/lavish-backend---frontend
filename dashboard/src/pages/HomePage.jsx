@@ -418,7 +418,7 @@ function BannerEditor({ block, onChange, vendors, products, vendorName, uploadin
 }
 
 /** Title, words and button in English and Arabic, colours, and a preview. */
-function BannerWords({ banner, aspect, showButton, onChange }) {
+export function BannerWords({ banner, aspect, showButton, onChange }) {
   const field = (key, label, max, rtl) => (
     <label className="label">
       {label}
@@ -455,7 +455,7 @@ function BannerWords({ banner, aspect, showButton, onChange }) {
 }
 
 /** Picked products as small photo tiles, plus a search box to add more (up to 20). */
-function ProductPicker({ value, onChange, products, vendorName }) {
+export function ProductPicker({ value, onChange, products, vendorName, max = MAX_PRODUCTS }) {
   const [q, setQ] = useState('');
   const byId = (id) => products.find((p) => p.id === id);
   const query = q.trim().toLowerCase();
@@ -469,10 +469,10 @@ function ProductPicker({ value, onChange, products, vendorName }) {
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
   };
-  const full = value.length >= MAX_PRODUCTS;
+  const full = value.length >= max;
   return (
     <div className="stack gap-sm">
-      <span className="muted xs">{t("{0} of {1} picked", { 0: value.length, 1: MAX_PRODUCTS })}</span>
+      <span className="muted xs">{t("{0} of {1} picked", { 0: value.length, 1: max })}</span>
       <div className="hb-picked">
         {value.map((id, i) => {
           const p = byId(id);
@@ -496,7 +496,7 @@ function ProductPicker({ value, onChange, products, vendorName }) {
             <input className="input" value={q} placeholder={t("Search products to add…")} onChange={(e) => setQ(e.target.value)} />
           </div>
           {results.map((p) => (
-            <button key={p.id} type="button" className="hb-result" onClick={() => { onChange([...value, p.id].slice(0, MAX_PRODUCTS)); setQ(''); }}>
+            <button key={p.id} type="button" className="hb-result" onClick={() => { onChange([...value, p.id].slice(0, max)); setQ(''); }}>
               <ImageBox src={p.imageUrl || p.image_url} alt="" rounded={6} style={{ width: 36, height: 44, flex: '0 0 36px' }} />
               <span className="stack" style={{ minWidth: 0, flex: 1 }}>
                 <strong className="truncate">{p.name}</strong>
@@ -507,7 +507,7 @@ function ProductPicker({ value, onChange, products, vendorName }) {
           ))}
           {query && !results.length ? <span className="muted xs">{t("No products found.")}</span> : null}
         </div>
-      ) : <span className="muted xs">{t("20 products picked. Remove one to add another.")}</span>}
+      ) : <span className="muted xs">{t("{0} products picked. Remove one to add another.", { 0: max })}</span>}
     </div>
   );
 }

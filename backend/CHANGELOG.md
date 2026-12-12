@@ -2,6 +2,12 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.22.0 — 2026-12-12
+For dashboard 1.22.0 and app 2.15.0. Older apps keep working (only new routes). No database changes (one new setting, `phone_widget`).
+- **Phone home screen widget.** `GET /content/widget` (public): `{ look: white|black|purple, titleEn, titleAr, showPrice, showOldPrice, showStore, allowFollowing, banner, products }`. `products` = up to 4 public products from the chosen source (newest, trending, best_selling, most_liked, on_sale, store, manual). `banner` = the admin's own picture, the first live ad, or null (with `image_url`, `link`, title/subtitle/button words EN+AR and `style` colours).
+- `GET /content/widget/following` (customer): the followed store with the most new products: `{ store, newCount, products }` (store null when the customer follows nobody).
+- Admin: `GET /content/phone-widget` (settings + what the widget shows now) and `PUT /content/phone-widget` (cleans every field: max 4 products, safe links only, unknown values = defaults).
+
 ## 1.21.0 — 2026-12-12
 For app 2.14.0 and dashboard 1.21.0. Older apps keep working (fields are only added). Numbered 1.21.0 because 1.18.0 (WhatsApp, PR #19), 1.19.0 (notifications) and 1.20.0 (banner words and colours) are taken; whichever merges later fixes package.json/CHANGELOG/db.js column list.
 - **Customers follow stores.** `POST /vendors/:id/follow { alerts }` (default bell on), `PATCH /vendors/:id/follow { alerts: true|false }` (bell on/off), `DELETE /vendors/:id/follow`, `POST /vendors/:id/follow/seen` (customer opened the store). Customers only; hidden/pending stores give 404. Each answers `{ followerCount, following, alerts }`.

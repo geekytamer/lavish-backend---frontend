@@ -8,6 +8,7 @@ const { estimateSpend, derivePromoStatus, isServable } = require('../lib/ads');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 const { getSetting, setSetting } = require('../lib/settings');
 const home = require('../lib/homeBlocks');
+const phoneWidget = require('../lib/phoneWidget');
 const { readStyle, fullStyle } = require('../lib/bannerStyle');
 
 const router = express.Router();
@@ -372,6 +373,43 @@ router.get('/home/blocks/:id/products', (req, res) => {
     block: { id: block.id, type: block.type, titleEn: block.titleEn, titleAr: block.titleAr, source: block.source },
     products: home.blockProducts(db, req, block, { limit }),
   });
+});
+
+// 1.22.0: phone home screen widget. The app reads this and draws the widget.
+function livePromos(db, req) {
+  return db
+    .all('SELECT * FROM promos ORDER BY priority DESC, sort_order ASC')
+    .filter((r) => isServable(r))
+    .map((r) => publicPromo(r, db, req));
+}
+
+router.get('/widget', (req, res) => {
+  const db = req.app.locals.db;
+  res.json(phoneWidget.widgetFeed(db, req, livePromos(db, req)));
+});
+
+// "Stores I follow" widget for the signed-in customer.
+router.get('/widget/following', requireAuth(['customer']), (req, res) => {
+  const db = req.app.locals.db;
+  res.json(phoneWidget.followingFeed(db, req, req.user.id));
+});
+
+// Admin: the widget settings as saved, plus what the widget shows right now.
+router.get('/phone-widget', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  res.json({
+    settings: phoneWidget.adminSettings(req, phoneWidget.loadSettings(db)),
+    preview: phoneWidget.widgetFeed(db, req, livePromos(db, req)),
+    sources: phoneWidget.SOURCES,
+    looks: phoneWidget.LOOKS,
+  });
+});
+
+router.put('/phone-widget', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  const settings = phoneWidget.saveSettings(db, req.body || {});
+  if (!settings) return res.status(400).json({ error: 'settings must be an object' });
+  res.json({ ok: true, settings: phoneWidget.adminSettings(req, settings), preview: phoneWidget.widgetFeed(db, req, livePromos(db, req)) });
 });
 
 // Admin: the home page blocks as saved (all of them, hidden ones too).

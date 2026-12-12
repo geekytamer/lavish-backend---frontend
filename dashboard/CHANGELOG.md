@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.22.0 (2026-12-12)
+Needs backend 1.22.0.
+- **New page "Phone widget"** (admin, under Marketplace): choose what the Lavish Look widget shows on customers' phone home screens: which products (newest, trending, best-selling, most liked, on sale, one store, or up to 4 picked by hand), the banner (the first live ad, your own picture with words and colours, or none), the title in English and Arabic, the look (white, black or purple), and whether price, old price and store name show. A switch lets customers add the small "Stores I follow" widget.
+- A live preview shows the small, medium and large widget, in English or Arabic.
+- Arabic for all new text.
+
 ## 1.21.0 (2026-12-12)
 Needs backend 1.21.0.
 - **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
