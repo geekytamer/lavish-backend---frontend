@@ -4,6 +4,15 @@
 Needs backend 1.21.0.
 - **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
 - **Messages** page: new customer message "New products from a store the customer follows" (words in English and Arabic).
+## 1.19.0 (2026-12-12)
+Needs backend 1.19.0.
+- **Messages page has 4 tabs: Phone app, Email, WhatsApp (off), Send to many.**
+  - Phone app: the words of every app notification in English and Arabic, split into "To customers" and "To stores", each with a phone example and a Send switch.
+  - Email: the two store emails (new order, we paid you + PDF invoice): subject, heading and text in both languages, with an example email.
+  - WhatsApp: the texts are ready for later; WhatsApp is off for now.
+  - Send to many: write a message once and send it to all customers, all stores or everyone, with a phone example, a "Are you sure?" step and a list of what was sent before.
+- "Who gets what" table shows which message goes by app, email or WhatsApp.
+- Arabic for all new text.
 
 ## 1.18.0 (2026-12-12)
 Needs backend 1.17.0.

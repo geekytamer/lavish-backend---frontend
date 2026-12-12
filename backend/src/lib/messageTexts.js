@@ -1,12 +1,16 @@
-// Message texts the admin can change (server 1.17.0, dashboard "Messages").
+// Message texts the admin can change (dashboard "Messages").
 //
-// Each message has a title and a text in English and Arabic. The same words
-// are used for the app's notification list, the phone notification (push) and,
-// for customers, the email. Words in {curly brackets} are filled in by the
-// server (order number, store name...). An empty field uses our default text.
-//
-// WhatsApp messages are not here: Meta must approve every WhatsApp text first,
-// so they are changed in WhatsApp Manager, not in the dashboard.
+// 1.17.0: one title + text per message, English and Arabic.
+// 1.19.0 (owner, 2026-12-12): one set of words per channel:
+//   app       the phone notification (push) and the app/dashboard bell, for
+//             every message. Customers get everything here.
+//   email     only for stores: "New order" and "We paid you" (with the PDF
+//             invoice). Customers get no emails.
+//   whatsapp  OFF for now. The admin can already write the words; they are
+//             the text sent to Meta for approval when WhatsApp is turned on.
+// Each message has a "Send" switch per channel (appOff / emailOff).
+// Words in {curly brackets} are filled in by the server. An empty field uses
+// our default words.
 const { getSetting, setSetting } = require('./settings');
 
 const SETTING = 'message_texts';
@@ -14,6 +18,9 @@ const MAX_TITLE = 120;
 const MAX_BODY = 400;
 
 const FROM_STORE = '{from_store}';
+
+// WhatsApp is off until the owner turns it on (owner, 2026-12-12).
+const WHATSAPP_ON = false;
 
 const MESSAGES = [
   {
@@ -116,6 +123,32 @@ const MESSAGES = [
       en: '{count} item(s) · {amount} · {products}. Set it to Preparing when you start.{gift}',
       ar: '{count} قطعة · {amount} · {products}. غيّر الحالة إلى قيد التجهيز عند البدء.{gift}',
     },
+    email: {
+      subject: { en: 'New order {order}', ar: 'طلب جديد {order}' },
+      heading: { en: 'You have a new order {order}', ar: 'لديك طلب جديد {order}' },
+      body: {
+        en: 'Hi {store}, a customer just paid for these pieces. Open your dashboard and set the order to Preparing when you start.{gift}',
+        ar: 'مرحباً {store}، قام عميل بدفع ثمن هذه القطع. افتح لوحة التحكم وغيّر حالة الطلب إلى قيد التجهيز عند البدء.{gift}',
+      },
+    },
+  },
+  {
+    key: 'store_payout_paid',
+    who: 'store',
+    vars: ['store', 'amount', 'period', 'reference'],
+    title: { en: 'Lavish Look paid you {amount}', ar: 'تم تحويل {amount} لك' },
+    body: {
+      en: 'Payment for {period}.{reference} The invoice is in your email.',
+      ar: 'دفعة {period}.{reference} الفاتورة في بريدك.',
+    },
+    email: {
+      subject: { en: 'Lavish Look paid you {amount}', ar: 'تم تحويل مستحقاتك' },
+      heading: { en: 'We paid you {amount}', ar: 'تم تحويل {amount} لك' },
+      body: {
+        en: 'Hi {store}, Lavish Look has sent your payment for {period}. The invoice is attached.',
+        ar: 'مرحباً {store}، قامت لافيش لوك بتحويل مستحقاتك عن {period}. الفاتورة مرفقة.',
+      },
+    },
   },
 ];
 
@@ -130,6 +163,14 @@ function loadCustom(db) {
   }
 }
 
+// Every field the admin can type, per channel.
+const TEXT_FIELDS = [
+  ['titleEn', MAX_TITLE], ['titleAr', MAX_TITLE], ['bodyEn', MAX_BODY], ['bodyAr', MAX_BODY],
+  ['emailSubjectEn', MAX_TITLE], ['emailSubjectAr', MAX_TITLE], ['emailHeadingEn', MAX_TITLE], ['emailHeadingAr', MAX_TITLE],
+  ['emailBodyEn', MAX_BODY * 2], ['emailBodyAr', MAX_BODY * 2],
+  ['waBodyEn', MAX_BODY], ['waBodyAr', MAX_BODY],
+];
+
 const clean = (value, max) => String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
 
 /** Keeps only known messages and fields; empty fields are dropped (= default). */
@@ -139,10 +180,13 @@ function cleanCustom(input) {
   Object.entries(input).forEach(([key, t]) => {
     if (!BY_KEY[key] || !t || typeof t !== 'object') return;
     const entry = {};
-    [['titleEn', MAX_TITLE], ['titleAr', MAX_TITLE], ['bodyEn', MAX_BODY], ['bodyAr', MAX_BODY]].forEach(([f, max]) => {
+    TEXT_FIELDS.forEach(([f, max]) => {
       const v = clean(t[f], max);
       if (v) entry[f] = v;
     });
+    // "Send" switches: stored only when switched off.
+    if (t.appOff === true) entry.appOff = true;
+    if (t.emailOff === true && BY_KEY[key].email) entry.emailOff = true;
     if (Object.keys(entry).length) out[key] = entry;
   });
   return out;
@@ -185,16 +229,50 @@ function render(db, key, values = {}) {
   };
 }
 
-/** For the dashboard: every message with its default and the admin's text. */
+/** The email words of message `key` (stores only): subject, heading, text. */
+function renderEmail(db, key, values = {}) {
+  const msg = BY_KEY[key];
+  if (!msg || !msg.email) throw new Error(`No email for ${key}`);
+  const c = loadCustom(db)[key] || {};
+  const vals = (lang) => (values.en || values.ar ? values[lang] || {} : values);
+  const pick = (field, lang) => fill(c[`email${field}${lang === 'ar' ? 'Ar' : 'En'}`] || msg.email[field.toLowerCase()][lang], vals(lang));
+  return {
+    subject: { en: pick('Subject', 'en'), ar: pick('Subject', 'ar') },
+    heading: { en: pick('Heading', 'en'), ar: pick('Heading', 'ar') },
+    body: { en: pick('Body', 'en'), ar: pick('Body', 'ar') },
+  };
+}
+
+/** Is the "Send" switch of this channel on for message `key`? */
+function isOn(db, key, channel) {
+  const msg = BY_KEY[key];
+  if (!msg) return false;
+  if (channel === 'whatsapp') return WHATSAPP_ON;
+  const c = loadCustom(db)[key] || {};
+  if (channel === 'email') return Boolean(msg.email) && !c.emailOff;
+  return !c.appOff;
+}
+
+/** For the dashboard: every message with its defaults, channels and the admin's text. */
 function listForAdmin(db) {
   const custom = loadCustom(db);
   return MESSAGES.map((m) => ({
     key: m.key,
     who: m.who,
     vars: m.vars,
-    defaults: { titleEn: m.title.en, titleAr: m.title.ar, bodyEn: m.body.en, bodyAr: m.body.ar },
+    channels: { app: true, email: Boolean(m.email), whatsapp: m.who === 'customer' },
+    defaults: {
+      titleEn: m.title.en, titleAr: m.title.ar, bodyEn: m.body.en, bodyAr: m.body.ar,
+      ...(m.email ? {
+        emailSubjectEn: m.email.subject.en, emailSubjectAr: m.email.subject.ar,
+        emailHeadingEn: m.email.heading.en, emailHeadingAr: m.email.heading.ar,
+        emailBodyEn: m.email.body.en, emailBodyAr: m.email.body.ar,
+      } : {}),
+      // WhatsApp starts from the app words: title and text in one message.
+      waBodyEn: `${m.title.en}\n${m.body.en}`, waBodyAr: `${m.title.ar}\n${m.body.ar}`,
+    },
     custom: custom[m.key] || {},
   }));
 }
 
-module.exports = { MESSAGES, render, fill, listForAdmin, saveCustom, cleanCustom };
+module.exports = { MESSAGES, WHATSAPP_ON, render, renderEmail, isOn, fill, listForAdmin, saveCustom, cleanCustom };

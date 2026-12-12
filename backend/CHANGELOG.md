@@ -11,6 +11,15 @@ For app 2.14.0 and dashboard 1.21.0. Older apps keep working (fields are only ad
 - The words are in the dashboard "Messages" page (`store_new_products`).
 - Store stats (`GET /vendors/:id/stats`) have `followers: { total, withAlerts, newInPeriod }`.
 - Database: new table `store_follows`, new column `vendors.followers_notified_at`. Added automatically; nothing existing changes.
+## 1.19.0 — 2026-12-12
+For dashboard 1.19.0. No app change needed (app 2.12.0 works). Run `npm install` when deploying (new package `pdfkit`). No database changes.
+- **Customers get the phone app only, no emails.** Order placed, preparing, on its way, delivered, cancelled and gift messages go to the app list and as a phone notification (shows even when the app is closed). Customer emails are no longer sent.
+- **Stores get exactly two emails:** "New order" when a customer pays, and "We paid you" after the admin marks a payment as paid, with a PDF invoice attached (`Lavish-Look-payment-<ID>.pdf`: period, bank reference, one line per order, sales, commission, paid). Stores still see both in the dashboard bell.
+- **No more payout reminder emails** to the admin or stores (the dashboard bell still reminds the admin).
+- **WhatsApp is off** in the server for now (switch `WHATSAPP_ON` in `src/lib/messageTexts.js`; WhatsApp PR comes later).
+- **Message words per channel.** `GET/PUT /admin/messages` now also has the email subject, heading and text (`emailSubjectEn/Ar`, `emailHeadingEn/Ar`, `emailBodyEn/Ar`) and WhatsApp text (`waBodyEn/Ar`), plus Send switches `appOff` / `emailOff`. New message `store_payout_paid`.
+- **Send to many.** `POST /admin/broadcast { to: customers|stores|everyone, titleEn, titleAr, bodyEn, bodyAr }` puts a message in every customer's app (and phone) and/or every store's dashboard bell. Demo accounts and demo stores are left out. `GET /admin/broadcast` shows how many it reaches and the last 20 sent.
+- Emails now have the Lavish Look header (LL logo, black to purple) and purple buttons.
 
 ## 1.17.0 — 2026-12-12
 For dashboard 1.18.0 and app 2.12.0. Older apps keep working (new fields are only added).

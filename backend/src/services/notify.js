@@ -1,5 +1,12 @@
 // Notifications (1.7.0): one place that decides who hears about what.
 //
+// Channels (owner, 2026-12-12, server 1.19.0):
+//   - Phone app (push + the app's list) for everything customers hear about.
+//   - Email ONLY to stores: "New order" and "We paid you" (+ PDF invoice).
+//     No emails to customers, no payout-reminder emails.
+//   - WhatsApp off for now.
+// The words and a "Send" switch per channel are in the dashboard "Messages".
+//
 //   Order paid        -> customer: "Order placed"; each store: "New order"
 //                        (+ email); admins: "New order".
 //   Store sets a step -> customer: Preparing / With delivery / Delivered /
@@ -24,6 +31,7 @@ const { statement, periodBounds, omanDay } = require('../lib/payouts');
 const texts = require('../lib/messageTexts');
 const config = require('../config');
 const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
+const { buildPayoutInvoice } = require('../lib/payoutInvoice');
 
 const REMINDER_SCHEDULES = ['week', 'month', 'both', 'off'];
 const omr = (n) => `OMR ${Number(n || 0).toFixed(3)}`;
@@ -122,7 +130,7 @@ async function orderPaid(db, orderId) {
     en: { order: `#${ref}`, total: omr(order.total) },
     ar: { order: `#${ref}`, total: omrAr(order.total) },
   });
-  if (userId) {
+  if (userId && texts.isOn(db, 'order_placed', 'app')) {
     create(db, {
       audience: 'customer', userId, type: 'order_placed', dedupeKey: `order-placed:${order.id}`,
       ...placed,
@@ -145,11 +153,13 @@ async function orderPaid(db, orderId) {
       msg.title.en = `${msg.title.en} 🎁`;
       msg.title.ar = `${msg.title.ar} 🎁`;
     }
-    create(db, {
-      audience: 'vendor', vendorId: vId, type: 'new_order', dedupeKey: `new-order:${order.id}:${vId}`,
-      ...msg,
-      data: { orderId: order.id },
-    });
+    if (texts.isOn(db, 'store_new_order', 'app')) {
+      create(db, {
+        audience: 'vendor', vendorId: vId, type: 'new_order', dedupeKey: `new-order:${order.id}:${vId}`,
+        ...msg,
+        data: { orderId: order.id },
+      });
+    }
   });
 
   create(db, {
@@ -164,17 +174,22 @@ async function orderPaid(db, orderId) {
 
   await giftPaid(db, order).catch(logError('Gift message'));
 
-  if (order.customer_email) {
-    await email.sendOrderConfirmation({
-      email: order.customer_email, orderId: order.id, total: order.total, items, shippingAddress: order.shipping_address, texts: placed,
-    });
-  }
+  // Customers get no email (owner, 2026-12-12): only the phone app.
+  if (!texts.isOn(db, 'store_new_order', 'email')) return;
+  let how = {};
+  try { how = JSON.parse(order.fulfillment || '{}') || {}; } catch (_e) { how = {}; }
   for (const vId of vendorIds) {
-    if (vendors[vId].email) {
-      await email.sendSaleNotification({
-        vendorEmail: vendors[vId].email, vendorName: vendors[vId].name, orderId: order.id, items: items.filter((i) => i.vendor_id === vId),
-      });
-    }
+    if (!vendors[vId].email) continue;
+    const giftEn = order.is_gift ? ' This order is a gift: wrap it, add the card message and leave out the price.' : '';
+    const giftAr = order.is_gift ? ' هذا الطلب هدية: غلّفه وأضف رسالة البطاقة ولا تضع السعر.' : '';
+    const mail = texts.renderEmail(db, 'store_new_order', {
+      en: { order: `#${ref}`, store: vendors[vId].name || '', gift: giftEn },
+      ar: { order: `#${ref}`, store: vendors[vId].name || '', gift: giftAr },
+    });
+    await email.sendSaleNotification({
+      vendorEmail: vendors[vId].email, orderId: order.id, items: items.filter((i) => i.vendor_id === vId), texts: mail,
+      fulfillment: how[vId] === 'pickup' ? 'pickup' : 'delivery',
+    });
   }
 }
 
@@ -209,14 +224,15 @@ async function giftPaid(db, order) {
   });
 
   customersWithPhone(db, order.gift_recipient_phone)
-    .filter((userId) => userId !== order.user_id)
+    .filter((userId) => userId !== order.user_id && texts.isOn(db, 'gift_received', 'app'))
     .forEach((userId) => create(db, {
       audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
       ...received,
       data: { giftToken: order.gift_token },
     }));
 
-  const result = await whatsapp.sendGift({
+  // WhatsApp is off for now (owner, 2026-12-12): the buyer shares the link.
+  const result = !texts.isOn(db, 'gift_received', 'whatsapp') ? { status: 'off' } : await whatsapp.sendGift({
     to: order.gift_recipient_phone,
     lang: order.gift_lang,
     recipientName: name,
@@ -230,6 +246,7 @@ async function giftPaid(db, order) {
   const buyerId = customerUserId(db, order);
   if (!buyerId) return;
   const sent = result.status === 'sent';
+  if (!texts.isOn(db, sent ? 'gift_sent' : 'gift_share', 'app')) return;
   create(db, {
     audience: 'customer', userId: buyerId, type: 'gift_sent', dedupeKey: `gift-sent:${order.id}`,
     ...texts.render(db, sent ? 'gift_sent' : 'gift_share', { name }),
@@ -253,7 +270,7 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
     en: { order: `#${ref}`, store, from_store: store ? ` from ${store}` : '' },
     ar: { order: `#${ref}`, store, from_store: store ? ` من ${store}` : '' },
   });
-  if (userId) {
+  if (userId && texts.isOn(db, `order_${status}`, 'app')) {
     const extra = note ? ` (${note})` : '';
     create(db, {
       audience: 'customer', userId, type: `order_${status}`,
@@ -262,13 +279,7 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
       data: { orderId: order.id, status, vendorId: vendorId || null },
     });
   }
-  if (order.customer_email) {
-    await email.sendStatusUpdate({ email: order.customer_email, orderId: order.id, status, note, storeName: store, texts: msg });
-  }
-}
-
-function adminEmails(db) {
-  return db.all("SELECT email FROM users WHERE role = 'admin' AND COALESCE(status, 'active') != 'disabled'").map((r) => r.email);
+  // No email to the customer (owner, 2026-12-12): the phone app only.
 }
 
 function vendorEmails(db, vendorId) {
@@ -294,7 +305,6 @@ async function payoutReminders(db, { period = 'week', date, force = false } = {}
   const range = `${bounds.start} → ${bounds.end}`;
   const kind = bounds.type === 'month' ? { en: 'month', ar: 'الشهر' } : { en: 'week', ar: 'الأسبوع' };
   let created = 0;
-  const emailed = [];
 
   for (const s of stores) {
     const data = { vendorId: s.vendorId, period: bounds.type, date: bounds.start, amount: s.amount };
@@ -317,19 +327,9 @@ async function payoutReminders(db, { period = 'week', date, force = false } = {}
       data,
     });
     if (adminRow || vendorRow) created += 1;
-    if (vendorRow) {
-      const { name, emails } = vendorEmails(db, s.vendorId);
-      if (emails.length) {
-        await email.sendPayoutReminderVendor({ to: emails, vendorName: name || s.name, period: bounds, summary: s });
-      }
-    }
-    if (adminRow) emailed.push(s);
   }
+  // Reminders stay in the dashboard bell; no reminder emails (owner, 2026-12-12).
   const total = Math.round(stores.reduce((sum, s) => sum + s.amount, 0) * 1000) / 1000;
-  if (emailed.length) {
-    const to = adminEmails(db);
-    if (to.length) await email.sendPayoutReminderAdmin({ to, period: bounds, stores: emailed, total });
-  }
   return { period: bounds, stores: stores.map((s) => ({ vendorId: s.vendorId, name: s.name, amount: s.amount })), total, created };
 }
 
@@ -356,24 +356,79 @@ async function runDueReminders(db, now = new Date()) {
   return out;
 }
 
-/** Admin has paid a store. */
+/** Admin has paid a store: the store's bell, and an email with the PDF invoice. */
 async function payoutPaid(db, payout) {
   if (!payout) return;
-  create(db, {
-    audience: 'vendor', vendorId: payout.vendor_id, type: 'payout_paid', dedupeKey: `payout-paid:${payout.id}`,
-    title: { en: `Lavish paid you ${omr(payout.amount)}`, ar: `قامت لافيش بدفع ${omrAr(payout.amount)} لك` },
-    body: {
-      en: payout.period_start
-        ? `Payment for ${payout.period_start} → ${payout.period_end}: sales ${omr(payout.sales)}, commission ${omr(payout.commission)}.${payout.reference ? ` Reference: ${payout.reference}` : ''}`
-        : `Payment sent.${payout.reference ? ` Reference: ${payout.reference}` : ''}`,
-      ar: payout.period_start
-        ? `دفعة الفترة ${payout.period_start} → ${payout.period_end}: المبيعات ${omrAr(payout.sales)}، العمولة ${omrAr(payout.commission)}.${payout.reference ? ` المرجع: ${payout.reference}` : ''}`
-        : `تم إرسال الدفعة.${payout.reference ? ` المرجع: ${payout.reference}` : ''}`,
-    },
-    data: { payoutId: payout.id },
+  const vendor = db.get('SELECT name FROM vendors WHERE id = ?', [payout.vendor_id]) || {};
+  const period = payout.period_start
+    ? { en: `${payout.period_start} to ${payout.period_end}`, ar: `${payout.period_start} إلى ${payout.period_end}` }
+    : { en: 'your sales', ar: 'مبيعاتك' };
+  const values = {
+    en: { store: vendor.name || '', amount: omr(payout.amount), period: period.en, reference: payout.reference ? ` Reference: ${payout.reference}.` : '' },
+    ar: { store: vendor.name || '', amount: omrAr(payout.amount), period: period.ar, reference: payout.reference ? ` المرجع: ${payout.reference}.` : '' },
+  };
+  if (texts.isOn(db, 'store_payout_paid', 'app')) {
+    create(db, {
+      audience: 'vendor', vendorId: payout.vendor_id, type: 'payout_paid', dedupeKey: `payout-paid:${payout.id}`,
+      ...texts.render(db, 'store_payout_paid', values),
+      data: { payoutId: payout.id },
+    });
+  }
+  if (!texts.isOn(db, 'store_payout_paid', 'email')) return;
+  const { emails } = vendorEmails(db, payout.vendor_id);
+  if (!emails.length) return;
+  let invoicePdf = null;
+  try {
+    invoicePdf = await buildPayoutInvoice(db, payout, vendor);
+  } catch (e) {
+    console.error('Payout invoice PDF failed:', e?.message || e);
+  }
+  const orders = db.get('SELECT COUNT(DISTINCT order_id) AS n FROM order_items WHERE payout_id = ?', [payout.id])?.n;
+  await email.sendPayoutPaid({ to: emails, payout, texts: texts.renderEmail(db, 'store_payout_paid', values), invoicePdf, orders });
+}
+
+/**
+ * Admin message to many people at once (1.19.0): all customers (phone app
+ * list + push), all stores (dashboard bell) or everyone. Returns the counts.
+ */
+async function broadcast(db, { to, title, body, link = '' }) {
+  const id = uuid();
+  const now = new Date().toISOString();
+  const data = JSON.stringify(link ? { broadcastId: id, link } : { broadcastId: id });
+  const row = (audience, userId, vendorId) => [uuid(), audience, userId, vendorId, 'announcement', title.en, title.ar || null,
+    body.en || null, body.ar || null, data, null, now];
+  const sql = `INSERT INTO notifications (id, audience, user_id, vendor_id, type, title_en, title_ar, body_en, body_ar, data, dedupe_key, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  const customers = ['customers', 'everyone'].includes(to)
+    ? db.all("SELECT id FROM users WHERE role = 'customer' AND COALESCE(status, 'active') != 'disabled' AND email NOT LIKE '%@demo.lavishlook.app'").map((r) => r.id)
+    : [];
+  const stores = ['stores', 'everyone'].includes(to)
+    ? db.all("SELECT id FROM vendors WHERE (status IS NULL OR status = 'active') AND id NOT LIKE 'v-demo-%'").map((r) => r.id)
+    : [];
+  db.transaction((exec) => {
+    customers.forEach((uid) => exec(sql, row('customer', uid, null)));
+    stores.forEach((vid) => exec(sql, row('vendor', null, vid)));
   });
-  const { name, emails } = vendorEmails(db, payout.vendor_id);
-  if (emails.length) await email.sendPayoutPaid({ to: emails, vendorName: name, payout });
+  let phones = 0;
+  if (customers.length && push.pushEnabled()) {
+    const devices = db.all(
+      `SELECT token, lang FROM device_tokens WHERE user_id IN (SELECT id FROM users WHERE role = 'customer' AND COALESCE(status, 'active') != 'disabled')`,
+    );
+    phones = devices.length;
+    const byLang = devices.reduce((acc, d) => { (acc[d.lang === 'ar' ? 'ar' : 'en'] ||= []).push(d.token); return acc; }, {});
+    const pushData = { type: 'announcement', ...(link ? { link } : {}) };
+    for (const [lang, tokens] of Object.entries(byLang)) {
+      for (let i = 0; i < tokens.length; i += 400) {
+        const dead = await push.sendToTokens(tokens.slice(i, i + 400), {
+          title: (lang === 'ar' && title.ar) || title.en,
+          body: (lang === 'ar' && body.ar) || body.en || '',
+          data: pushData,
+        }).catch(() => []);
+        dead.forEach((t) => db.run('DELETE FROM device_tokens WHERE token = ?', [t]));
+      }
+    }
+  }
+  return { customers: customers.length, stores: stores.length, phones };
 }
 
 /**
@@ -440,6 +495,7 @@ module.exports = {
   orderStepChanged,
   payoutReminders,
   payoutPaid,
+  broadcast,
   reminderSchedule,
   lastFinished,
   runDueReminders,
