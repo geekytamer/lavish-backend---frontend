@@ -568,6 +568,11 @@ function ensureColumns() {
     "ALTER TABLE promos ADD COLUMN title_ar TEXT",
     "ALTER TABLE promos ADD COLUMN subtitle_ar TEXT",
     "ALTER TABLE promos ADD COLUMN cta_ar TEXT",
+    // 1.20.0: banner colours chosen in the dashboard (empty = app defaults).
+    "ALTER TABLE promos ADD COLUMN text_color TEXT",
+    "ALTER TABLE promos ADD COLUMN cover_color TEXT",
+    "ALTER TABLE promos ADD COLUMN cover_strength INTEGER",
+    "ALTER TABLE promos ADD COLUMN button_color TEXT",
   ];
   statements.forEach((sql) => {
     try {

@@ -2660,3 +2660,28 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
 .hb-p-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hb-p-grid .hb-p-img.tall { height: 120px; }
 .hb-p-chip { flex: 0 0 56px; height: 56px; border-radius: 12px; background: #f3ecfa; }
+
+/* ---------- Banner words and colours (1.20.0) ---------- */
+.bs-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bs-row > .label { min-width: 190px; }
+.bs-swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bs-swatch {
+  width: 26px; height: 26px; border-radius: 50%; border: 1px solid #d3cbdd; cursor: pointer; padding: 0;
+}
+.bs-swatch.on { outline: 2px solid #9255c8; outline-offset: 2px; }
+.bs-custom { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding-inline-start: 4px; }
+.bs-custom input[type=color] { width: 30px; height: 30px; border: 0; padding: 0; background: none; cursor: pointer; }
+.bs-preview { position: relative; width: 100%; border-radius: 18px; overflow: hidden; background: #f5f1fa; }
+.bs-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bs-noimage { position: absolute; inset: 0; background: linear-gradient(135deg, #141210 10%, #3b1a55 60%, #9255c8); }
+.bs-cover { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; padding: 18px; gap: 4px; }
+.bs-cover strong { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.bs-cover span { font-size: 13px; }
+.bs-cover em { font-style: normal; font-weight: 700; font-size: 12.5px; border-radius: 999px; padding: 7px 14px; margin-top: 8px; }
+.hb-banner { flex-wrap: wrap; }
+.hb-banner.has-words { grid-column: 1 / -1; }
+.hb-words { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; padding-top: 10px; border-top: 1px solid #eee; align-items: start; }
+.hb-p-banner { position: relative; }
+.hb-p-cap { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 8px; font-size: 11px; font-weight: 800; line-height: 1.1; }
+.bs-range { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; min-width: 0; max-width: 360px; }
+.bs-range input[type=range] { flex: 1; min-width: 0; width: auto; accent-color: #9255c8; padding: 0; border: 0; background: none; height: 20px; }
