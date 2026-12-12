@@ -128,6 +128,21 @@ reason, and is sent only once.
 
 ## 3. Turn it on
 
+### Keeping the number in the WhatsApp Business app (coexistence, used by Lavish Look)
+
+Meta only lets one number work in the phone app *and* the API through a Meta
+partner. We use **360dialog**: sign up at <https://hub.360dialog.com>, choose
+"connect your existing WhatsApp Business app", scan the QR code with the phone,
+then create an **API key** for the number in the 360dialog hub. Templates are
+made in the hub or in WhatsApp Manager (same names as above). In `.env`:
+
+```
+WHATSAPP_PROVIDER=360dialog
+WHATSAPP_TOKEN=<the 360dialog API key>
+```
+
+### Straight to Meta (number not in any phone app)
+
 In the server `.env`:
 
 ```

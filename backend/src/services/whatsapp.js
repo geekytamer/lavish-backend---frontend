@@ -11,7 +11,23 @@
 //   or the full link as body {{4}} instead of a button           [WHATSAPP_GIFT_LINK=body]
 const config = require('../config');
 
-const enabled = () => Boolean(config.whatsappToken && config.whatsappPhoneNumberId);
+// Two ways to reach WhatsApp, same message format (Cloud API):
+//   meta       straight to Meta: WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID
+//   360dialog  through the partner 360dialog (needed to keep the number in the
+//              WhatsApp Business app on the phone, "coexistence"): WHATSAPP_TOKEN
+//              is the 360dialog API key; no phone number ID needed.
+const via360 = () => config.whatsappProvider === '360dialog';
+const enabled = () => Boolean(config.whatsappToken && (via360() || config.whatsappPhoneNumberId));
+
+function endpoint() {
+  if (via360()) {
+    return { url: `${config.whatsapp360Url}/messages`, auth: { 'D360-API-KEY': config.whatsappToken } };
+  }
+  return {
+    url: `https://graph.facebook.com/${config.whatsappApiVersion}/${config.whatsappPhoneNumberId}/messages`,
+    auth: { Authorization: `Bearer ${config.whatsappToken}` },
+  };
+}
 
 // Template values may not contain new lines, tabs or more than 4 spaces in a
 // row, and may not be empty.
@@ -77,11 +93,12 @@ function orderUpdatePayload({ to, lang, title, body }) {
 async function send(payload, what) {
   if (!enabled()) return { status: 'off' };
   try {
+    const { url, auth } = endpoint();
     const res = await fetch(
-      `https://graph.facebook.com/${config.whatsappApiVersion}/${config.whatsappPhoneNumberId}/messages`,
+      url,
       {
         method: 'POST',
-        headers: { Authorization: `Bearer ${config.whatsappToken}`, 'Content-Type': 'application/json' },
+        headers: { ...auth, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(15000),
       },
@@ -105,4 +122,4 @@ const sendGift = (gift) => send(giftTemplatePayload(gift), 'gift');
 /** Send an order update (same text as the app notification) to a customer. Never throws. */
 const sendOrderUpdate = (msg) => send(orderUpdatePayload(msg), 'order update');
 
-module.exports = { enabled, sendGift, sendOrderUpdate, giftTemplatePayload, orderUpdatePayload };
+module.exports = { enabled, endpoint, sendGift, sendOrderUpdate, giftTemplatePayload, orderUpdatePayload };

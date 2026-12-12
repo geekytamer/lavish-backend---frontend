@@ -5,6 +5,7 @@ Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z"
 ## 1.13.0 — 2026-12-12
 WhatsApp order updates (first made as 1.11.0 in PR #17, now on top of 1.12.0).
 - **Order updates on WhatsApp.** The same messages the app shows the customer (order placed, being prepared, on its way, delivered, cancelled, "your gift is on its way") are also sent from the Lavish Look WhatsApp number to the mobile on the order, in the customer's app language. Guest orders too. Template `lavish_order_update` (body `{{1}}` title, `{{2}}` message), see `docs/WHATSAPP_GIFTS.md`. Off until `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set; `WHATSAPP_ORDER_UPDATES=off` turns only this part off.
+- **Same number on the phone and the server (coexistence).** `WHATSAPP_PROVIDER=360dialog` sends through the Meta partner 360dialog, so the Lavish Look number can stay in the WhatsApp Business app on the phone. `WHATSAPP_TOKEN` is then the 360dialog API key and no phone number ID is needed. Default stays `meta` (straight to Meta). Meta API version now v24.0 (`WHATSAPP_API_VERSION`).
 - Each WhatsApp message is sent once and saved in the new `whatsapp_messages` table (sent/failed and Meta's reason).
 - Phone push (Firebase): the server account was missing the "Firebase Cloud Messaging API Admin" role in Google Cloud, so every push was refused (403). Fixed in Google Cloud on 2026-12-10, no code change.
 

@@ -103,3 +103,21 @@ test('a failed send is kept with Meta\'s reason and never breaks the order', asy
   assert.strictEqual(row.status, 'failed');
   assert.match(row.error, /Template name/);
 });
+
+test('360dialog: same message, sent to 360dialog with its API key (coexistence)', () => {
+  const config = require('../src/config');
+  const wa = require('../src/services/whatsapp');
+  const before = { p: config.whatsappProvider, id: config.whatsappPhoneNumberId };
+  try {
+    assert.match(wa.endpoint().url, /^https:\/\/graph\.facebook\.com\/v\d+\.0\/1234567890\/messages$/);
+    config.whatsappProvider = '360dialog';
+    config.whatsappPhoneNumberId = '';
+    assert.equal(wa.enabled(), true);
+    const { url, auth } = wa.endpoint();
+    assert.equal(url, 'https://waba-v2.360dialog.io/messages');
+    assert.deepEqual(auth, { 'D360-API-KEY': 'test-token' });
+  } finally {
+    config.whatsappProvider = before.p;
+    config.whatsappPhoneNumberId = before.id;
+  }
+});
