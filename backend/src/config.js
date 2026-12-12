@@ -70,6 +70,18 @@ const config = {
   // matches existing behaviour so app users aren't logged out on deploy.
   // Revocation still works: every request re-checks the user in the DB.
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || null,
+  // 1.23.0: dashboard sign-ins end on their own. Admins after 12 hours, stores
+  // after 14 days. Customers keep JWT_EXPIRES_IN (unset = stay signed in).
+  jwtExpiresAdmin: process.env.JWT_EXPIRES_ADMIN || '12h',
+  jwtExpiresVendor: process.env.JWT_EXPIRES_VENDOR || '14d',
+  // 1.23.0: the admin dashboard lives at a secret address. ADMIN_DOOR is that
+  // secret (the same word as the address). When set, admin accounts can only
+  // sign in from the admin dashboard, which sends it in the X-Lavish-Door
+  // header. Never commit it: it lives only in the server's .env.
+  adminDoor: (process.env.ADMIN_DOOR || '').trim(),
+  // 1.23.0: admins get a 6-digit code by email after their password.
+  // ADMIN_EMAIL_CODE=off turns it off (emergency only, e.g. email is down).
+  adminEmailCode: (process.env.ADMIN_EMAIL_CODE || 'on').toLowerCase() !== 'off',
 };
 
 config.usingDefaultJwtSecret = !process.env.JWT_SECRET;

@@ -1,7 +1,8 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const bcrypt = require('bcryptjs');
-const { requireAuth, ROLES } = require('../middleware/auth');
+const { requireAuth, revokeSessions, ROLES } = require('../middleware/auth');
+const { passwordProblem } = require('../lib/passwords');
 const v = require('../lib/validate');
 
 const router = express.Router();
@@ -76,11 +77,16 @@ router.patch('/:id', v.handle(async (req, res) => {
     if (clash) return res.status(409).json({ error: 'Email already registered' });
   }
 
+  let signOut = false;
   if (password && String(password).trim() !== '') {
-    if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    const weak = passwordProblem(String(password), nextRole);
+    if (weak) return res.status(400).json({ error: weak, field: 'password' });
     const hash = await bcrypt.hash(String(password), 10);
     db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, existing.id]);
+    signOut = true;
   }
+  // New password, new role or disabled: old sign-ins stop working at once.
+  if (nextRole !== existing.role || (status === 'disabled' && existing.status !== 'disabled')) signOut = true;
 
   const name = 'name' in body ? v.text('name', body.name, 100) : existing.name;
   const phone = 'phone' in body ? v.phone('phone', body.phone) : existing.phone;
@@ -88,6 +94,7 @@ router.patch('/:id', v.handle(async (req, res) => {
     'UPDATE users SET email = ?, role = ?, vendor_id = ?, name = ?, phone = ?, status = ? WHERE id = ?',
     [nextEmail, nextRole, nextVendorId, name, phone, status || existing.status || 'active', existing.id],
   );
+  if (signOut && !isSelf) revokeSessions(db, existing.id);
   res.json({ user: db.get(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [existing.id]) });
 }));
 

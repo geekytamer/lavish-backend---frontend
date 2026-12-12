@@ -9,28 +9,32 @@ import { ADMIN_BASE } from './lib/config.js';
 
 // Route-level code splitting keeps the first load small.
 const page = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
-const OverviewPage = page(() => import('./pages/OverviewPage.jsx'), 'OverviewPage');
+// 1.23.0: the store build (VITE_PORTAL=store) leaves the admin-only pages out
+// completely, so nothing about the admin side is downloaded by stores.
+const WITH_ADMIN = import.meta.env.VITE_PORTAL !== 'store';
+const adminPage = (loader, name) => (WITH_ADMIN ? page(loader, name) : null);
+const OverviewPage = adminPage(() => import('./pages/OverviewPage.jsx'), 'OverviewPage');
 const MerchantOverviewPage = page(() => import('./pages/MerchantOverviewPage.jsx'), 'MerchantOverviewPage');
 const OrdersPage = page(() => import('./pages/OrdersPage.jsx'), 'OrdersPage');
 const InvoicesPage = page(() => import('./pages/InvoicesPage.jsx'), 'InvoicesPage');
-const VendorsPage = page(() => import('./pages/VendorsPage.jsx'), 'VendorsPage');
+const VendorsPage = adminPage(() => import('./pages/VendorsPage.jsx'), 'VendorsPage');
 const VendorProfilePage = page(() => import('./pages/VendorProfilePage.jsx'), 'VendorProfilePage');
 const ProductsPage = page(() => import('./pages/ProductsPage.jsx'), 'ProductsPage');
 const PayoutsPage = page(() => import('./pages/PayoutsPage.jsx'), 'PayoutsPage');
-const ContentPage = page(() => import('./pages/ContentPage.jsx'), 'ContentPage');
-const HomePage = page(() => import('./pages/HomePage.jsx'), 'HomePage');
-const PhoneWidgetPage = page(() => import('./pages/PhoneWidgetPage.jsx'), 'PhoneWidgetPage');
-const MessagesPage = page(() => import('./pages/MessagesPage.jsx'), 'MessagesPage');
-const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
+const ContentPage = adminPage(() => import('./pages/ContentPage.jsx'), 'ContentPage');
+const HomePage = adminPage(() => import('./pages/HomePage.jsx'), 'HomePage');
+const PhoneWidgetPage = adminPage(() => import('./pages/PhoneWidgetPage.jsx'), 'PhoneWidgetPage');
+const MessagesPage = adminPage(() => import('./pages/MessagesPage.jsx'), 'MessagesPage');
+const CouponsPage = adminPage(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
-const StatisticsPage = page(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
-const UsersPage = page(() => import('./pages/UsersPage.jsx'), 'UsersPage');
+const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
+const UsersPage = adminPage(() => import('./pages/UsersPage.jsx'), 'UsersPage');
 const NotificationsPage = page(() => import('./pages/NotificationsPage.jsx'), 'NotificationsPage');
 
 function Home() {
   const { isVendor } = useApp();
-  return isVendor ? <MerchantOverviewPage /> : <OverviewPage />;
+  return isVendor || !OverviewPage ? <MerchantOverviewPage /> : <OverviewPage />;
 }
 
 export default function App() {
@@ -59,7 +63,7 @@ export default function App() {
               </Route>
               ) : null}
 
-              {portal === 'admin' ? (
+              {WITH_ADMIN && portal === 'admin' ? (
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="/statistics" element={<StatisticsPage />} />
                 <Route path="/vendors" element={<VendorsPage />} />

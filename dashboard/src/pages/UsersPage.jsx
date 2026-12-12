@@ -48,8 +48,11 @@ export function UsersPage() {
 
   const errors = {};
   if (!form.email.trim() || validateEmail(form.email)) errors.email = validateEmail(form.email) || t("Enter an email.");
-  if (!editing && form.password.length < 8) errors.password = t("Use at least 8 characters.");
-  if (editing && form.password && form.password.length < 8) errors.password = t("Use at least 8 characters, or leave empty.");
+  // 1.23.0: admin and store accounts need 10 characters, customers 8.
+  const staff = form.role === 'admin' || form.role === 'vendor';
+  const minPw = staff ? 10 : 8;
+  if (!editing && form.password.length < minPw) errors.password = staff ? t("Use at least 10 characters.") : t("Use at least 8 characters.");
+  if (editing && form.password && form.password.length < minPw) errors.password = staff ? t("Use at least 10 characters, or leave empty.") : t("Use at least 8 characters, or leave empty.");
   if (form.role === 'vendor' && !form.vendorId) errors.vendorId = t("Choose the store this person manages.");
   const shown = touched ? errors : {};
 

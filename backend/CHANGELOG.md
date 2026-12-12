@@ -2,6 +2,16 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.23.0 — 2026-12-12
+Security. For dashboard 1.23.0. Apps keep working; customers stay signed in.
+- **Hidden admin door.** New setting `ADMIN_DOOR` (secret word, only in `.env`). When set, admin accounts can sign in only when the request has the header `X-Lavish-Door: <word>`, which only the admin dashboard build sends. Anywhere else an admin gets "Invalid credentials", same as a wrong password.
+- **Admin email code.** After the password, admins get `{ needsCode, challenge, sentTo }` and a 6-digit code by email. `POST /auth/login/code { challenge, code }` gives the token. 10 minutes, 5 wrong tries, works once, 15 tries per 15 min per network. `ADMIN_EMAIL_CODE=off` turns it off (emergency only). No code when email is not set up (local tests).
+- **Sign-ins end.** Admin tokens last 12 hours (`JWT_EXPIRES_ADMIN`), store tokens 14 days (`JWT_EXPIRES_VENDOR`). Old admin/store tokens without an end date are refused once (`401 SESSION_ENDED`), so everyone on the dashboards signs in again after the deploy. Customer tokens unchanged.
+- **Sign out everywhere.** New column `users.token_version` (added automatically). Changing the password, an admin setting a new password, a role change or disabling the account ends all other sign-ins. `POST /auth/change-password` now also returns a fresh `token` for the device that changed it.
+- **Stronger passwords** for new passwords: 8 characters for customers, 10 for stores and admins (`lib/passwords.js`). Existing passwords keep working.
+- **Guest orders are no longer matched by email.** Emails are not verified, so someone could sign up with another person's email and see their guest orders (address, phone). Orders now belong only to the account that placed them; saved cards the same.
+- Login takes the same time for an unknown email and a wrong password, so nobody can test which emails have accounts.
+
 ## 1.22.0 — 2026-12-12
 For dashboard 1.22.0 and app 2.15.0. Older apps keep working (only new routes). No database changes (one new setting, `phone_widget`).
 - **Phone home screen widget.** `GET /content/widget` (public): `{ look: white|black|purple, titleEn, titleAr, showPrice, showOldPrice, showStore, allowFollowing, banner, products }`. `products` = up to 4 public products from the chosen source (newest, trending, best_selling, most_liked, on_sale, store, manual). `banner` = the admin's own picture, the first live ad, or null (with `image_url`, `link`, title/subtitle/button words EN+AR and `style` colours).

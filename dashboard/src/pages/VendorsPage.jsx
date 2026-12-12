@@ -41,7 +41,7 @@ function validateNew(form) {
   if (!form.name.trim()) e.name = t("Enter the store name.");
   if (!form.email.trim()) e.email = t("Enter the email the merchant will sign in with.");
   else if (validateEmail(form.email)) e.email = validateEmail(form.email);
-  if (form.password.length < 8) e.password = t("Use at least 8 characters, or press Generate.");
+  if (form.password.length < 10) e.password = t("Use at least 10 characters, or press Generate.");
   if (validatePhone(form.phone)) e.phone = validatePhone(form.phone);
   if (validateEmail(form.contact_email)) e.contact_email = validateEmail(form.contact_email);
   if (validateInstagram(form.instagram)) e.instagram = validateInstagram(form.instagram);

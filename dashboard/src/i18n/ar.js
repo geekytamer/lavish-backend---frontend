@@ -879,6 +879,11 @@ export default {
   "Use at least 8 characters, or leave empty.": "استخدم 8 أحرف على الأقل، أو اتركه فارغًا.",
   "Use at least 8 characters, or press Generate.": "استخدم 8 أحرف على الأقل، أو اضغط توليد.",
   "Use at least 8 characters.": "استخدم 8 أحرف على الأقل.",
+  "Code from your email": "الرمز من بريدك الإلكتروني",
+  "We sent a 6-digit code to {0}. It works for 10 minutes.": "أرسلنا رمزًا من 6 أرقام إلى {0}. صالح لمدة 10 دقائق.",
+  "Use at least 10 characters.": "استخدم 10 أحرف على الأقل.",
+  "Use at least 10 characters, or leave empty.": "استخدم 10 أحرف على الأقل، أو اتركه فارغًا.",
+  "Use at least 10 characters, or press Generate.": "استخدم 10 أحرف على الأقل، أو اضغط توليد.",
   "Use digits only, with an optional leading +.": "استخدم الأرقام فقط، مع علامة + اختيارية في البداية.",
   "Use image": "استخدام الصورة",
   "Use my location": "استخدم موقعي",
@@ -1140,7 +1145,6 @@ export default {
   "Each browser tab keeps its own sign-in, so you can open different accounts in different tabs.": "كل تبويب في المتصفح يحتفظ بتسجيل دخول خاص به، فيمكنك فتح حسابات مختلفة في تبويبات مختلفة.",
   "Store owner? Sign in here": "صاحب متجر؟ سجّل الدخول هنا",
   "This sign-in page is only for Lavish administrators. Store owners sign in at {0}": "صفحة الدخول هذه مخصصة لمسؤولي لافيش فقط. أصحاب المتاجر يسجلون الدخول من {0}",
-  "Administrators sign in at {0}": "يسجل المسؤولون الدخول من {0}",
   // 1.12.0 product photos of any shape
   "Any size or shape works: portrait, square or landscape. JPG/PNG/WebP.": "أي مقاس أو شكل يناسب: طولي أو مربع أو عرضي. JPG/PNG/WebP.",
   "Original": "الأصلي",
@@ -1431,4 +1435,5 @@ export default {
   "Medium": "متوسط",
   "Large": "كبير",
   "{0} products picked. Remove one to add another.": "تم اختيار {0} منتجات. احذف واحدًا لإضافة غيره.",
+  "Back": "رجوع",
 };

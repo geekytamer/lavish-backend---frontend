@@ -204,8 +204,7 @@ router.post('/thawani/session', optionalAuth, v.handle(async (req, res) => {
   // Saved cards are only offered to the signed-in owner of the order (never
   // looked up by the email typed on the order, which anyone can enter).
   let customerId = null;
-  if (req.user && (order.user_id === req.user.id ||
-      (order.customer_email && order.customer_email.toLowerCase() === String(req.user.email).toLowerCase()))) {
+  if (req.user && order.user_id && order.user_id === req.user.id) {
     customerId = db.get('SELECT thawani_customer_id FROM users WHERE id = ?', [req.user.id])?.thawani_customer_id || null;
   }
 

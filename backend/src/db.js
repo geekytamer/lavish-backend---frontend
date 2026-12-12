@@ -522,6 +522,8 @@ function ensureColumns() {
     "ALTER TABLE users ADD COLUMN phone TEXT",
     "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'",
     "ALTER TABLE users ADD COLUMN last_login_at TEXT",
+    // --- 1.23.0: bumped on password change / disable = signs out every device ---
+    "ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0",
     "ALTER TABLE orders ADD COLUMN user_id TEXT",
     "ALTER TABLE orders ADD COLUMN paid_at TEXT",
     "ALTER TABLE orders ADD COLUMN stock_restored INTEGER DEFAULT 0",
