@@ -18,6 +18,7 @@ const VendorProfilePage = page(() => import('./pages/VendorProfilePage.jsx'), 'V
 const ProductsPage = page(() => import('./pages/ProductsPage.jsx'), 'ProductsPage');
 const PayoutsPage = page(() => import('./pages/PayoutsPage.jsx'), 'PayoutsPage');
 const ContentPage = page(() => import('./pages/ContentPage.jsx'), 'ContentPage');
+const HomePage = page(() => import('./pages/HomePage.jsx'), 'HomePage');
 const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
@@ -48,6 +49,7 @@ export default function App() {
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/payouts" element={<PayoutsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/reviews" element={<ReviewsPage />} />
 
               {portal === 'store' ? (
               <Route element={<RequireRole roles={['vendor']} />}>
@@ -61,8 +63,8 @@ export default function App() {
                 <Route path="/vendors" element={<VendorsPage />} />
                 <Route path="/vendors/:id" element={<VendorProfilePage />} />
                 <Route path="/content" element={<ContentPage />} />
+                <Route path="/home-page" element={<HomePage />} />
                 <Route path="/coupons" element={<CouponsPage />} />
-                <Route path="/reviews" element={<ReviewsPage />} />
                 <Route path="/users" element={<UsersPage />} />
               </Route>
               ) : null}

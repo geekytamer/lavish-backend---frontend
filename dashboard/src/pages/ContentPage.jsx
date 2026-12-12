@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CalendarRange, ChevronDown, ChevronUp, Edit, Eye, Hash, Image as ImageIcon, LayoutGrid, LayoutTemplate, Megaphone, MousePointerClick,
-  Pause, Play, Plus, Save, Tags, Trash2, Upload,
+  CalendarRange, Edit, Eye, Hash, Image as ImageIcon, LayoutGrid, Megaphone, MousePointerClick,
+  Pause, Play, Plus, Tags, Trash2, Upload,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { errorMessage, uploadFile, useApiClient } from '../lib/api.js';
@@ -14,7 +14,6 @@ import { Modal, ConfirmDialog } from '../components/Modal.jsx';
 import { Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { ImageBox } from '../components/ImageBox.jsx';
-import { CuratedPicker } from '../components/CuratedPicker.jsx';
 import { useImageCropper } from '../components/ImageCropper.jsx';
 import { t } from '../i18n/index.js';
 
@@ -91,30 +90,6 @@ const ctr = (p) => (p.impressions > 0 ? `${((p.clicks / p.impressions) * 100).to
 const sortOf = (x) => x.sort_order ?? x.sortOrder ?? 0;
 const imageOf = (x) => x.image_url || x.imageUrl || '';
 
-const SECTION_META = {
-  banners: { label: t("Banners (ads)"), ar: 'الإعلانات', hint: t("Live campaigns"), titled: false },
-  categories: { label: t("Shop by category"), ar: 'تسوق حسب الفئة', hint: t("Category tiles"), titled: true },
-  brands: { label: t("Featured brands"), ar: 'علامات مميزة', hint: t("Stores you pick"), titled: true },
-  featured: { label: t("Featured items"), ar: 'منتجات مميزة', hint: t("Products you pick"), titled: true },
-  new_arrivals: { label: t("New arrivals"), ar: 'وصل حديثاً', hint: t("Newest products. Keeps loading as people scroll, so best kept last"), titled: true },
-};
-const DEFAULT_SECTIONS = Object.keys(SECTION_META).map((key) => ({ key, visible: true, titleEn: '', titleAr: '' }));
-
-function normalizeSections(settings) {
-  const list = Array.isArray(settings?.sections) && settings.sections.length ? settings.sections : DEFAULT_SECTIONS;
-  const out = list.filter((sec) => SECTION_META[sec.key]).map((sec) => ({
-    key: sec.key, visible: sec.visible !== false, titleEn: sec.titleEn || '', titleAr: sec.titleAr || '',
-  }));
-  Object.keys(SECTION_META).forEach((key) => {
-    if (!out.some((sec) => sec.key === key)) out.push({ key, visible: true, titleEn: '', titleAr: '' });
-  });
-  if (!Array.isArray(settings?.sections)) {
-    const na = out.find((sec) => sec.key === 'new_arrivals');
-    na.visible = settings?.newArrivalsEnabled !== false;
-  }
-  return out;
-}
-
 export function ContentPage() {
   const api = useApiClient();
   const qc = useQueryClient();
@@ -126,7 +101,6 @@ export function ContentPage() {
   const campaigns = useQuery({ queryKey: ['admin-promos', api.base], queryFn: () => api.get('/content/promos/all').then((d) => d.promos || []) });
   const vendorsQ = useQuery({ queryKey: ['vendors', api.base], queryFn: () => api.get('/vendors').then((d) => d.vendors || []) });
   const productsQ = useQuery({ queryKey: ['products-all', api.base], queryFn: () => api.get('/products').then((d) => d.products || []) });
-  const homeQ = useQuery({ queryKey: ['home-settings', api.base], queryFn: () => api.get('/content/home-settings') });
 
   const promos = useMemo(() => campaigns.data || [], [campaigns.data]);
   const categories = useMemo(() => [...(content.data?.categories || [])].sort((a, b) => sortOf(a) - sortOf(b)), [content.data]);
@@ -158,44 +132,6 @@ export function ContentPage() {
       setUploading(false);
     }
   };
-
-  /* ---------------- Home layout ---------------- */
-  const [brandIds, setBrandIds] = useState([]);
-  const [productIds, setProductIds] = useState([]);
-  const [sections, setSections] = useState(DEFAULT_SECTIONS);
-  const [homeDirty, setHomeDirty] = useState(false);
-  const [syncedHome, setSyncedHome] = useState(null);
-  if (homeQ.data && homeQ.data !== syncedHome) {
-    setSyncedHome(homeQ.data);
-    setBrandIds((homeQ.data.featuredVendors || []).map((v) => v.id));
-    setProductIds((homeQ.data.featuredProducts || []).map((p) => p.id));
-    setSections(normalizeSections(homeQ.data.settings));
-    setHomeDirty(false);
-  }
-  const dirty = (setter) => (v) => { setter(v); setHomeDirty(true); };
-  const editSection = (i, patch) => dirty(setSections)(sections.map((sec, j) => (j === i ? { ...sec, ...patch } : sec)));
-  const moveSection = (i, dir) => {
-    const j = i + dir;
-    if (j < 0 || j >= sections.length) return;
-    const next = [...sections];
-    [next[i], next[j]] = [next[j], next[i]];
-    dirty(setSections)(next);
-  };
-
-  const saveHome = useMutation({
-    mutationFn: async () => {
-      await api.post('/content/featured-brands', { ids: brandIds });
-      await api.post('/content/featured-products', { ids: productIds });
-      const na = sections.find((sec) => sec.key === 'new_arrivals');
-      await api.patch('/content/home-settings', { sections, newArrivalsEnabled: na ? na.visible : true });
-    },
-    onSuccess: () => {
-      setHomeDirty(false);
-      notify({ type: 'success', message: t("Home page saved. The app shows it on next refresh.") });
-      qc.invalidateQueries({ queryKey: ['home-settings', api.base] });
-    },
-    onError,
-  });
 
   /* ---------------- Campaigns ---------------- */
   const [promoFilter, setPromoFilter] = useState('all');
@@ -391,102 +327,6 @@ export function ContentPage() {
     </div>
   );
 
-  const renderHome = () => (
-    <div className="card">
-      <div className="card-head">
-        <div>
-          <p className="eyebrow">{t("App home screen")}</p>
-          <h3>{t("Home page layout")}</h3>
-          <p className="muted xs">{t("Choose and order what shoppers see first. Changes go live after you save.")}</p>
-        </div>
-        <button type="button" className="btn brand" onClick={() => saveHome.mutate()} disabled={saveHome.isPending || !homeDirty}>
-          {saveHome.isPending ? <span className="spinner" /> : <Save size={16} />} {homeDirty ? t("Save changes") : t("Saved")}
-        </button>
-      </div>
-      {homeQ.isLoading ? (
-        <SkeletonRows rows={3} />
-      ) : homeQ.isError ? (
-        <ErrorState error={homeQ.error} onRetry={() => homeQ.refetch()} />
-      ) : (
-        <>
-          <div className="grid two gap-lg">
-            <div className="stack gap-sm">
-              <span className="label">{t("Featured brands")}</span>
-              <p className="muted xs">{t("Leave empty to show all brands.")}</p>
-              <CuratedPicker options={vendors} value={brandIds} onChange={dirty(setBrandIds)} getLabel={(v) => v.name} emptyHint={t("No featured brands: the app shows all brands.")} />
-            </div>
-            <div className="stack gap-sm">
-              <span className="label">{t("Featured items")}</span>
-              <p className="muted xs">{t("Pick any product from any store. Leave empty to hide this row.")}</p>
-              <CuratedPicker options={products} value={productIds} onChange={dirty(setProductIds)} getLabel={(p) => (vendorName(p.vendor_id || p.vendorId) ? `${p.name} · ${vendorName(p.vendor_id || p.vendorId)}` : p.name)} emptyHint={t("No featured items: the row is hidden.")} />
-            </div>
-          </div>
-          <div className="section-divider" />
-          <div className="stack gap-sm">
-            <span className="label">{t("Sections on the home screen")}</span>
-            <p className="muted xs">{t("Top to bottom, the order shoppers see. Untick to hide a section. Titles are optional: leave empty to keep the app's own title.")}</p>
-            <div className="stack gap-sm">
-              {sections.map((sec, i) => {
-                const meta = SECTION_META[sec.key];
-                const note = sec.key === 'brands' && !brandIds.length ? t("Shows all brands (none picked)")
-                  : sec.key === 'featured' && !productIds.length ? t("Hidden until you pick items")
-                  : sec.key === 'banners' ? t("{0} live banner(s)", { 0: promos.filter((p) => p.status === 'active' && (p.location || 'home') === 'home').length })
-                  : sec.key === 'categories' ? t("{0} categories", { 0: categories.length }) : meta.hint;
-                return (
-                  <div key={sec.key} className={clsx('curated-row home-section-row', !sec.visible && 'is-hidden')} style={{ flexWrap: 'wrap', opacity: sec.visible ? 1 : 0.6 }}>
-                    <span className="curated-index">{i + 1}</span>
-                    <label className="row gap-sm" style={{ minWidth: 170, flex: '1 1 170px', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={sec.visible} onChange={(e) => editSection(i, { visible: e.target.checked })} aria-label={t("Show {0}", { 0: meta.label })} />
-                      <span className="stack" style={{ minWidth: 0 }}>
-                        <strong className="truncate">{meta.label}</strong>
-                        <span className="muted xs truncate">{sec.visible ? note : t("Hidden in the app")}</span>
-                      </span>
-                    </label>
-                    {meta.titled ? (
-                      <div className="row gap-xs" style={{ flex: '2 1 260px' }}>
-                        <input className="input" placeholder={t("Title (English): {0}", { 0: meta.label })} maxLength={60} value={sec.titleEn} onChange={(e) => editSection(i, { titleEn: e.target.value })} aria-label={t("{0} English title", { 0: meta.label })} />
-                        <input className="input" dir="rtl" placeholder={`العنوان: ${meta.ar}`} maxLength={60} value={sec.titleAr} onChange={(e) => editSection(i, { titleAr: e.target.value })} aria-label={t("{0} Arabic title", { 0: meta.label })} />
-                      </div>
-                    ) : null}
-                    <div className="inline gap-sm">
-                      <button type="button" className="icon-btn" onClick={() => moveSection(i, -1)} disabled={i === 0} title={t("Move up")}><ChevronUp size={14} /></button>
-                      <button type="button" className="icon-btn" onClick={() => moveSection(i, 1)} disabled={i === sections.length - 1} title={t("Move down")}><ChevronDown size={14} /></button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="muted xs">{t("Order, hiding and titles need app version 1.5.1 or newer. Older apps still follow the New arrivals on/off.")}</p>
-          </div>
-          <div className="section-divider" />
-          <div className="stack gap-sm">
-            <span className="label">{t("Preview")}</span>
-            <div className="home-preview">
-              {sections.filter((sec) => sec.visible).map((sec) => {
-                const meta = SECTION_META[sec.key];
-                const items = sec.key === 'brands' ? (brandIds.length ? brandIds.map(vendorName) : vendors.map((v) => v.name))
-                  : sec.key === 'featured' ? productIds.map((id) => products.find((p) => p.id === id)?.name)
-                  : sec.key === 'categories' ? categories.map((c) => c.name)
-                  : sec.key === 'banners' ? promos.filter((p) => p.status === 'active' && (p.location || 'home') === 'home').map((p) => p.title)
-                  : [t("Newest products")];
-                if (sec.key === 'featured' && !productIds.length) return null;
-                return (
-                  <div key={sec.key} className="home-preview-section">
-                    <strong className="xs">{sec.titleEn || meta.label}</strong>
-                    <div className="home-preview-chips">
-                      {items.filter(Boolean).slice(0, 6).map((name, k) => <span key={k} className="pill subtle truncate" style={{ maxWidth: 140 }}>{name}</span>)}
-                      {!items.filter(Boolean).length ? <span className="muted xs">{t("Empty: hidden in the app")}</span> : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-
   const renderCategories = () => (
     <div className="card">
       <div className="card-head">
@@ -568,14 +408,12 @@ export function ContentPage() {
         onChange={setTab}
         options={[
           { value: 'campaigns', label: t("Ad campaigns"), icon: Megaphone, count: promos.length },
-          { value: 'home', label: t("Home layout"), icon: LayoutTemplate },
           { value: 'categories', label: t("Categories"), icon: LayoutGrid, count: categories.length },
           { value: 'tags', label: t("Store tags"), icon: Tags, count: tags.length },
         ]}
       />
 
       {tab === 'campaigns' ? renderCampaigns() : null}
-      {tab === 'home' ? renderHome() : null}
       {tab === 'categories' ? renderCategories() : null}
       {tab === 'tags' ? renderTags() : null}
 

@@ -12,6 +12,7 @@ export function emptyProductForm(vendorId = '') {
     sku: '',
     status: 'active',
     price: '',
+    compareAtPrice: '',
     stockQuantity: '0',
     description: '',
     images: [], // [{ url } | { file, preview }]
@@ -19,6 +20,7 @@ export function emptyProductForm(vendorId = '') {
     colors: [], // [{ name, hex }]
     tags: [],
     allowNotes: false,
+    showStock: false,
     soldOut: false,
     soldOutSizes: [],
   };
@@ -38,6 +40,7 @@ export function productToForm(product, vendorId) {
     sku: product.sku || '',
     status: product.status || 'active',
     price: product.price ?? '',
+    compareAtPrice: product.compare_at_price ?? product.compareAtPrice ?? '',
     stockQuantity: String(product.stock_quantity ?? product.stockQuantity ?? 0),
     description: product.description || '',
     images: [...new Set(urls)].map((url) => ({ url })),
@@ -45,6 +48,7 @@ export function productToForm(product, vendorId) {
     colors: (product.colors || []).map((name) => ({ name, hex: colorHex(name, swatches) })),
     tags: product.tags || [],
     allowNotes: !!(product.allow_notes ?? product.allowNotes),
+    showStock: !!(product.show_stock ?? product.showStock),
     soldOut: !!(product.sold_out ?? product.soldOut),
     soldOutSizes: product.sold_out_sizes || product.soldOutSizes || [],
   };
@@ -61,6 +65,11 @@ export function validateProduct(form, { isAdmin, products = [], editingId }) {
   if (isAdmin && !form.vendorId) errors.vendorId = t("Choose the merchant this product belongs to.");
   const price = Number(form.price);
   if (form.price === '' || !Number.isFinite(price) || price <= 0) errors.price = t("Enter a price above 0.");
+  if (form.compareAtPrice !== '' && form.compareAtPrice != null) {
+    const old = Number(form.compareAtPrice);
+    if (!Number.isFinite(old) || old < 0) errors.compareAtPrice = t("Enter a price above 0.");
+    else if (old > 0 && Number.isFinite(price) && old <= price) errors.compareAtPrice = t("The old price must be higher than the price.");
+  }
   const stock = Number(form.stockQuantity);
   if (!Number.isInteger(stock) || stock < 0) errors.stockQuantity = t("Stock must be a whole number, 0 or more.");
   if (form.description.length > DESCRIPTION_LIMIT) errors.description = t("Keep it under {0} characters.", { 0: DESCRIPTION_LIMIT });

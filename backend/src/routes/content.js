@@ -7,6 +7,7 @@ const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('../l
 const { estimateSpend, derivePromoStatus, isServable } = require('../lib/ads');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 const { getSetting, setSetting } = require('../lib/settings');
+const home = require('../lib/homeBlocks');
 
 const router = express.Router();
 
@@ -313,6 +314,7 @@ router.get('/home', (req, res) => {
     .map((c) => ({ ...c, image_url: resolveUrl(req, c.image_url) }));
   const featured = db.all('SELECT * FROM featured_blocks WHERE active = 1 ORDER BY sort_order').map((b) => ({ ...b, items: b.items ? JSON.parse(b.items) : [] }));
   const vendorTags = db.all('SELECT * FROM vendor_tags ORDER BY sort_order');
+  const layout = home.loadHome(db);
   res.json({
     promos,
     categories,
@@ -321,7 +323,45 @@ router.get('/home', (req, res) => {
     featuredVendors: featuredVendors(db, req),
     featuredProducts: featuredProducts(db, req),
     homeSettings: homeSettings(db),
+    // 1.15.0: the home page built from blocks in the dashboard "Home page".
+    homeBlocks: home.resolveBlocks(db, req, layout.blocks, { promos }),
+    homeOptions: layout.options,
   });
+});
+
+// "See all" for one home block: its full list of products.
+router.get('/home/blocks/:id/products', (req, res) => {
+  const db = req.app.locals.db;
+  const block = home.loadHome(db).blocks.find((b) => b.id === req.params.id);
+  if (!block || !block.visible || !['product_row', 'product_grid'].includes(block.type)) {
+    return res.status(404).json({ error: 'Block not found' });
+  }
+  const limit = block.source === 'manual' ? home.MAX_PRODUCTS : home.SEE_ALL_MAX;
+  res.json({
+    block: { id: block.id, type: block.type, titleEn: block.titleEn, titleAr: block.titleAr, source: block.source },
+    products: home.blockProducts(db, req, block, { limit }),
+  });
+});
+
+// Admin: the home page blocks as saved (all of them, hidden ones too).
+router.get('/home-blocks', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  const data = home.loadHome(db);
+  const promoCount = db.all('SELECT * FROM promos').filter((r) => isServable(r)).length;
+  // How many items each block shows right now, for the dashboard list.
+  const counts = {};
+  data.blocks.forEach((b) => {
+    const [r] = home.resolveBlocks(db, req, [{ ...b, visible: true }], { promos: promoCount ? [1] : [] });
+    counts[b.id] = r ? (r.products || r.vendors || r.banners || []).length || (r.usePromos ? promoCount : 0) : 0;
+  });
+  res.json({ ...data, counts, types: home.BLOCK_TYPES, sources: home.PRODUCT_SOURCES });
+});
+
+router.put('/home-blocks', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  const saved = home.saveHome(db, req.body || {});
+  if (!saved) return res.status(400).json({ error: 'blocks must be a list' });
+  res.json({ ok: true, ...saved });
 });
 
 // ---------------------------------------------------------------------------

@@ -52,11 +52,11 @@ const config = {
   whatsappGiftLink: (process.env.WHATSAPP_GIFT_LINK || "button").toLowerCase(),
   // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
   giftLinkBase: process.env.GIFT_LINK_BASE || "",
-  // Order updates on WhatsApp (1.13.0): the same order messages the app shows
+  // Order updates on WhatsApp (1.17.0): the same order messages the app shows
   // (placed, preparing, on its way, delivered, cancelled, gift sent) also go to
   // the customer's WhatsApp number. Needs WHATSAPP_TOKEN too. "off" turns it off.
   whatsappOrderUpdates: (process.env.WHATSAPP_ORDER_UPDATES || "on").toLowerCase() !== "off",
-  // Store alerts (1.13.0): every store notification also goes to the store's phone.
+  // Store alerts (1.17.0): every store notification also goes to the store's phone.
   whatsappVendorAlerts: (process.env.WHATSAPP_VENDOR_ALERTS || "on").toLowerCase() !== "off",
   whatsappVendorLang: (process.env.WHATSAPP_VENDOR_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_order_update",

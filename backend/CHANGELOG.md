@@ -2,13 +2,36 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.13.0 — 2026-12-12
-WhatsApp order updates (first made as 1.11.0 in PR #17, now on top of 1.12.0).
+## 1.17.0 — 2026-12-12
+WhatsApp for customers and stores (first made as 1.11.0 in PR #17, now on top of 1.16.0).
 - **Order updates on WhatsApp.** The same messages the app shows the customer (order placed, being prepared, on its way, delivered, cancelled, "your gift is on its way") are also sent from the Lavish Look WhatsApp number to the mobile on the order, in the customer's app language. Guest orders too. Template `lavish_order_update` (body `{{1}}` title, `{{2}}` message), see `docs/WHATSAPP_GIFTS.md`. Off until `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set; `WHATSAPP_ORDER_UPDATES=off` turns only this part off.
 - **Stores get WhatsApp alerts too.** Every store notification (new order, payout coming, Lavish paid you, and future ones) also goes to the store's own mobile on WhatsApp from the Lavish Look number, besides the dashboard bell and email. It goes to the store's Phone, else its Contact number, once per notification, same `lavish_order_update` template. `WHATSAPP_VENDOR_ALERTS=off` turns it off; `WHATSAPP_VENDOR_LANG=ar` sends them in Arabic (default English).
 - **Same number on the phone and the server (coexistence).** `WHATSAPP_PROVIDER=360dialog` sends through the Meta partner 360dialog, so the Lavish Look number can stay in the WhatsApp Business app on the phone. `WHATSAPP_TOKEN` is then the 360dialog API key and no phone number ID is needed. Default stays `meta` (straight to Meta). Meta API version now v24.0 (`WHATSAPP_API_VERSION`).
 - Each WhatsApp message is sent once and saved in the new `whatsapp_messages` table (sent/failed and Meta's reason).
 - Phone push (Firebase): the server account was missing the "Firebase Cloud Messaging API Admin" role in Google Cloud, so every push was refused (403). Fixed in Google Cloud on 2026-12-10, no code change.
+
+## 1.16.0 — 2026-12-12
+For app 2.10.0 (app 2.9.0 also works). No database changes.
+- **Demo stores you can take out again.** New script `scripts/seed-live-demo.js` (`npm run demo:add -- --logins FILE`, `npm run demo:remove`, `npm run demo:status`). It backs up the database first, then adds 10 stores (4 abaya, 2 dress, 2 makeup, 2 clothes) with logos, cover photos and 66 products (photos downloaded once into `uploads/demo-*`), 40 demo customers, about 90 days of paid orders with order steps, store visits and product views, reviews, paid weekly store payments (last week left to pay), 4 home page ads, 5 categories and a full home page layout. Store logins are `<name>@demo.lavishlook.app`; their random passwords are only appended to the `--logins` file. `remove` takes out everything it added (ids `v-demo-*`, `p-demo-*`, `cat-demo-*`, `tag-demo-*`, `promo-demo-*`, `demo-pay-*`, `demo-rev-*`, accounts and orders of `@demo.lavishlook.app`), subtracts the visits it added and puts the earlier home page layout back.
+- **No emails to demo accounts.** The server never emails an address ending in `@demo.lavishlook.app` (or `@demo.test`).
+- **Stock stays private.** When a store has not turned on "Show the stock count", a customer ordering more pieces than are left gets "Not enough pieces of … left" without the number.
+
+## 1.15.0 — 2026-12-12
+For app 2.9.0 and dashboard 1.17.0. Older apps keep working (they still get `homeSettings`, `featuredVendors`, `featuredProducts`). Built on 1.14.0; the WhatsApp update (PR #19, 1.13.0) is separate: whichever merges second fixes package.json/CHANGELOG/db.js column list.
+- **Home page built from blocks.** The admin builds the app home page in the dashboard "Home page" from blocks, any order, as many as they like: `banner_slider`, `stores`, `categories`, `banner_pair`, `banner_full`, `product_row`, `product_grid`. Saved in the `home_blocks` setting. Admin: `GET /content/home-blocks` (all blocks, hidden too, plus `counts`) and `PUT /content/home-blocks { blocks, options: { showProductName } }`. Unknown types are dropped, links must be `store:`, `product:` or `tag:`, at most 40 blocks, 20 products and 20 stores per block, 10 slider pictures.
+- Product blocks fill themselves from `source`: `manual` (the admin's picks, in order), `newest`, `trending` (most viewed in the last 7 days), `most_liked`, `best_selling`, `on_sale`, `store` (one store's newest). Only live products of live stores.
+- `GET /content/home` now also returns `homeBlocks` (visible blocks only, already filled with `products` / `vendors` / `banners`; empty blocks left out; an empty slider has `usePromos: true` = show the live ads) and `homeOptions: { showProductName }`.
+- `GET /content/home/blocks/:id/products` = "See all": the picked products, or up to 100 for automatic blocks. 404 for hidden or unknown blocks.
+- First time (nothing saved): the blocks start from the older home layout (ads, featured stores, categories, featured products) plus Trending, Most liked and New arrivals rows.
+- **Old price for sales.** Products have `compare_at_price` (set with `compareAtPrice` on `POST`/`PATCH /products`; empty or 0 clears it; must be above the price, otherwise 400). Returned only when it is above the price. When a new price reaches the old price, the sale ends by itself.
+- Database: new column `products.compare_at_price`. Added automatically; nothing existing changes.
+
+## 1.14.0 — 2026-12-12
+Built on 1.12.0; the WhatsApp update (1.13.0, PR #19) is separate and can be merged before or after.
+- **Show the stock count (store's choice).** Products have `show_stock` true/false (set with `showStock` on `POST`/`PATCH /products`, off by default). When on, the app shows customers how many pieces are left; when off, only "In stock" / "Out of Stock". Other edits keep the choice.
+- **Stores read their reviews.** `GET /reviews` now works for stores too and returns only reviews of their own products. Every review comes with `product_name`, `product_image`, `vendor_id`, `vendor_name`; the answer also has `canDelete` (always true for the admin).
+- **Deleting reviews, with the admin's permission.** New store setting `canDeleteReviews` (admin only, off by default, set with `PATCH /vendors/:id`; a store sending it is ignored; never shown to customers). `DELETE /reviews/:id` works for a store only when it is on and only for reviews of its own products (403 `REVIEW_DELETE_NOT_ALLOWED` / 404 otherwise). The admin can delete any review, as before.
+- Database: new columns `products.show_stock`, `vendors.can_delete_reviews` (both 0). Added automatically; nothing existing changes.
 
 ## 1.12.0 — 2026-12-10
 For app 2.3.0+ (Lavish Look, purple design). Older apps keep working. Built on 1.10.0; the WhatsApp update (1.11.0, PR #17) is separate and can be merged before or after.

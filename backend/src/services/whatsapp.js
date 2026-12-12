@@ -68,7 +68,7 @@ function giftTemplatePayload({ to, lang, recipientName, senderName, message, tok
 }
 
 /**
- * Order update template (1.13.0), the same words as the app notification:
+ * Order update template (1.17.0), the same words as the app notification:
  *   body {{1}} title (e.g. "Your order is on its way"), {{2}} the message.
  */
 function orderUpdatePayload({ to, lang, title, body }) {

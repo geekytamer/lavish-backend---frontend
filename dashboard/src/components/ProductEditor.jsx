@@ -285,6 +285,12 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                     <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.price} placeholder="0.000" onChange={(e) => set({ price: e.target.value })} />
                   </div>
                 </Field>
+                <Field label={t("Old price (optional)")} hint={t("For a sale: the price before. The app shows it crossed out.")} error={shown.compareAtPrice}>
+                  <div className={clsx('input-group', shown.compareAtPrice && 'invalid')}>
+                    <span className="input-addon">{t("OMR")}</span>
+                    <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.compareAtPrice} placeholder={t("No sale")} onChange={(e) => set({ compareAtPrice: e.target.value })} />
+                  </div>
+                </Field>
                 <Field label={t("Stock quantity")} error={shown.stockQuantity}>
                   <div className="input-group">
                     <button type="button" className="btn ghost" style={{ borderRadius: 0 }} onClick={() => set({ stockQuantity: String(Math.max(0, stock - 1)) })} aria-label={t("Decrease stock")}>
@@ -301,7 +307,15 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                 checked={form.soldOut}
                 onChange={(soldOut) => set({ soldOut })}
                 title={form.soldOut ? t("Sold out") : t("Available")}
-                help={t("Turn on Sold out to stop orders right away, even with stock left. The app shows only \"In stock\" or \"Out of Stock\", never the number.")}
+                help={t("Turn on Sold out to stop orders right away, even with stock left.")}
+              />
+              <Switch
+                checked={form.showStock}
+                onChange={(showStock) => set({ showStock })}
+                title={t("Show the stock count in the app")}
+                help={form.showStock
+                  ? t("Customers see how many are left, for example \"Only {0} left\".", { 0: Math.max(0, stock) })
+                  : t("Off: customers see only \"In stock\" or \"Out of Stock\", never the number.")}
               />
             </section>
 

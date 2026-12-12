@@ -6,6 +6,7 @@ import {
   BarChart3,
   FileText,
   LayoutDashboard,
+  LayoutTemplate,
   LogOut,
   Megaphone,
   Menu,
@@ -38,6 +39,7 @@ const adminNav = [
   { to: '/vendors', label: t("Merchants"), icon: Store },
   { to: '/products', label: t("Products"), icon: Package },
   { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
+  { to: '/home-page', label: t("Home page"), icon: LayoutTemplate },
   { to: '/content', label: t("App content & ads"), icon: Megaphone },
   { section: t("People") },
   { to: '/users', label: t("Users"), icon: Users },
@@ -52,6 +54,7 @@ const vendorNav = [
   { to: '/orders', label: t("Orders"), icon: Receipt },
   { to: '/invoices', label: t("Invoices"), icon: FileText },
   { to: '/payouts', label: t("My payments"), icon: Wallet },
+  { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
   { to: '/vendor/profile', label: t("Store profile"), icon: Store },
 ];
 
@@ -64,6 +67,7 @@ const titles = {
   '/products': t("Products"),
   '/payouts': t("Payouts"),
   '/content': t("App content & ads"),
+  '/home-page': t("Home page"),
   '/coupons': t("Coupons"),
   '/reviews': t("Reviews"),
   '/users': t("Users"),

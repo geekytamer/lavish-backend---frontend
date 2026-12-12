@@ -41,9 +41,13 @@ function serializeVendor(row, req, { full = false } = {}) {
   };
   out.taxEnabled = !!row.tax_enabled;
   out.taxRate = row.tax_enabled ? (num(row.tax_rate) ?? 0) : 0;
+  // Set by the admin: may this store delete reviews of its own products (1.14.0)?
+  out.canDeleteReviews = !!row.can_delete_reviews;
+  delete out.can_delete_reviews;
   if (!full) {
     delete out.status_reason;
     delete out.commission_rate; // business terms: admin and the store only
+    delete out.canDeleteReviews;
   }
   return out;
 }
@@ -64,7 +68,11 @@ function serializeProduct(row, req) {
     sold_out: soldOut,
     sold_out_sizes: parseJson(row.sold_out_sizes, []),
     allow_notes: !!row.allow_notes,
+    // The store chose to show customers how many pieces are left (1.14.0).
+    show_stock: !!row.show_stock,
     sold: Number(row.sold) || 0,
+    // Old price, only when it is above today's price (1.15.0).
+    compare_at_price: Number(row.compare_at_price) > Number(row.price) ? Number(row.compare_at_price) : null,
     sizes: parseJson(row.sizes, []),
     colors: parseJson(row.colors, []),
     color_swatches: parseJson(row.color_swatches, []),
