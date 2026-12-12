@@ -71,6 +71,8 @@ function serializeProduct(row, req) {
     // The store chose to show customers how many pieces are left (1.14.0).
     show_stock: !!row.show_stock,
     sold: Number(row.sold) || 0,
+    // Old price, only when it is above today's price (1.15.0).
+    compare_at_price: Number(row.compare_at_price) > Number(row.price) ? Number(row.compare_at_price) : null,
     sizes: parseJson(row.sizes, []),
     colors: parseJson(row.colors, []),
     color_swatches: parseJson(row.color_swatches, []),

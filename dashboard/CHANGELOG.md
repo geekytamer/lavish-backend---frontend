@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.17.0 (2026-12-12)
+Needs backend 1.15.0.
+- **New menu page "Home page"** (admin). It replaces the "Home layout" tab of App content & ads. Build the app's home page from blocks: banner slider, stores row (1 or 2 lines), categories, 2 banners side by side, full-width banner, product row and product grid. Add as many as you like, drag them (or use the arrows) to change the order, hide, rename in English and Arabic, remove.
+- Product blocks: pick up to 20 products yourself (search with photos, change order), or let them fill themselves: newest, trending, most liked, best-selling, on sale, or one store. "See all" on or off per block.
+- Banner blocks: upload pictures with the cropper at the right shape (slider 3:2, side by side 3:4, full width 2:1) and choose what each opens (a store, a product or a tag). An empty slider shows the live ads.
+- Switch "Show the product name on home page cards".
+- Phone preview next to the list.
+- **Product: "Old price (optional)"** under Price & stock, for sales. The app shows it crossed out with the % off. It must be higher than the price.
+- Arabic for all new text.
+
 ## 1.16.0 (2026-12-12)
 Needs backend 1.14.0.
 - **Product: "Show the stock count in the app"** switch under Price & stock (off by default). On: customers see "Only 3 left"; off: only "In stock" / "Out of Stock".
