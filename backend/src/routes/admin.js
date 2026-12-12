@@ -1,7 +1,8 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const { adminStats, adminInsights } = require('../lib/stats');
-const { setSetting, defaultCommissionRate } = require('../lib/settings');
+const { getSetting, setSetting, defaultCommissionRate } = require('../lib/settings');
+const notify = require('../services/notify');
 const v = require('../lib/validate');
 const messageTexts = require('../lib/messageTexts');
 
@@ -69,6 +70,47 @@ router.put('/messages', v.handle(async (req, res) => {
   }
   messageTexts.saveCustom(db, input);
   res.json({ messages: messageTexts.listForAdmin(db) });
+}));
+
+// Send one message to many people (1.19.0): all customers (phone app),
+// all stores (dashboard bell) or everyone. English title is required.
+const BROADCAST_TO = ['customers', 'stores', 'everyone'];
+router.post('/broadcast', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const body = req.body || {};
+  v.oneOf('to', body.to, BROADCAST_TO);
+  const titleEn = v.text('titleEn', body.titleEn, 80);
+  if (!titleEn) throw new v.ValidationError('titleEn', 'Write a title in English');
+  const link = v.text('link', body.link, 140) || '';
+  if (link && !/^(store|vendor|product|tag):[^\s]{1,120}$/.test(link)) throw new v.ValidationError('link', 'Link must be store:, product: or tag:');
+  const msg = {
+    to: body.to,
+    title: { en: titleEn, ar: v.text('titleAr', body.titleAr, 80) || '' },
+    body: { en: v.text('bodyEn', body.bodyEn, 300) || '', ar: v.text('bodyAr', body.bodyAr, 300) || '' },
+    link,
+  };
+  const result = await notify.broadcast(db, msg);
+  let log = [];
+  try { log = JSON.parse(getSetting(db, 'broadcast_log', '[]')); } catch (e) { log = []; }
+  if (!Array.isArray(log)) log = [];
+  const entry = { at: new Date().toISOString(), to: msg.to, titleEn, titleAr: msg.title.ar, bodyEn: msg.body.en, bodyAr: msg.body.ar, ...result };
+  setSetting(db, 'broadcast_log', JSON.stringify([entry, ...log].slice(0, 20)));
+  res.status(201).json(entry);
+}));
+
+router.get('/broadcast', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  let log = [];
+  try { log = JSON.parse(getSetting(db, 'broadcast_log', '[]')); } catch (e) { log = []; }
+  const count = (sql) => db.get(sql)?.n || 0;
+  res.json({
+    sent: Array.isArray(log) ? log : [],
+    reach: {
+      customers: count("SELECT COUNT(*) AS n FROM users WHERE role = 'customer' AND COALESCE(status, 'active') != 'disabled' AND email NOT LIKE '%@demo.lavishlook.app'"),
+      stores: count("SELECT COUNT(*) AS n FROM vendors WHERE (status IS NULL OR status = 'active') AND id NOT LIKE 'v-demo-%'"),
+      phones: count("SELECT COUNT(*) AS n FROM device_tokens"),
+    },
+  });
 }));
 
 // Give one store its own commission %, or `null` to use the platform default.

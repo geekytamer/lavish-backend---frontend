@@ -14,15 +14,15 @@ const shortId = (id) => String(id || '').slice(0, 8).toUpperCase();
 // Demo accounts (scripts/seed-live-demo.js) have no real mailbox: never email them.
 const isDemoAddress = (addr) => /@demo\.lavishlook\.app$/i.test(String(addr).trim()) || /@demo\.test$/i.test(String(addr).trim());
 
-async function send({ from, to, subject, html }) {
+async function send({ from, to, subject, html, attachments }) {
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean).filter((a) => !isDemoAddress(a));
   if (!list.length) return false;
   if (!emailEnabled()) {
-    console.log(`[EMAIL-MOCK] To: ${list.join(', ')} | Subject: ${subject}`);
+    console.log(`[EMAIL-MOCK] To: ${list.join(', ')} | Subject: ${subject}${attachments?.length ? ` | Attached: ${attachments.map((a) => a.filename).join(', ')}` : ''}`);
     return false;
   }
   try {
-    await resend.emails.send({ from, to: list, subject, html });
+    await resend.emails.send({ from, to: list, subject, html, ...(attachments?.length ? { attachments } : {}) });
     return true;
   } catch (error) {
     console.error('Email failed', subject, error?.message || error);
@@ -40,7 +40,7 @@ function table(rows) {
 }
 
 function button(href, text) {
-  return `<p style="margin:20px 0;"><a href="${esc(href)}" style="background:#111;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;display:inline-block;font-weight:600;">${esc(text)}</a></p>`;
+  return `<p style="margin:20px 0;"><a href="${esc(href)}" style="background:#9255c8;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;display:inline-block;font-weight:600;">${esc(text)}</a></p>`;
 }
 
 // One email with an English block and an Arabic (right-to-left) block.
@@ -53,20 +53,21 @@ function layout({ en, ar }) {
   return `
   <div style="background:#f6f4f1;padding:24px 0;font-family:-apple-system,Segoe UI,Tahoma,Arial,sans-serif;color:#333;">
     <div style="max-width:600px;margin:auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #ece8e3;">
-      <div style="background:#111;color:#fff;padding:18px 24px;font-size:20px;letter-spacing:3px;font-weight:700;">LAVISH</div>
+      <div style="background:#111;background-image:linear-gradient(90deg,#000,#3b1a55 60%,#9255c8);color:#fff;padding:18px 24px;font-size:18px;letter-spacing:3px;font-weight:700;"><span style="display:inline-block;border:2px solid #c7a2f0;color:#c7a2f0;border-radius:6px;padding:2px 6px;font-size:12px;letter-spacing:0;margin-right:10px;">LL</span>LAVISH LOOK</div>
       ${block(en, 'ltr')}
       <hr style="border:none;border-top:1px solid #eee;margin:0 24px;" />
       ${block(ar, 'rtl')}
-      <div style="padding:16px 24px;font-size:12px;color:#999;text-align:center;">Lavish · lavishlook.app</div>
+      <div style="padding:16px 24px;font-size:12px;color:#999;text-align:center;">Lavish Look · lavishlook.app</div>
     </div>
   </div>`;
 }
 
-function itemRows(items) {
+function itemRows(items, { notes = false } = {}) {
   return items.map((item) => {
     const extra = [item.color, item.size].filter(Boolean).join(' / ');
+    const note = notes && item.note ? `<br/><span style="color:#888;font-size:12px;">Note / ملاحظة: “${esc(item.note)}”</span>` : '';
     return [
-      `${esc(item.product_name || 'Product')}${extra ? ` <span style="color:#888;">(${esc(extra)})</span>` : ''} × ${Number(item.quantity) || 0}`,
+      `${esc(item.product_name || 'Product')}${extra ? ` <span style="color:#888;">(${esc(extra)})</span>` : ''} × ${Number(item.quantity) || 0}${note}`,
       esc(omr(item.line_total)),
     ];
   });
@@ -101,26 +102,26 @@ async function sendOrderConfirmation({ email, orderId, total, items, shippingAdd
 }
 
 /** Store: a new paid order with its items. */
-async function sendSaleNotification({ vendorEmail, vendorName, orderId, items }) {
+// `texts` (1.19.0): subject, heading and text from the dashboard "Messages"
+// (Email tab), already filled in, in English and Arabic.
+async function sendSaleNotification({ vendorEmail, orderId, items, texts, fulfillment }) {
   const subtotal = items.reduce((s, i) => s + (Number(i.line_total) || 0), 0);
-  const rows = [...itemRows(items), [esc('Your items / منتجاتك'), esc(omr(subtotal)), true]];
+  const rows = [...itemRows(items, { notes: true }), [esc('Your pieces / قطعك'), esc(omr(subtotal)), true]];
   const link = `${config.dashboardUrl}/orders`;
+  const how = fulfillment === 'pickup' ? { en: 'Pickup', ar: 'استلام من المتجر' } : { en: 'Delivery', ar: 'توصيل' };
+  const tag = (t) => `<span style="display:inline-block;background:#f3ebfb;color:#7a3fb4;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;">${esc(t)}</span>`;
   return send({
-    from: 'Lavish Marketplace <sales@lavishlook.app>',
+    from: 'Lavish Look Orders <sales@lavishlook.app>',
     to: vendorEmail,
-    subject: `New order #${shortId(orderId)} · طلب جديد`,
+    subject: `${texts.subject.en} · ${texts.subject.ar}`,
     html: layout({
       en: {
-        heading: 'You have a new order',
-        html: `<p>Hi ${esc(vendorName || '')}, a customer just paid for an order with your products.</p>
-          <p><strong>Order:</strong> #${esc(shortId(orderId))}</p>${table(rows)}
-          <p>Open your dashboard, then set the order to <strong>Preparing</strong> when you start.</p>${button(link, 'Open orders')}`,
+        heading: esc(texts.heading.en),
+        html: `<p>${esc(texts.body.en)} ${tag(how.en)}</p>${table(rows)}${button(link, 'Open orders')}`,
       },
       ar: {
-        heading: 'لديك طلب جديد',
-        html: `<p>مرحباً ${esc(vendorName || '')}، قام عميل بدفع طلب يحتوي على منتجاتك.</p>
-          <p><strong>رقم الطلب:</strong> #${esc(shortId(orderId))}</p>
-          <p>افتح لوحة التحكم ثم غيّر حالة الطلب إلى <strong>قيد التجهيز</strong> عند البدء.</p>${button(link, 'فتح الطلبات')}`,
+        heading: esc(texts.heading.ar),
+        html: `<p>${esc(texts.body.ar)} ${tag(how.ar)}</p>${button(link, 'فتح الطلبات')}`,
       },
     }),
   });
@@ -233,27 +234,28 @@ async function sendPayoutReminderAdmin({ to, period, stores, total }) {
 }
 
 /** Store: Lavish has just paid them. */
-async function sendPayoutPaid({ to, vendorName, payout }) {
-  const rows = [
+// 1.19.0: words from the dashboard "Messages" (Email tab) and the payment
+// invoice as a PDF attachment.
+async function sendPayoutPaid({ to, payout, texts, invoicePdf, orders }) {
+  const rows = [];
+  if (orders != null) rows.push([esc('Orders / الطلبات'), esc(String(orders))]);
+  if (payout.items_count != null) rows.push([esc('Pieces sold / القطع المباعة'), esc(String(payout.items_count))]);
+  rows.push(
     [esc('Sales / المبيعات'), esc(omr(payout.sales))],
-    [esc('Lavish commission / عمولة لافيش'), esc(`- ${omr(payout.commission)}`)],
-    [esc('Paid to you / المبلغ المدفوع'), esc(omr(payout.amount)), true],
-  ];
-  if (payout.reference) rows.push([esc('Reference / المرجع'), esc(payout.reference)]);
+    [esc('Lavish Look commission / عمولة لافيش لوك'), esc(`- ${omr(payout.commission)}`)],
+  );
+  if (payout.reference) rows.push([esc('Bank reference / مرجع التحويل'), esc(payout.reference)]);
+  rows.push([esc('Paid to you / المبلغ المحوّل'), esc(omr(payout.amount)), true]);
+  const link = `${config.dashboardUrl}/payouts`;
   return send({
-    from: 'Lavish Payments <payments@lavishlook.app>',
+    from: 'Lavish Look Payments <payments@lavishlook.app>',
     to,
-    subject: `Lavish paid you ${omr(payout.amount)} · تم الدفع`,
+    subject: `${texts.subject.en} · ${texts.subject.ar}`,
     html: layout({
-      en: {
-        heading: `We paid you ${esc(omr(payout.amount))}`,
-        html: `<p>Hi ${esc(vendorName || '')}, Lavish has sent your payment for ${esc(payout.period_start || '')} to ${esc(payout.period_end || '')}.</p>${table(rows)}`,
-      },
-      ar: {
-        heading: `تم دفع ${esc(omr(payout.amount))} لك`,
-        html: `<p>مرحباً ${esc(vendorName || '')}، قامت لافيش بتحويل مستحقاتك عن الفترة ${esc(payout.period_start || '')} إلى ${esc(payout.period_end || '')}.</p>`,
-      },
+      en: { heading: esc(texts.heading.en), html: `<p>${esc(texts.body.en)}</p>${table(rows)}${button(link, 'See my payments')}` },
+      ar: { heading: esc(texts.heading.ar), html: `<p>${esc(texts.body.ar)}</p>${button(link, 'عرض مدفوعاتي')}` },
     }),
+    attachments: invoicePdf ? [{ filename: `Lavish-Look-payment-${String(payout.id).slice(0, 8).toUpperCase()}.pdf`, content: invoicePdf }] : undefined,
   });
 }
 
