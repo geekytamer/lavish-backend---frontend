@@ -98,8 +98,13 @@ function publicPromo(row, db, req) {
     id: row.id,
     title: row.title,
     subtitle: row.subtitle,
+    // 1.17.0: Arabic text, empty when the admin left it blank (the app then
+    // shows the English text).
+    title_ar: row.title_ar || '',
+    subtitle_ar: row.subtitle_ar || '',
     image_url: resolveUrl(req, row.image_url),
     cta: row.cta,
+    cta_ar: row.cta_ar || '',
     link: row.link,
     location: row.location || 'home',
     vendor_id: row.vendor_id || null,
@@ -127,29 +132,40 @@ function adminPromo(row, db) {
   };
 }
 
+// Optional text from the dashboard: trimmed and cut to `max`; `undefined`
+// (not sent) becomes null so COALESCE keeps the saved value.
+const optText = (value, max) => (value === undefined || value === null ? null : String(value).trim().slice(0, max));
+
+// Categories and store tags as the app gets them: `name` (English, as typed)
+// and `name_ar` (Arabic, empty when not set).
+const publicCategory = (req, c) => ({ ...c, name_ar: c.name_ar || '', image_url: resolveUrl(req, c.image_url) });
+const publicTag = (tag) => ({ ...tag, name_ar: tag.name_ar || '' });
+
 // categories CRUD
 router.get('/categories', (req, res) => {
   const db = req.app.locals.db;
-  const rows = db
-    .all('SELECT * FROM categories ORDER BY sort_order')
-    .map((c) => ({ ...c, image_url: resolveUrl(req, c.image_url) }));
+  const rows = db.all('SELECT * FROM categories ORDER BY sort_order').map((c) => publicCategory(req, c));
   res.json({ categories: rows });
 });
 
 router.post('/categories', requireAuth(['admin']), (req, res) => {
-  const { name, imageUrl, sortOrder = 0 } = req.body || {};
-  if (!name) return res.status(400).json({ error: 'Name required' });
+  const { name, nameAr, imageUrl, sortOrder = 0 } = req.body || {};
+  const cleanName = optText(name, 40);
+  if (!cleanName) return res.status(400).json({ error: 'Name required' });
   const db = req.app.locals.db;
-  db.run('INSERT INTO categories (id, name, image_url, sort_order) VALUES (?, ?, ?, ?)', [uuid(), name, imageUrl || '', sortOrder]);
+  db.run('INSERT INTO categories (id, name, name_ar, image_url, sort_order) VALUES (?, ?, ?, ?, ?)', [
+    uuid(), cleanName, optText(nameAr, 40) || '', imageUrl || '', Number(sortOrder) || 0,
+  ]);
   res.status(201).json({ ok: true });
 });
 
 router.patch('/categories/:id', requireAuth(['admin']), (req, res) => {
-  const { name, imageUrl, sortOrder } = req.body || {};
+  const { name, nameAr, imageUrl, sortOrder } = req.body || {};
   const db = req.app.locals.db;
   db.run(
-    'UPDATE categories SET name = COALESCE(?, name), image_url = COALESCE(?, image_url), sort_order = COALESCE(?, sort_order) WHERE id = ?',
-    [name, imageUrl, sortOrder, req.params.id],
+    `UPDATE categories SET name = COALESCE(?, name), name_ar = COALESCE(?, name_ar), image_url = COALESCE(?, image_url),
+       sort_order = COALESCE(?, sort_order) WHERE id = ?`,
+    [optText(name, 40) || null, optText(nameAr, 40), imageUrl ?? null, sortOrder ?? null, req.params.id],
   );
   res.json({ ok: true });
 });
@@ -206,19 +222,21 @@ router.post('/promos', requireAuth(['admin']), (req, res) => {
   const {
     title, subtitle, imageUrl, cta, link, sortOrder = 0, active = true, location = 'home',
     startAt = null, endAt = null, priority = 0, vendorId = null,
-    pricingModel = 'flat', rate = 0, budget = 0,
+    pricingModel = 'flat', rate = 0, budget = 0, titleAr, subtitleAr, ctaAr,
   } = req.body || {};
   if (!title) return res.status(400).json({ error: 'Title required' });
   const db = req.app.locals.db;
   db.run(
     `INSERT INTO promos
        (id, title, subtitle, image_url, cta, link, sort_order, active, location,
-        start_at, end_at, priority, vendor_id, pricing_model, rate, budget, impressions, clicks)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        start_at, end_at, priority, vendor_id, pricing_model, rate, budget, impressions, clicks,
+        title_ar, subtitle_ar, cta_ar)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
     [
       uuid(), title, subtitle || '', imageUrl || '', cta || '', link || '', sortOrder,
       active ? 1 : 0, location, startAt || null, endAt || null, Number(priority) || 0,
       vendorId || null, pricingModel || 'flat', Number(rate) || 0, Number(budget) || 0,
+      optText(titleAr, 80) || '', optText(subtitleAr, 120) || '', optText(ctaAr, 30) || '',
     ],
   );
   res.status(201).json({ ok: true });
@@ -227,7 +245,7 @@ router.post('/promos', requireAuth(['admin']), (req, res) => {
 router.patch('/promos/:id', requireAuth(['admin']), (req, res) => {
   const {
     title, subtitle, imageUrl, cta, link, sortOrder, active, location,
-    startAt, endAt, priority, vendorId, pricingModel, rate, budget,
+    startAt, endAt, priority, vendorId, pricingModel, rate, budget, titleAr, subtitleAr, ctaAr,
   } = req.body || {};
   const db = req.app.locals.db;
   // sql.js throws on `undefined` bindings, so a partial PATCH must coerce
@@ -249,14 +267,18 @@ router.patch('/promos/:id', requireAuth(['admin']), (req, res) => {
        vendor_id = COALESCE(?, vendor_id),
        pricing_model = COALESCE(?, pricing_model),
        rate = COALESCE(?, rate),
-       budget = COALESCE(?, budget)
+       budget = COALESCE(?, budget),
+       title_ar = COALESCE(?, title_ar),
+       subtitle_ar = COALESCE(?, subtitle_ar),
+       cta_ar = COALESCE(?, cta_ar)
      WHERE id = ?`,
     [
       nz(title), nz(subtitle), nz(imageUrl), nz(cta), nz(link), nz(sortOrder),
       active == null ? null : (active ? 1 : 0), nz(location),
       nz(startAt), nz(endAt), priority == null ? null : Number(priority),
       nz(vendorId), nz(pricingModel), rate == null ? null : Number(rate),
-      budget == null ? null : Number(budget), req.params.id,
+      budget == null ? null : Number(budget),
+      optText(titleAr, 80), optText(subtitleAr, 120), optText(ctaAr, 30), req.params.id,
     ],
   );
   res.json({ ok: true });
@@ -309,11 +331,9 @@ router.get('/home', (req, res) => {
     .all('SELECT * FROM promos ORDER BY priority DESC, sort_order ASC')
     .filter((r) => isServable(r))
     .map((r) => publicPromo(r, db, req));
-  const categories = db
-    .all('SELECT * FROM categories ORDER BY sort_order')
-    .map((c) => ({ ...c, image_url: resolveUrl(req, c.image_url) }));
+  const categories = db.all('SELECT * FROM categories ORDER BY sort_order').map((c) => publicCategory(req, c));
   const featured = db.all('SELECT * FROM featured_blocks WHERE active = 1 ORDER BY sort_order').map((b) => ({ ...b, items: b.items ? JSON.parse(b.items) : [] }));
-  const vendorTags = db.all('SELECT * FROM vendor_tags ORDER BY sort_order');
+  const vendorTags = db.all('SELECT * FROM vendor_tags ORDER BY sort_order').map(publicTag);
   const layout = home.loadHome(db);
   res.json({
     promos,
@@ -421,27 +441,49 @@ router.post('/featured-products', requireAuth(['admin']), (req, res) => {
 });
 
 // vendor tags
+function renameStoreTag(db, from, to) {
+  db.all("SELECT id, tags FROM vendors WHERE tags LIKE ?", [`%${from}%`]).forEach((v) => {
+    let tags;
+    try {
+      tags = JSON.parse(v.tags || '[]');
+    } catch (e) {
+      return;
+    }
+    if (!Array.isArray(tags) || !tags.includes(from)) return;
+    const next = [...new Set(tags.map((x) => (x === from ? to : x)))];
+    db.run('UPDATE vendors SET tags = ? WHERE id = ?', [JSON.stringify(next), v.id]);
+  });
+}
+
 router.get('/vendor-tags', (req, res) => {
   const db = req.app.locals.db;
-  const rows = db.all('SELECT * FROM vendor_tags ORDER BY sort_order');
+  const rows = db.all('SELECT * FROM vendor_tags ORDER BY sort_order').map(publicTag);
   res.json({ tags: rows });
 });
 
 router.post('/vendor-tags', requireAuth(['admin']), (req, res) => {
-  const { name, sortOrder = 0 } = req.body || {};
-  if (!name) return res.status(400).json({ error: 'Name required' });
+  const { name, nameAr, sortOrder = 0 } = req.body || {};
+  const cleanName = optText(name, 30);
+  if (!cleanName) return res.status(400).json({ error: 'Name required' });
   const db = req.app.locals.db;
-  db.run('INSERT INTO vendor_tags (id, name, sort_order) VALUES (?, ?, ?)', [uuid(), name, sortOrder]);
+  db.run('INSERT INTO vendor_tags (id, name, name_ar, sort_order) VALUES (?, ?, ?, ?)', [
+    uuid(), cleanName, optText(nameAr, 30) || '', Number(sortOrder) || 0,
+  ]);
   res.status(201).json({ ok: true });
 });
 
+// Renaming a tag also renames it on every store that has it, so the app's
+// store filter keeps working.
 router.patch('/vendor-tags/:id', requireAuth(['admin']), (req, res) => {
-  const { name, sortOrder } = req.body || {};
+  const { name, nameAr, sortOrder } = req.body || {};
   const db = req.app.locals.db;
+  const before = db.get('SELECT name FROM vendor_tags WHERE id = ?', [req.params.id]);
+  const newName = optText(name, 30) || null;
   db.run(
-    'UPDATE vendor_tags SET name = COALESCE(?, name), sort_order = COALESCE(?, sort_order) WHERE id = ?',
-    [name, sortOrder, req.params.id],
+    'UPDATE vendor_tags SET name = COALESCE(?, name), name_ar = COALESCE(?, name_ar), sort_order = COALESCE(?, sort_order) WHERE id = ?',
+    [newName, optText(nameAr, 30), sortOrder ?? null, req.params.id],
   );
+  if (before && newName && newName !== before.name) renameStoreTag(db, before.name, newName);
   res.json({ ok: true });
 });
 

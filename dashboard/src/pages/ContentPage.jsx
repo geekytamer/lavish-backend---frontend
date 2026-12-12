@@ -33,6 +33,7 @@ const LINK_TYPES = [
 
 const emptyPromo = {
   title: '', subtitle: '', imageUrl: '', cta: '', link: '', sortOrder: 0, location: 'home',
+  titleAr: '', subtitleAr: '', ctaAr: '',
   startAt: '', endAt: '', priority: 0, vendorId: '', pricingModel: 'flat', rate: 0, budget: 0, active: true,
 };
 
@@ -62,6 +63,9 @@ const promoToForm = (p) => ({
   subtitle: p.subtitle || '',
   imageUrl: p.image_url || p.imageUrl || '',
   cta: p.cta || '',
+  titleAr: p.title_ar || '',
+  subtitleAr: p.subtitle_ar || '',
+  ctaAr: p.cta_ar || '',
   link: p.link || '',
   sortOrder: p.sort_order ?? p.sortOrder ?? 0,
   location: p.location || 'home',
@@ -187,7 +191,7 @@ export function ContentPage() {
   /* ---------------- Categories ---------------- */
   const [catOpen, setCatOpen] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
-  const [catForm, setCatForm] = useState({ name: '', imageUrl: '', sortOrder: 0 });
+  const [catForm, setCatForm] = useState({ name: '', nameAr: '', imageUrl: '', sortOrder: 0 });
   const [catTouched, setCatTouched] = useState(false);
   const [catDelete, setCatDelete] = useState(null);
   const catError = !catForm.name.trim() ? t("Enter a category name.") : null;
@@ -204,7 +208,7 @@ export function ContentPage() {
   });
   const openCat = (c) => {
     setEditingCat(c || null);
-    setCatForm(c ? { name: c.name || '', imageUrl: imageOf(c), sortOrder: sortOf(c) } : { name: '', imageUrl: '', sortOrder: categories.length });
+    setCatForm(c ? { name: c.name || '', nameAr: c.name_ar || '', imageUrl: imageOf(c), sortOrder: sortOf(c) } : { name: '', nameAr: '', imageUrl: '', sortOrder: categories.length });
     setCatTouched(false);
     setCatOpen(true);
   };
@@ -212,7 +216,7 @@ export function ContentPage() {
   /* ---------------- Store tags ---------------- */
   const [tagOpen, setTagOpen] = useState(false);
   const [editingTag, setEditingTag] = useState(null);
-  const [tagForm, setTagForm] = useState({ name: '', sortOrder: 0 });
+  const [tagForm, setTagForm] = useState({ name: '', nameAr: '', sortOrder: 0 });
   const [tagTouched, setTagTouched] = useState(false);
   const [tagDelete, setTagDelete] = useState(null);
   const tagError = !tagForm.name.trim() ? t("Enter a tag name.") : null;
@@ -228,7 +232,7 @@ export function ContentPage() {
   });
   const openTag = (tItem) => {
     setEditingTag(tItem || null);
-    setTagForm(tItem ? { name: tItem.name || '', sortOrder: sortOf(tItem) } : { name: '', sortOrder: tags.length });
+    setTagForm(tItem ? { name: tItem.name || '', nameAr: tItem.name_ar || '', sortOrder: sortOf(tItem) } : { name: '', nameAr: '', sortOrder: tags.length });
     setTagTouched(false);
     setTagOpen(true);
   };
@@ -297,6 +301,7 @@ export function ContentPage() {
                   </ImageBox>
                   <div className="product-card-body">
                     <div className="product-card-name truncate">{p.title}</div>
+                    {p.title_ar ? <div className="muted xs truncate" dir="rtl">{p.title_ar}</div> : <div className="muted xs truncate">{t("No Arabic title yet")}</div>}
                     {p.subtitle ? <div className="muted xs truncate">{p.subtitle}</div> : null}
                     <div className="muted xs truncate">{p.advertiser ? t("Sponsored by {0}", { 0: p.advertiser }) : t("Lavish (house ad)")} · {linkLabel(p.link)}</div>
                     <div className="muted xs">
@@ -349,7 +354,7 @@ export function ContentPage() {
             <article key={c.id} className="category-tile">
               <ImageBox src={imageOf(c)} alt={c.name} rounded={12} className="category-image">
                 <div className="category-overlay">
-                  <span className="truncate">{c.name}</span>
+                  <span className="truncate">{c.name}{c.name_ar ? ` · ${c.name_ar}` : ''}</span>
                 </div>
               </ImageBox>
               <div className="row gap-xs" style={{ justifyContent: 'space-between' }}>
@@ -387,7 +392,7 @@ export function ContentPage() {
           {tags.map((tItem) => (
             <div key={tItem.id} className="tag-item">
               <span className="muted xs mono">{sortOf(tItem)}</span>
-              <span className="font-bold truncate">{tItem.name}</span>
+              <span className="font-bold truncate">{tItem.name}{tItem.name_ar ? <span className="muted"> · {tItem.name_ar}</span> : null}</span>
               <button type="button" className="icon-btn" aria-label={t("Edit {0}", { 0: tItem.name })} onClick={() => openTag(tItem)}><Edit size={14} /></button>
               <button type="button" className="icon-btn danger" aria-label={t("Delete {0}", { 0: tItem.name })} onClick={() => setTagDelete(tItem)}><Trash2 size={14} /></button>
             </div>
@@ -449,19 +454,32 @@ export function ContentPage() {
           </label>
           <span className="muted xs">{IMAGE_SPECS.banner.hint}</span>
         </div>
-        <label className="label">
-          {t("Title")}
-          <input className={clsx('input', shownPromo.title && 'invalid')} value={promoForm.title} maxLength={80} onChange={(e) => setP({ title: e.target.value })} />
-          {shownPromo.title ? <span className="field-error">{shownPromo.title}</span> : null}
-        </label>
+        <p className="muted xs">{t("Write the words in English and in Arabic. Customers see the language their app is set to. An empty Arabic field shows the English words.")}</p>
         <div className="form two">
           <label className="label">
-            {t("Subtitle (optional)")}
+            {t("Title (English)")}
+            <input className={clsx('input', shownPromo.title && 'invalid')} value={promoForm.title} maxLength={80} onChange={(e) => setP({ title: e.target.value })} />
+            {shownPromo.title ? <span className="field-error">{shownPromo.title}</span> : null}
+          </label>
+          <label className="label">
+            {t("Title (Arabic)")}
+            <input className="input" dir="rtl" value={promoForm.titleAr} maxLength={80} placeholder="العنوان" onChange={(e) => setP({ titleAr: e.target.value })} />
+          </label>
+          <label className="label">
+            {t("Subtitle in English (optional)")}
             <input className="input" value={promoForm.subtitle} maxLength={120} onChange={(e) => setP({ subtitle: e.target.value })} />
           </label>
           <label className="label">
-            {t("Button text (optional)")}
-            <input className="input" value={promoForm.cta} maxLength={30} placeholder={t("Shop now")} onChange={(e) => setP({ cta: e.target.value })} />
+            {t("Subtitle in Arabic (optional)")}
+            <input className="input" dir="rtl" value={promoForm.subtitleAr} maxLength={120} onChange={(e) => setP({ subtitleAr: e.target.value })} />
+          </label>
+          <label className="label">
+            {t("Button text in English (optional)")}
+            <input className="input" value={promoForm.cta} maxLength={30} placeholder="Shop now" onChange={(e) => setP({ cta: e.target.value })} />
+          </label>
+          <label className="label">
+            {t("Button text in Arabic (optional)")}
+            <input className="input" dir="rtl" value={promoForm.ctaAr} maxLength={30} placeholder="تسوقي الآن" onChange={(e) => setP({ ctaAr: e.target.value })} />
           </label>
         </div>
 
@@ -600,11 +618,17 @@ export function ContentPage() {
             <span className="muted xs">{IMAGE_SPECS.category.hint}</span>
           </div>
         </div>
-        <label className="label">
-          {t("Name")}
-          <input className={clsx('input', catTouched && catError && 'invalid')} value={catForm.name} maxLength={40} onChange={(e) => setCatForm((f) => ({ ...f, name: e.target.value }))} />
-          {catTouched && catError ? <span className="field-error">{catError}</span> : null}
-        </label>
+        <div className="form two">
+          <label className="label">
+            {t("Name (English)")}
+            <input className={clsx('input', catTouched && catError && 'invalid')} value={catForm.name} maxLength={40} onChange={(e) => setCatForm((f) => ({ ...f, name: e.target.value }))} />
+            {catTouched && catError ? <span className="field-error">{catError}</span> : null}
+          </label>
+          <label className="label">
+            {t("Name (Arabic)")}
+            <input className="input" dir="rtl" value={catForm.nameAr} maxLength={40} placeholder="الاسم" onChange={(e) => setCatForm((f) => ({ ...f, nameAr: e.target.value }))} />
+          </label>
+        </div>
         <label className="label">
           {t("Position")}
           <input className="input" type="number" value={catForm.sortOrder} onChange={(e) => setCatForm((f) => ({ ...f, sortOrder: Number(e.target.value) }))} />
@@ -627,11 +651,20 @@ export function ContentPage() {
           </>
         }
       >
-        <label className="label">
-          {t("Name")}
-          <input className={clsx('input', tagTouched && tagError && 'invalid')} value={tagForm.name} maxLength={30} onChange={(e) => setTagForm((f) => ({ ...f, name: e.target.value }))} />
-          {tagTouched && tagError ? <span className="field-error">{tagError}</span> : null}
-        </label>
+        <div className="form two">
+          <label className="label">
+            {t("Name (English)")}
+            <input className={clsx('input', tagTouched && tagError && 'invalid')} value={tagForm.name} maxLength={30} onChange={(e) => setTagForm((f) => ({ ...f, name: e.target.value }))} />
+            {tagTouched && tagError ? <span className="field-error">{tagError}</span> : null}
+          </label>
+          <label className="label">
+            {t("Name (Arabic)")}
+            <input className="input" dir="rtl" value={tagForm.nameAr} maxLength={30} placeholder="الاسم" onChange={(e) => setTagForm((f) => ({ ...f, nameAr: e.target.value }))} />
+          </label>
+        </div>
+        {editingTag && tagForm.name.trim() && tagForm.name.trim() !== editingTag.name ? (
+          <p className="muted xs">{t("Stores that have this tag get the new name too.")}</p>
+        ) : null}
         <label className="label">
           {t("Position")}
           <input className="input" type="number" value={tagForm.sortOrder} onChange={(e) => setTagForm((f) => ({ ...f, sortOrder: Number(e.target.value) }))} />

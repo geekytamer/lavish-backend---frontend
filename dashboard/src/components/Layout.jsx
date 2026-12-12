@@ -14,6 +14,7 @@ import {
   Package,
   Receipt,
   Store,
+  MessageCircle,
   Tag,
   Users,
   Wallet,
@@ -41,6 +42,7 @@ const adminNav = [
   { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
   { to: '/home-page', label: t("Home page"), icon: LayoutTemplate },
   { to: '/content', label: t("App content & ads"), icon: Megaphone },
+  { to: '/messages', label: t("Messages"), icon: MessageCircle },
   { section: t("People") },
   { to: '/users', label: t("Users"), icon: Users },
 ];
@@ -68,6 +70,7 @@ const titles = {
   '/payouts': t("Payouts"),
   '/content': t("App content & ads"),
   '/home-page': t("Home page"),
+  '/messages': t("Messages"),
   '/coupons': t("Coupons"),
   '/reviews': t("Reviews"),
   '/users': t("Users"),

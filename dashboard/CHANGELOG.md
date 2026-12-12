@@ -1,5 +1,12 @@
 # Dashboard changelog
 
+## 1.18.0 (2026-12-12)
+Needs backend 1.17.0.
+- **Everything customers see can be written in English and Arabic.** App content & ads: ad campaigns have Title, Subtitle and Button text in English and Arabic; categories and store tags have Name (English) and Name (Arabic). The lists show the Arabic next to the English, and a campaign without an Arabic title says so. (Home page blocks were already in both languages.)
+- Renaming a store tag also renames it on the stores that have it.
+- **New menu page "Messages"** (admin): change the words of the notifications, in English and Arabic, for customers (order placed, preparing, on its way, delivered, cancelled, gift messages) and for stores (new order). Each shows the words you can use, like {order}, and an example in both languages. "Use our words" puts the default back. These words are used in the app, on the phone and in customer emails. WhatsApp texts are changed in WhatsApp Manager (Meta approves them).
+- Arabic for all new text.
+
 ## 1.17.0 (2026-12-12)
 Needs backend 1.15.0.
 - **New menu page "Home page"** (admin). It replaces the "Home layout" tab of App content & ads. Build the app's home page from blocks: banner slider, stores row (1 or 2 lines), categories, 2 banners side by side, full-width banner, product row and product grid. Add as many as you like, drag them (or use the arrows) to change the order, hide, rename in English and Arabic, remove.

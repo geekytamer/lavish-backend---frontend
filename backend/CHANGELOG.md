@@ -2,13 +2,23 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.17.0 — 2026-12-12
-WhatsApp for customers and stores (first made as 1.11.0 in PR #17, now on top of 1.16.0).
-- **Order updates on WhatsApp.** The same messages the app shows the customer (order placed, being prepared, on its way, delivered, cancelled, "your gift is on its way") are also sent from the Lavish Look WhatsApp number to the mobile on the order, in the customer's app language. Guest orders too. Template `lavish_order_update` (body `{{1}}` title, `{{2}}` message), see `docs/WHATSAPP_GIFTS.md`. Off until `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set; `WHATSAPP_ORDER_UPDATES=off` turns only this part off.
+## 1.18.0 — 2026-12-12
+WhatsApp for customers and stores (first made as 1.11.0 in PR #17, now on top of 1.17.0).
+- **Order updates on WhatsApp.** The same messages (including the words the admin set in "Messages") the app shows the customer (order placed, being prepared, on its way, delivered, cancelled, "your gift is on its way") are also sent from the Lavish Look WhatsApp number to the mobile on the order, in the customer's app language. Guest orders too. Template `lavish_order_update` (body `{{1}}` title, `{{2}}` message), see `docs/WHATSAPP_GIFTS.md`. Off until `WHATSAPP_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` are set; `WHATSAPP_ORDER_UPDATES=off` turns only this part off.
 - **Stores get WhatsApp alerts too.** Every store notification (new order, payout coming, Lavish paid you, and future ones) also goes to the store's own mobile on WhatsApp from the Lavish Look number, besides the dashboard bell and email. It goes to the store's Phone, else its Contact number, once per notification, same `lavish_order_update` template. `WHATSAPP_VENDOR_ALERTS=off` turns it off; `WHATSAPP_VENDOR_LANG=ar` sends them in Arabic (default English).
 - **Same number on the phone and the server (coexistence).** `WHATSAPP_PROVIDER=360dialog` sends through the Meta partner 360dialog, so the Lavish Look number can stay in the WhatsApp Business app on the phone. `WHATSAPP_TOKEN` is then the 360dialog API key and no phone number ID is needed. Default stays `meta` (straight to Meta). Meta API version now v24.0 (`WHATSAPP_API_VERSION`).
 - Each WhatsApp message is sent once and saved in the new `whatsapp_messages` table (sent/failed and Meta's reason).
 - Phone push (Firebase): the server account was missing the "Firebase Cloud Messaging API Admin" role in Google Cloud, so every push was refused (403). Fixed in Google Cloud on 2026-12-10, no code change.
+
+## 1.17.0 — 2026-12-12
+For dashboard 1.18.0 and app 2.12.0. Older apps keep working (new fields are only added).
+- **Arabic for what the admin writes.** Categories and store tags have `name_ar`; ad banners have `title_ar`, `subtitle_ar`, `cta_ar` (in `/content/home`, `/content/promos`, `/content/categories`, `/content/vendor-tags`). Set with `nameAr` / `titleAr`, `subtitleAr`, `ctaAr` on POST/PATCH. Empty = the app shows the English words. Home page block titles and banners were already in both languages.
+- Once, on start: categories and store tags with a common name (Abayas, Dresses, Makeup & Beauty, Women, Men...) get their Arabic name filled in. The admin can change it.
+- **Renaming a store tag renames it on every store** that has it (before, those stores lost the tag in the app's filter).
+- **Message words (admin).** `GET /admin/messages` and `PUT /admin/messages { texts: { <key>: { titleEn, titleAr, bodyEn, bodyAr } } }` (empty field = our words). Customer messages (order placed, preparing, on its way, delivered, cancelled, gift received, gift sent, gift link) and the store's "New order". The same words are used for the app notification list, the phone notification and the customer emails (subject, heading and first line). Words like `{order}` are filled in. WhatsApp texts are not here (Meta approves them).
+- **Products carry their rating**: `rating` (average stars, 0 = no reviews) and `review_count`. The app's rating pill on the product page needed this.
+- `npm run demo:arabic`: gives the 4 demo banners their Arabic text (only fills empty fields).
+- Database: new columns `categories.name_ar`, `vendor_tags.name_ar`, `promos.title_ar`, `promos.subtitle_ar`, `promos.cta_ar`. Added automatically; nothing existing changes.
 
 ## 1.16.0 — 2026-12-12
 For app 2.10.0 (app 2.9.0 also works). No database changes.

@@ -269,10 +269,10 @@ const STORES = [
 
 // Home page banners and ads (photo, title, link).
 const PROMOS = [
-  { id: 'promo-demo-1', title: 'The Eid Abaya Edit', subtitle: 'New embellished abayas from Noor', photo: 'photo-1772474528936-4f1187eb1611', link: 'store:v-demo-noor', cta: 'Shop now' },
-  { id: 'promo-demo-2', title: 'Evening Gowns', subtitle: 'Up to 30% off at Velour', photo: 'photo-1765870974078-6d38fc3d30dc', link: 'store:v-demo-velour', cta: 'Discover' },
-  { id: 'promo-demo-3', title: 'Beauty Week', subtitle: 'Skincare from Glow Muscat', photo: 'photo-1631390179406-0bfe17e9f89d', link: 'store:v-demo-glow', cta: 'Shop beauty' },
-  { id: 'promo-demo-4', title: 'Tailored for Him', subtitle: 'Suits and jackets at Gentry', photo: 'photo-1617113930975-f9c7243ae527', link: 'store:v-demo-gentry', cta: 'Shop men' },
+  { id: 'promo-demo-1', title: 'The Eid Abaya Edit', subtitle: 'New embellished abayas from Noor', titleAr: 'عبايات العيد', subtitleAr: 'عبايات مطرزة جديدة من نور', ctaAr: 'تسوقي الآن', photo: 'photo-1772474528936-4f1187eb1611', link: 'store:v-demo-noor', cta: 'Shop now' },
+  { id: 'promo-demo-2', title: 'Evening Gowns', subtitle: 'Up to 30% off at Velour', titleAr: 'فساتين السهرة', subtitleAr: 'خصم حتى 30% في فيلور', ctaAr: 'اكتشفي', photo: 'photo-1765870974078-6d38fc3d30dc', link: 'store:v-demo-velour', cta: 'Discover' },
+  { id: 'promo-demo-3', title: 'Beauty Week', subtitle: 'Skincare from Glow Muscat', titleAr: 'أسبوع الجمال', subtitleAr: 'العناية بالبشرة من جلو مسقط', ctaAr: 'تسوقي الجمال', photo: 'photo-1631390179406-0bfe17e9f89d', link: 'store:v-demo-glow', cta: 'Shop beauty' },
+  { id: 'promo-demo-4', title: 'Tailored for Him', subtitle: 'Suits and jackets at Gentry', titleAr: 'أناقة الرجل', subtitleAr: 'بدل وجاكيتات من جنتري', ctaAr: 'تسوق للرجال', photo: 'photo-1617113930975-f9c7243ae527', link: 'store:v-demo-gentry', cta: 'Shop men' },
 ];
 
 // Customer first names for demo orders and reviews.

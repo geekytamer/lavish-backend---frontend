@@ -22,6 +22,7 @@ const { normalizePhone, giftLink } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
 const { statement, periodBounds, omanDay } = require('../lib/payouts');
+const texts = require('../lib/messageTexts');
 
 const REMINDER_SCHEDULES = ['week', 'month', 'both', 'off'];
 const omr = (n) => `OMR ${Number(n || 0).toFixed(3)}`;
@@ -174,16 +175,16 @@ async function orderPaid(db, orderId) {
   const vendors = Object.fromEntries(vendorIds.map((vId) => [vId, db.get('SELECT id, name, email FROM vendors WHERE id = ?', [vId]) || { id: vId, name: vId }]));
 
   const userId = customerUserId(db, order);
-  const placed = {
-    title: { en: 'Order placed', ar: 'تم استلام طلبك' },
-    body: {
-      en: `Thank you! Your order #${ref} (${omr(order.total)}) is confirmed. We'll tell you when it's on its way.`,
-      ar: `شكراً لك! تم تأكيد طلبك رقم #${ref} بقيمة ${omrAr(order.total)}. سنخبرك عندما يكون في الطريق.`,
-    },
-  };
+  // Words the admin can change in the dashboard "Messages" (1.17.0).
+  const placed = texts.render(db, 'order_placed', {
+    en: { order: `#${ref}`, total: omr(order.total) },
+    ar: { order: `#${ref}`, total: omrAr(order.total) },
+  });
   if (userId) {
     create(db, {
-      audience: 'customer', userId, type: 'order_placed', dedupeKey: `order-placed:${order.id}`, ...placed, data: { orderId: order.id },
+      audience: 'customer', userId, type: 'order_placed', dedupeKey: `order-placed:${order.id}`,
+      ...placed,
+      data: { orderId: order.id },
     });
   }
   await whatsappToCustomer(db, order, { key: `order-placed:${order.id}`, userId, ...placed }).catch(logError('WhatsApp order'));
@@ -195,13 +196,17 @@ async function orderPaid(db, orderId) {
     const names = mine.map((i) => i.product_name).filter(Boolean).slice(0, 3).join(', ');
     const giftEn = order.is_gift ? ' 🎁 This is a gift: wrap it, add the card message and leave out the price.' : '';
     const giftAr = order.is_gift ? ' 🎁 هذا الطلب هدية: غلّفه وأضف رسالة البطاقة ولا تضع السعر.' : '';
+    const msg = texts.render(db, 'store_new_order', {
+      en: { order: `#${ref}`, count, amount: omr(amount), products: names, gift: giftEn },
+      ar: { order: `#${ref}`, count, amount: omrAr(amount), products: names, gift: giftAr },
+    });
+    if (order.is_gift) {
+      msg.title.en = `${msg.title.en} 🎁`;
+      msg.title.ar = `${msg.title.ar} 🎁`;
+    }
     create(db, {
       audience: 'vendor', vendorId: vId, type: 'new_order', dedupeKey: `new-order:${order.id}:${vId}`,
-      title: { en: `New order #${ref}${order.is_gift ? ' 🎁' : ''}`, ar: `طلب جديد #${ref}${order.is_gift ? ' 🎁' : ''}` },
-      body: {
-        en: `${count} item(s) · ${omr(amount)}${names ? ` · ${names}` : ''}. Set it to Preparing when you start.${giftEn}`,
-        ar: `${count} قطعة · ${omrAr(amount)}${names ? ` · ${names}` : ''}. غيّر الحالة إلى قيد التجهيز عند البدء.${giftAr}`,
-      },
+      ...msg,
       data: { orderId: order.id },
     });
   });
@@ -220,7 +225,7 @@ async function orderPaid(db, orderId) {
 
   if (order.customer_email) {
     await email.sendOrderConfirmation({
-      email: order.customer_email, orderId: order.id, total: order.total, items, shippingAddress: order.shipping_address,
+      email: order.customer_email, orderId: order.id, total: order.total, items, shippingAddress: order.shipping_address, texts: placed,
     });
   }
   for (const vId of vendorIds) {
@@ -257,16 +262,16 @@ async function giftPaid(db, order) {
   const sender = order.gift_sender_name || '';
   const note = order.gift_message ? ` “${order.gift_message}”` : '';
   const link = giftLink(order.gift_token);
+  const received = texts.render(db, 'gift_received', {
+    en: { sender: sender || 'Someone', gift_message: note },
+    ar: { sender: sender || 'شخص عزيز', gift_message: note },
+  });
 
   customersWithPhone(db, order.gift_recipient_phone)
     .filter((userId) => userId !== order.user_id)
     .forEach((userId) => create(db, {
       audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
-      title: { en: 'You received a gift 🎁', ar: 'وصلتك هدية 🎁' },
-      body: {
-        en: `${sender || 'Someone'} sent you a gift from Lavish Look.${note}`,
-        ar: `${sender || 'شخص عزيز'} أرسل لك هدية من لافيش لوك.${note}`,
-      },
+      ...received,
       data: { giftToken: order.gift_token },
     }));
 
@@ -287,52 +292,16 @@ async function giftPaid(db, order) {
     await whatsappToCustomer(db, order, {
       key: `gift-sent:${order.id}`,
       userId: buyerId,
-      title: { en: 'Your gift is on its way 🎁', ar: 'هديتك في الطريق 🎁' },
-      body: { en: `We sent ${name} a WhatsApp message from Lavish Look with your note.`, ar: `أرسلنا إلى ${name} رسالة واتساب من لافيش لوك مع رسالتك.` },
+      ...texts.render(db, 'gift_sent', { name }),
     }).catch(logError('WhatsApp gift sent'));
   }
   if (!buyerId) return;
   create(db, {
     audience: 'customer', userId: buyerId, type: 'gift_sent', dedupeKey: `gift-sent:${order.id}`,
-    title: sent ? { en: 'Your gift is on its way 🎁', ar: 'هديتك في الطريق 🎁' } : { en: 'Share your gift 🎁', ar: 'شارك هديتك 🎁' },
-    body: sent
-      ? {
-        en: `We sent ${name} a WhatsApp message from Lavish Look with your note.`,
-        ar: `أرسلنا إلى ${name} رسالة واتساب من لافيش لوك مع رسالتك.`,
-      }
-      : {
-        en: `Open the order to send ${name} the gift link on WhatsApp.`,
-        ar: `افتح الطلب لإرسال رابط الهدية إلى ${name} عبر واتساب.`,
-      },
+    ...texts.render(db, sent ? 'gift_sent' : 'gift_share', { name }),
     data: { orderId: order.id },
   });
 }
-
-const STEP_BODY = {
-  processing: {
-    en: (ref, store) => `Your order #${ref}${store ? ` from ${store}` : ''} is being prepared.`,
-    ar: (ref, store) => `طلبك رقم #${ref}${store ? ` من ${store}` : ''} قيد التجهيز الآن.`,
-  },
-  shipped: {
-    en: (ref, store) => `Your order #${ref}${store ? ` from ${store}` : ''} is with the delivery company and on its way.`,
-    ar: (ref, store) => `طلبك رقم #${ref}${store ? ` من ${store}` : ''} مع شركة التوصيل وفي الطريق إليك.`,
-  },
-  delivered: {
-    en: (ref, store) => `Your order #${ref}${store ? ` from ${store}` : ''} has been delivered. Enjoy!`,
-    ar: (ref, store) => `تم توصيل طلبك رقم #${ref}${store ? ` من ${store}` : ''}. نتمنى أن ينال إعجابك!`,
-  },
-  cancelled: {
-    en: (ref, store) => `Your order #${ref}${store ? ` from ${store}` : ''} was cancelled.`,
-    ar: (ref, store) => `تم إلغاء طلبك رقم #${ref}${store ? ` من ${store}` : ''}.`,
-  },
-};
-
-const STEP_TITLE = {
-  processing: { en: 'Your order is being prepared', ar: 'طلبك قيد التجهيز' },
-  shipped: { en: 'Your order is on its way', ar: 'طلبك في الطريق إليك' },
-  delivered: { en: 'Your order has arrived', ar: 'وصل طلبك' },
-  cancelled: { en: 'Order cancelled', ar: 'تم إلغاء الطلب' },
-};
 
 /**
  * A store (vendorId) or an admin (vendorId null) moved an order to `status`.
@@ -345,21 +314,25 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
   // Name the store only when the order has several stores.
   const store = vendorId && vendorCount > 1 ? (db.get('SELECT name FROM vendors WHERE id = ?', [vendorId])?.name || '') : '';
   const userId = customerUserId(db, order);
+  // Words the admin can change in the dashboard "Messages" (1.17.0).
+  const msg = texts.render(db, `order_${status}`, {
+    en: { order: `#${ref}`, store, from_store: store ? ` from ${store}` : '' },
+    ar: { order: `#${ref}`, store, from_store: store ? ` من ${store}` : '' },
+  });
   const extra = note ? ` (${note})` : '';
-  const step = {
-    title: STEP_TITLE[status],
-    body: { en: STEP_BODY[status].en(ref, store) + extra, ar: STEP_BODY[status].ar(ref, store) + extra },
-  };
+  const step = { title: msg.title, body: { en: msg.body.en + extra, ar: msg.body.ar + extra } };
   if (userId) {
     create(db, {
-      audience: 'customer', userId, type: `order_${status}`, ...step,
+      audience: 'customer', userId, type: `order_${status}`,
+      title: msg.title,
+      body: { en: msg.body.en + extra, ar: msg.body.ar + extra },
       data: { orderId: order.id, status, vendorId: vendorId || null },
     });
   }
   await whatsappToCustomer(db, order, { key: `order-${status}:${order.id}:${vendorId || 'all'}`, userId, ...step })
     .catch(logError('WhatsApp order'));
   if (order.customer_email) {
-    await email.sendStatusUpdate({ email: order.customer_email, orderId: order.id, status, note, storeName: store });
+    await email.sendStatusUpdate({ email: order.customer_email, orderId: order.id, status, note, storeName: store, texts: msg });
   }
 }
 

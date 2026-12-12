@@ -1,4 +1,4 @@
-// 1.17.0: the same order messages the app shows also go to the customer's WhatsApp.
+// 1.18.0: the same order messages the app shows also go to the customer's WhatsApp.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');

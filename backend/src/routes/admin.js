@@ -3,6 +3,7 @@ const { requireAuth } = require('../middleware/auth');
 const { adminStats, adminInsights } = require('../lib/stats');
 const { setSetting, defaultCommissionRate } = require('../lib/settings');
 const v = require('../lib/validate');
+const messageTexts = require('../lib/messageTexts');
 
 const router = express.Router();
 
@@ -52,6 +53,22 @@ router.patch('/settings', v.handle(async (req, res) => {
     setSetting(db, 'commission_rate', rate);
   }
   res.json({ commissionRate: defaultCommissionRate(db) });
+}));
+
+// Message texts (1.17.0): the words of the notifications, phone pushes and
+// customer emails, in English and Arabic. Empty = our default text.
+router.get('/messages', v.handle(async (req, res) => {
+  res.json({ messages: messageTexts.listForAdmin(req.app.locals.db) });
+}));
+
+router.put('/messages', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const input = (req.body || {}).texts;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new v.ValidationError('texts', 'texts must be an object');
+  }
+  messageTexts.saveCustom(db, input);
+  res.json({ messages: messageTexts.listForAdmin(db) });
 }));
 
 // Give one store its own commission %, or `null` to use the platform default.
