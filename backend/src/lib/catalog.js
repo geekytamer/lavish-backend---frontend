@@ -10,7 +10,10 @@ const PUBLIC_PRODUCT_SQL =
 const SOLD_SQL = `(SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
    WHERE oi.product_id = products.id AND o.payment_status = 'paid'
      AND COALESCE(oi.status, '') NOT IN ('cancelled', 'refunded'))`;
-const PRODUCT_COLUMNS = `products.*, ${SOLD_SQL} AS sold`;
+// Average stars and number of reviews (1.17.0): the app's rating pill.
+const RATING_SQL = `(SELECT ROUND(AVG(r.rating), 1) FROM reviews r WHERE r.product_id = products.id)`;
+const REVIEW_COUNT_SQL = `(SELECT COUNT(*) FROM reviews r WHERE r.product_id = products.id)`;
+const PRODUCT_COLUMNS = `products.*, ${SOLD_SQL} AS sold, ${RATING_SQL} AS rating, ${REVIEW_COUNT_SQL} AS review_count`;
 
 // Longest product name (owner, 2026-12-10: long names spoil the app design).
 const PRODUCT_NAME_MAX = 40;

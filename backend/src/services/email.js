@@ -73,22 +73,26 @@ function itemRows(items) {
 }
 
 /** Customer: order placed and paid. */
-async function sendOrderConfirmation({ email, orderId, total, items, shippingAddress }) {
+// `texts` (1.17.0): the title and text the admin set in the dashboard
+// "Messages", the same words as the app notification.
+async function sendOrderConfirmation({ email, orderId, total, items, shippingAddress, texts }) {
   const rows = [...itemRows(items), [esc('Total / المجموع'), esc(omr(total)), true]];
   return send({
     from: 'Lavish Fashion <orders@lavishlook.app>',
     to: email,
-    subject: `Order confirmed #${shortId(orderId)} · تم تأكيد طلبك`,
+    subject: texts
+      ? `${texts.title.en} #${shortId(orderId)} · ${texts.title.ar}`
+      : `Order confirmed #${shortId(orderId)} · تم تأكيد طلبك`,
     html: layout({
       en: {
-        heading: 'Thank you for your order!',
-        html: `<p>We received your payment. The store is now preparing your order and we will tell you at every step.</p>
+        heading: texts ? esc(texts.title.en) : 'Thank you for your order!',
+        html: `<p>${texts ? esc(texts.body.en) : 'We received your payment. The store is now preparing your order and we will tell you at every step.'}</p>
           <p><strong>Order:</strong> #${esc(shortId(orderId))}<br/><strong>Delivery to:</strong> ${esc(shippingAddress || '-')}</p>
           ${table(rows)}<p style="color:#666;font-size:14px;">You can follow your order in the Lavish app under My orders.</p>`,
       },
       ar: {
-        heading: 'شكراً لطلبك!',
-        html: `<p>تم استلام الدفع. المتجر الآن يجهّز طلبك وسنخبرك في كل خطوة.</p>
+        heading: texts ? esc(texts.title.ar) : 'شكراً لطلبك!',
+        html: `<p>${texts ? esc(texts.body.ar) : 'تم استلام الدفع. المتجر الآن يجهّز طلبك وسنخبرك في كل خطوة.'}</p>
           <p><strong>رقم الطلب:</strong> #${esc(shortId(orderId))}<br/><strong>التوصيل إلى:</strong> ${esc(shippingAddress || '-')}</p>
           <p style="color:#666;font-size:14px;">يمكنك متابعة طلبك في تطبيق لافيش من قائمة طلباتي.</p>`,
       },
@@ -138,7 +142,7 @@ const STATUS_TEXT = {
 };
 
 /** Customer: a store moved their order to a new step. */
-async function sendStatusUpdate({ email, orderId, status, note, storeName }) {
+async function sendStatusUpdate({ email, orderId, status, note, storeName, texts }) {
   const text = STATUS_TEXT[status] || { en: `is now: ${label(status, 'en')}`, ar: `الآن: ${label(status, 'ar')}` };
   const from = storeName ? { en: ` from ${esc(storeName)}`, ar: ` من ${esc(storeName)}` } : { en: '', ar: '' };
   const noteHtml = note ? `<p style="background:#f6f4f1;padding:10px 14px;border-radius:10px;">${esc(note)}</p>` : '';
@@ -148,13 +152,13 @@ async function sendStatusUpdate({ email, orderId, status, note, storeName }) {
     subject: `Order #${shortId(orderId)}: ${label(status, 'en')} · ${label(status, 'ar')}`,
     html: layout({
       en: {
-        heading: label(status, 'en'),
-        html: `<p>Your order #${esc(shortId(orderId))}${from.en} ${esc(text.en)}.</p>${noteHtml}
+        heading: texts ? esc(texts.title.en) : label(status, 'en'),
+        html: `<p>${texts ? esc(texts.body.en) : `Your order #${esc(shortId(orderId))}${from.en} ${esc(text.en)}.`}</p>${noteHtml}
           <p style="color:#666;font-size:14px;">Follow it in the Lavish app under My orders.</p>`,
       },
       ar: {
-        heading: label(status, 'ar'),
-        html: `<p>طلبك رقم #${esc(shortId(orderId))}${from.ar} ${esc(text.ar)}.</p>
+        heading: texts ? esc(texts.title.ar) : label(status, 'ar'),
+        html: `<p>${texts ? esc(texts.body.ar) : `طلبك رقم #${esc(shortId(orderId))}${from.ar} ${esc(text.ar)}.`}</p>
           <p style="color:#666;font-size:14px;">تابع طلبك في تطبيق لافيش من قائمة طلباتي.</p>`,
       },
     }),

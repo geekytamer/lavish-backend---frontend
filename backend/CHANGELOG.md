@@ -2,6 +2,16 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.17.0 — 2026-12-12
+For dashboard 1.18.0 and app 2.12.0. Older apps keep working (new fields are only added).
+- **Arabic for what the admin writes.** Categories and store tags have `name_ar`; ad banners have `title_ar`, `subtitle_ar`, `cta_ar` (in `/content/home`, `/content/promos`, `/content/categories`, `/content/vendor-tags`). Set with `nameAr` / `titleAr`, `subtitleAr`, `ctaAr` on POST/PATCH. Empty = the app shows the English words. Home page block titles and banners were already in both languages.
+- Once, on start: categories and store tags with a common name (Abayas, Dresses, Makeup & Beauty, Women, Men...) get their Arabic name filled in. The admin can change it.
+- **Renaming a store tag renames it on every store** that has it (before, those stores lost the tag in the app's filter).
+- **Message words (admin).** `GET /admin/messages` and `PUT /admin/messages { texts: { <key>: { titleEn, titleAr, bodyEn, bodyAr } } }` (empty field = our words). Customer messages (order placed, preparing, on its way, delivered, cancelled, gift received, gift sent, gift link) and the store's "New order". The same words are used for the app notification list, the phone notification and the customer emails (subject, heading and first line). Words like `{order}` are filled in. WhatsApp texts are not here (Meta approves them).
+- **Products carry their rating**: `rating` (average stars, 0 = no reviews) and `review_count`. The app's rating pill on the product page needed this.
+- `npm run demo:arabic`: gives the 4 demo banners their Arabic text (only fills empty fields).
+- Database: new columns `categories.name_ar`, `vendor_tags.name_ar`, `promos.title_ar`, `promos.subtitle_ar`, `promos.cta_ar`. Added automatically; nothing existing changes.
+
 ## 1.16.0 — 2026-12-12
 For app 2.10.0 (app 2.9.0 also works). No database changes.
 - **Demo stores you can take out again.** New script `scripts/seed-live-demo.js` (`npm run demo:add -- --logins FILE`, `npm run demo:remove`, `npm run demo:status`). It backs up the database first, then adds 10 stores (4 abaya, 2 dress, 2 makeup, 2 clothes) with logos, cover photos and 66 products (photos downloaded once into `uploads/demo-*`), 40 demo customers, about 90 days of paid orders with order steps, store visits and product views, reviews, paid weekly store payments (last week left to pay), 4 home page ads, 5 categories and a full home page layout. Store logins are `<name>@demo.lavishlook.app`; their random passwords are only appended to the `--logins` file. `remove` takes out everything it added (ids `v-demo-*`, `p-demo-*`, `cat-demo-*`, `tag-demo-*`, `promo-demo-*`, `demo-pay-*`, `demo-rev-*`, accounts and orders of `@demo.lavishlook.app`), subtracts the visits it added and puts the earlier home page layout back.

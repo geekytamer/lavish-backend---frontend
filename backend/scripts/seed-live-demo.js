@@ -479,10 +479,10 @@ async function add() {
       const store = STORES.find((s) => `store:${s.id}` === p.link);
       exec(
         `INSERT INTO promos (id, title, subtitle, image_url, cta, link, sort_order, active, location, priority, vendor_id,
-            pricing_model, rate, budget, impressions, clicks)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'home', ?, ?, 'flat', 0, 0, ?, ?)`,
+            pricing_model, rate, budget, impressions, clicks, title_ar, subtitle_ar, cta_ar)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'home', ?, ?, 'flat', 0, 0, ?, ?, ?, ?, ?)`,
         [p.id, p.title, p.subtitle, photo[`${p.photo}|s`], p.cta, p.link, i, 10 - i, store ? store.id : null,
-          between(8000, 20000), between(300, 900)],
+          between(8000, 20000), between(300, 900), p.titleAr, p.subtitleAr, p.ctaAr],
       );
     });
   });
@@ -594,10 +594,30 @@ async function status() {
   }));
 }
 
+// ---------------------------------------------------------------- arabic
+// Server 1.17.0: gives the demo banners added before 1.17.0 their Arabic text.
+// Only fills empty fields, so the admin's own Arabic text is kept.
+async function arabic() {
+  const db = require('../src/db');
+  await db.ready;
+  let changed = 0;
+  PROMOS.forEach((p) => {
+    const row = db.get('SELECT id FROM promos WHERE id = ?', [p.id]);
+    if (!row) return;
+    db.run(
+      `UPDATE promos SET title_ar = COALESCE(NULLIF(title_ar, ''), ?), subtitle_ar = COALESCE(NULLIF(subtitle_ar, ''), ?),
+         cta_ar = COALESCE(NULLIF(cta_ar, ''), ?) WHERE id = ?`,
+      [p.titleAr, p.subtitleAr, p.ctaAr, p.id],
+    );
+    changed += 1;
+  });
+  console.log(`Arabic text checked on ${changed} demo banners.`);
+}
+
 const cmd = process.argv[2];
-const actions = { add, remove, status };
+const actions = { add, remove, status, arabic };
 if (!actions[cmd]) {
-  console.log('Usage: node scripts/seed-live-demo.js add [--logins FILE] | remove | status');
+  console.log('Usage: node scripts/seed-live-demo.js add [--logins FILE] | remove | status | arabic');
   process.exit(1);
 }
 actions[cmd]().catch((err) => { console.error(err.stack || err.message); process.exit(1); });
