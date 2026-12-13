@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import Cropper from 'react-easy-crop';
-import { getCroppedFile } from '../lib/images.js';
+import { getCroppedFile, belowFullHd, FULL_HD_LONG_SIDE } from '../lib/images.js';
 import { Modal } from './Modal.jsx';
 import { t } from '../i18n/index.js';
 
@@ -25,7 +25,7 @@ export function useImageCropper() {
   const [naturalAspect, setNaturalAspect] = useState(null);
 
   const cropFile = useCallback(
-    (file, { aspect = 1, cropShape = 'rect', label = t("Image"), hint = '', maxWidth, maxHeight, goodWidth, step = '', shapes = null } = {}) =>
+    (file, { aspect = 1, cropShape = 'rect', label = t("Image"), hint = '', maxWidth, maxHeight, maxLongSide, step = '', shapes = null } = {}) =>
       new Promise((resolve, reject) => {
         if (!file || !file.type?.startsWith('image/')) {
           reject(new Error(t("Only image files are allowed")));
@@ -36,7 +36,7 @@ export function useImageCropper() {
         setAreaPixels(null);
         setShape(shapes?.[0]?.value ?? null);
         setNaturalAspect(null);
-        setJob({ src: URL.createObjectURL(file), aspect, cropShape, label, hint, maxWidth, maxHeight, goodWidth, step, shapes, fileName: file.name || 'image.jpg', resolve, reject });
+        setJob({ src: URL.createObjectURL(file), aspect, cropShape, label, hint, maxWidth, maxHeight, maxLongSide, step, shapes, fileName: file.name || 'image.jpg', resolve, reject });
       }),
     [],
   );
@@ -55,7 +55,7 @@ export function useImageCropper() {
     if (!job || !areaPixels) return;
     setBusy(true);
     try {
-      const cropped = await getCroppedFile(job.src, areaPixels, job.fileName, 'image/jpeg', { maxWidth: job.maxWidth, maxHeight: job.maxHeight });
+      const cropped = await getCroppedFile(job.src, areaPixels, job.fileName, { maxWidth: job.maxWidth, maxHeight: job.maxHeight, maxLongSide: job.maxLongSide });
       finish(cropped);
     } catch (e) {
       finish(null, e);
@@ -141,11 +141,17 @@ export function useImageCropper() {
       </label>
       <p className="muted xs">{t("Drag to reposition · scroll or use the slider to zoom.")}</p>
       {job.hint ? <p className="field-hint">{job.hint}</p> : null}
-      {job.goodWidth && areaPixels && areaPixels.width < job.goodWidth ? (
-        <p className="field-error">
-          {t("This part of the photo is only")} {Math.round(areaPixels.width)}×{Math.round(areaPixels.height)} {t("px, so it may look blurry full screen. Zoom out or use a bigger photo")}
-          {job.maxWidth && job.maxHeight ? t(" (best {0}×{1})", { 0: job.maxWidth, 1: job.maxHeight }) : ''}.
-        </p>
+      {/* Full HD check (logos are small in the app, so they are not checked). */}
+      {areaPixels && job.cropShape !== 'round' ? (
+        belowFullHd(areaPixels.width, areaPixels.height) ? (
+          <p className="field-error">
+            {t("This part of the photo is {0}×{1} px, below Full HD ({2} px on the long side). It may look soft on big phones. Zoom out or use a bigger photo.", { 0: Math.round(areaPixels.width), 1: Math.round(areaPixels.height), 2: FULL_HD_LONG_SIDE })}
+          </p>
+        ) : (
+          <p className="muted xs">
+            {t("Full HD ✓ ({0}×{1} px)", { 0: Math.round(areaPixels.width), 1: Math.round(areaPixels.height) })}
+          </p>
+        )
       ) : null}
     </Modal>
   ) : null;

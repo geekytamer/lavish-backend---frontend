@@ -6,7 +6,7 @@ import { ImageBox } from './ImageBox.jsx';
 import { ColorDots, ColorPicker, SizePicker } from './Pickers.jsx';
 import { Segmented } from './Segmented.jsx';
 import { useImageCropper } from './ImageCropper.jsx';
-import { IMAGE_SPECS, PRODUCT_CROP_SHAPES, getImageSize, prepareProductPhoto, shapeName } from '../lib/images.js';
+import { IMAGE_SPECS, PRODUCT_CROP_SHAPES, getImageSize, prepareProductPhoto, shapeName, belowFullHd } from '../lib/images.js';
 import { DESCRIPTION_LIMIT, NAME_LIMIT, PRODUCT_STATUSES } from '../lib/catalog.js';
 import { nameLength, validateProduct } from '../lib/productForm.js';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
@@ -137,13 +137,11 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
         cropShape: 'rect',
         label: t("Product photo"),
         hint: t("Pick a shape, or keep Original to only zoom in. Cropping is optional."),
-        maxWidth: spec.maxLongSide,
-        maxHeight: spec.maxLongSide,
-        goodWidth: spec.goodWidth,
+        maxLongSide: spec.maxLongSide,
         shapes: PRODUCT_CROP_SHAPES,
       });
       const size = await getImageSize(cropped);
-      const ready = { file: cropped, width: size.width, height: size.height, small: size.width < spec.goodWidth };
+      const ready = { file: cropped, width: size.width, height: size.height, small: belowFullHd(size.width, size.height) };
       setForm((f) => {
         const next = [...f.images];
         const old = next[idx];
@@ -341,7 +339,7 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                     <ImageBox src={img.preview || img.url} rounded={0} fit="contain" style={{ width: '100%', height: '100%' }} />
                     {idx === 0 ? <span className="cover-badge">{t("Cover")}</span> : <span className="cover-badge num">{idx + 1}</span>}
                     {img.width ? (
-                      <span className="shape-tag" title={`${img.width}×${img.height}${img.small ? ' · ' + t("small photo, may look soft") : ''}`}>
+                      <span className="shape-tag" title={`${img.width}×${img.height}${img.small ? ' · ' + t("below Full HD, may look soft") : ''}`}>
                         {img.small ? '⚠ ' : ''}{shapeName(img.width, img.height)}
                       </span>
                     ) : null}

@@ -2,6 +2,10 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.29.0 — 2026-12-13
+For dashboard 1.29.0 and app 2.21.0. No database changes; older apps keep working.
+- **Uploaded photos are kept by phones and browsers** (`Cache-Control: public, max-age=31536000, immutable` on `/uploads`). Every upload has a new unique name and is never changed, so the app and dashboard don't download the same full-size photo again. Photos themselves are stored exactly as uploaded (the server never shrinks or re-saves them).
+
 ## 1.28.0 — 2026-12-13
 For dashboard 1.28.0 and app 2.20.0. No database changes; older apps keep working.
 - **No more "mostly products" rule** (owner, 2026-12-13): a store's design can be any mix of blocks, even banners only. In app 2.20.0 the design is the store's own **Home** tab and all products are in the **Collection** tab, so a store doesn't need many products. The admin switch per store (`pageBuilder`) still turns it on or off.

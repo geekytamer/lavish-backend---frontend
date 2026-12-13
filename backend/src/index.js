@@ -95,7 +95,15 @@ function createApp() {
   app.use('/uploads', (_req, res, next) => {
     res.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     next();
-  }, express.static(path.join(__dirname, '..', 'uploads'), { dotfiles: 'deny', index: false }));
+  }, express.static(path.join(__dirname, '..', 'uploads'), {
+    dotfiles: 'deny',
+    index: false,
+    // 1.29.0: every upload gets a new, unique file name and is never changed,
+    // so phones and browsers may keep it for a year instead of downloading
+    // the same full-size photo again.
+    maxAge: '365d',
+    immutable: true,
+  }));
 
   const { version } = require('../package.json');
   app.get('/health', (_req, res) => res.json({

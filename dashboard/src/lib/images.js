@@ -84,12 +84,11 @@ export const IMAGE_SPECS = {
     maxMB: 20, // the original file; we shrink it before uploading
     minSide: 400,
     hint: t("Any size or shape works: portrait, square or landscape. JPG/PNG/WebP."),
-    // Saved photos are made smaller to fit inside this box (shape is kept).
-    // 2560 px keeps Full HD (1920×1080) and more, while staying under the
-    // server's 5MB upload limit.
+    // Only photos bigger than this are made smaller (shape kept). 2560 px is
+    // above Full HD (1920×1080) and stays under the server's 5MB limit.
     maxLongSide: 2560,
-    // Below this width the photo may look soft on big phones; we warn but allow.
-    goodWidth: 720,
+    // Below Full HD (long side 1920 px) we warn, but still allow it.
+    goodLongSide: 1920,
     maxPhotos: 10,
   },
 };
@@ -137,11 +136,35 @@ export async function validateImage(file, options = {}) {
   return { width, height };
 }
 
+// Full HD (1920×1080): every saved picture should have at least this many
+// pixels on its long side, so it stays sharp on any phone. Smaller pictures
+// are still allowed, but the dashboard warns.
+export const FULL_HD_LONG_SIDE = 1920;
+
+// Saved pictures are never made smaller than this on their long side (only
+// bigger photos are scaled down to it). 2560 px is above Full HD and keeps
+// files under the server's 5MB limit.
+export const MAX_LONG_SIDE = 2560;
+
+// Turn a canvas into a JPEG File. Quality starts very high (0.95); only if the
+// file would be too big for the server (5MB) is it stepped down a little.
+async function canvasToJpeg(canvas, name) {
+  let blob = null;
+  for (const q of [0.95, 0.92, 0.88, 0.84, 0.8]) {
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', q));
+    if (!blob || blob.size <= 4.8 * 1024 * 1024) break;
+  }
+  if (!blob) throw new Error(t("This file could not be opened as an image."));
+  const safeName = (name || 'image').replace(/\.[^.]+$/, '') + '.jpg';
+  return new File([blob], safeName, { type: 'image/jpeg' });
+}
+
 // Produce a cropped image File from a source object-URL and a pixel crop rect
 // (as returned by react-easy-crop's onCropComplete). Output is a JPEG File.
-// If maxWidth/maxHeight are given, a bigger crop is scaled down to fit them
-// (keeping its shape), so uploads stay small and load fast in the app.
-export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg', mimeType = 'image/jpeg', { maxWidth, maxHeight } = {}) {
+// The crop keeps its own pixels (never enlarged). Only a crop bigger than
+// `maxLongSide` (default 2560, above Full HD) is scaled down, keeping its
+// shape, so the file stays under the server's 5MB limit.
+export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg', { maxWidth, maxHeight, maxLongSide = MAX_LONG_SIDE } = {}) {
   const image = await new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -152,18 +175,27 @@ export async function getCroppedFile(imageSrc, cropPixels, fileName = 'image.jpg
   let scale = 1;
   if (maxWidth && cropPixels.width > maxWidth) scale = Math.min(scale, maxWidth / cropPixels.width);
   if (maxHeight && cropPixels.height > maxHeight) scale = Math.min(scale, maxHeight / cropPixels.height);
+  const long = Math.max(cropPixels.width, cropPixels.height);
+  if (maxLongSide && long > maxLongSide) scale = Math.min(scale, maxLongSide / long);
   canvas.width = Math.max(1, Math.round(cropPixels.width * scale));
   canvas.height = Math.max(1, Math.round(cropPixels.height * scale));
   const ctx = canvas.getContext('2d');
+  // White behind see-through PNGs, so they don't turn black as JPEG.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(
     image,
     cropPixels.x, cropPixels.y, cropPixels.width, cropPixels.height,
     0, 0, canvas.width, canvas.height,
   );
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.92));
-  const safeName = fileName.replace(/\.[^.]+$/, '') + '.jpg';
-  return new File([blob], safeName, { type: mimeType });
+  return canvasToJpeg(canvas, fileName);
+}
+
+// True when a picture is smaller than Full HD (long side under 1920 px).
+export function belowFullHd(width, height) {
+  return Math.max(width || 0, height || 0) < FULL_HD_LONG_SIDE;
 }
 
 // Crop shapes offered for product photos. `null` = keep the photo's own shape.
@@ -207,22 +239,15 @@ export async function prepareProductPhoto(file, spec = IMAGE_SPECS.product) {
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    // High quality first; only if the file is still too big for the server
-    // (5MB) do we step the quality down a little.
-    let blob = null;
-    for (const q of [0.92, 0.86, 0.8, 0.72]) {
-      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', q));
-      if (!blob || blob.size <= 4.8 * 1024 * 1024) break;
-    }
-    if (!blob) throw new Error(t("This file could not be opened as an image."));
-    const name = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+    const ready = await canvasToJpeg(canvas, file.name || 'photo');
     return {
-      file: new File([blob], name, { type: 'image/jpeg' }),
+      file: ready,
       width: canvas.width,
       height: canvas.height,
-      small: w < (spec.goodWidth || 0),
+      small: belowFullHd(w, h),
     };
   } finally {
     URL.revokeObjectURL(url);
