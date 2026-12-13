@@ -455,8 +455,6 @@ router.put('/:id/page-layout', requireAuth(['admin', 'vendor']), requireOwner, v
   }
   const saved = storePage.saveLayout(db, req.params.id, req.body || {});
   if (!saved) return res.status(400).json({ error: 'blocks must be a list' });
-  // Owner rule (1.26.0): the page must be mostly products.
-  if (saved.problem) return res.status(400).json(saved.problem);
   res.json({ ...saved, blocks: withBannerUrls(req, saved.blocks) });
 }));
 

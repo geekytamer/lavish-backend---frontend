@@ -61,7 +61,7 @@ const vendorNav = [
   { to: '/payouts', label: t("My payments"), icon: Wallet },
   { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
   { to: '/vendor/profile', label: t("Store profile"), icon: Store },
-  { to: '/store-page', label: t("Store page design"), icon: PanelsTopLeft },
+  { to: '/store-page', label: t("Store Home page"), icon: PanelsTopLeft },
 ];
 
 const titles = {
@@ -81,7 +81,7 @@ const titles = {
   '/users': t("Users"),
   '/analytics': t("Analytics"),
   '/vendor/profile': t("Store profile"),
-  '/store-page': t("Store page design"),
+  '/store-page': t("Store Home page"),
   '/notifications': t("Notifications"),
 };
 
@@ -100,7 +100,7 @@ export default function Layout() {
   }
 
   const path = location.pathname;
-  const title = path.endsWith('/store-page') ? t("Store page design") : path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
+  const title = path.endsWith('/store-page') ? t("Store Home page") : path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
 
   useEffect(() => {
     document.title = t("{0} · Lavish Look {1}", { 0: title, 1: isAdmin ? t("Admin") : t("Merchant") });

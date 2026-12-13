@@ -14,22 +14,28 @@
 // Options: `collection` start | end | off: where the store's full Collection
 // (every product) shows (1.27.0); `showAllProducts` is still sent for
 // apps before 2.19.0 (they always put it at the end).
+//
+// 1.28.0 (app 2.20.0): the store page has two tabs at the bottom, "Home" (these
+// blocks, shown first) and "Collection" (every product, as before). New block:
+//   photo_wall     product photos touching, no gaps or borders, no words,
+//                  like Instagram; `columns` 2 or 3 per row
+// No more "mostly products" rule: any mix of blocks.
 const crypto = require('crypto');
 const { serializeProduct } = require('./serialize');
 const { PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('./catalog');
 const { cleanBanner, publicBanner } = require('./homeBlocks');
 
-const BLOCK_TYPES = ['products_tall', 'products_grid', 'banners'];
-const PRODUCT_TYPES = ['products_tall', 'products_grid'];
+const BLOCK_TYPES = ['products_tall', 'products_grid', 'photo_wall', 'banners'];
 const SOURCES = ['manual', 'newest', 'best_selling', 'most_liked', 'on_sale', 'all'];
 const BANNER_LAYOUTS = ['one', 'two', 'three'];
 const BANNER_COUNT = { one: 1, two: 2, three: 3 };
 const WIDTHS = ['full', 'inset'];
 const COLLECTION = ['start', 'end', 'off'];
 const ALIGNS = ['left', 'right'];
+const WALL_COLUMNS = [2, 3];
 const MAX_BLOCKS = 30;
-const MAX_PRODUCTS = { products_tall: 20, products_grid: 40 };
-const DEFAULT_LIMIT = { products_tall: 6, products_grid: 10 };
+const MAX_PRODUCTS = { products_tall: 20, products_grid: 40, photo_wall: 30 };
+const DEFAULT_LIMIT = { products_tall: 6, products_grid: 10, photo_wall: 9 };
 
 const str = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
 const newId = () => `sp-${crypto.randomBytes(5).toString('hex')}`;
@@ -76,6 +82,7 @@ function cleanBlock(input, ownProduct) {
   block.productIds = idList(input.productIds, max).filter(ownProduct);
   const limit = Math.trunc(Number(input.limit));
   block.limit = Number.isFinite(limit) && limit >= 1 ? Math.min(limit, max) : DEFAULT_LIMIT[type];
+  if (type === 'photo_wall') block.columns = WALL_COLUMNS.includes(Number(input.columns)) ? Number(input.columns) : 3;
   return block;
 }
 
@@ -91,51 +98,6 @@ function cleanLayout(input, ownProduct = () => true) {
     blocks.push(block);
   });
   return { blocks, options: cleanOptions(input.options) };
-}
-
-// Owner rule (server 1.26.0): a store page is mostly products. Banners are
-// welcome, but among the blocks the app shows (visible ones):
-//   - there must be fewer banner rows than product blocks, and
-//   - two banner rows may not sit right next to each other.
-// Returns null when the layout is fine, or { code, error }.
-function balanceProblem(blocks) {
-  const shown = blocks.filter((b) => b.visible !== false);
-  const banners = shown.filter((b) => b.type === 'banners').length;
-  const products = shown.length - banners;
-  if (banners && banners >= products) {
-    return {
-      code: 'TOO_MANY_BANNERS',
-      error: `Most of the page must be products: ${banners} banner row(s) need at least ${banners + 1} product block(s) (now ${products}).`,
-    };
-  }
-  for (let i = 1; i < shown.length; i += 1) {
-    if (shown[i].type === 'banners' && shown[i - 1].type === 'banners') {
-      return { code: 'BANNERS_TOGETHER', error: 'Put a product block between two banner rows.' };
-    }
-  }
-  return null;
-}
-
-// Same rule for what the app gets (a product block can turn out empty, e.g.
-// nothing on sale): banner rows that would break it are left out.
-function keepBalance(blocks) {
-  const out = [];
-  const products = blocks.filter((b) => b.type !== 'banners').length;
-  let banners = 0;
-  const groups = new Set();
-  blocks.forEach((b) => {
-    if (b.type !== 'banners') { out.push(b); return; }
-    const group = b.group || b.id;
-    const prev = out[out.length - 1];
-    if (prev && prev.type === 'banners' && (prev.group || prev.id) !== group) return;
-    if (!groups.has(group)) {
-      if (banners >= products - 1) return; // at most products - 1 banner rows
-      groups.add(group);
-      banners += 1;
-    }
-    out.push(b);
-  });
-  return out.map(({ group, ...b }) => b);
 }
 
 // Where the full Collection (every product, with sort) shows: above or under
@@ -174,8 +136,6 @@ function loadLayout(db, vendorId) {
 function saveLayout(db, vendorId, input) {
   const clean = cleanLayout(input, ownProductCheck(db, vendorId));
   if (!clean) return null;
-  const problem = balanceProblem(clean.blocks);
-  if (problem) return { problem };
   db.run('UPDATE vendors SET page_layout = ?, updated_at = ? WHERE id = ?', [
     JSON.stringify(clean), new Date().toISOString(), vendorId,
   ]);
@@ -238,10 +198,13 @@ function publicPage(db, req, vendorId) {
       return;
     }
     const products = blockProducts(db, req, vendorId, block);
-    if (products.length) blocks.push({ ...base, source: block.source, products });
+    if (!products.length) return;
+    const extra = block.type === 'photo_wall' ? { columns: block.columns } : {};
+    blocks.push({ ...base, source: block.source, ...extra, products });
   });
-  const kept = keepBalance(blocks);
-  return { enabled: kept.length > 0, blocks: kept, options: layout.options };
+  // 1.28.0: no "mostly products" rule any more: in the app (2.20.0) the
+  // store's design is its own "Home" tab and every product is in "Collection".
+  return { enabled: blocks.length > 0, blocks: blocks.map(({ group, ...b }) => b), options: layout.options };
 }
 
 module.exports = {
@@ -250,8 +213,6 @@ module.exports = {
   MAX_BLOCKS,
   MAX_PRODUCTS,
   cleanLayout,
-  balanceProblem,
-  keepBalance,
   loadLayout,
   saveLayout,
   publicPage,

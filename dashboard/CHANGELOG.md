@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.28.0 (2026-12-13)
+Needs backend 1.28.0.
+- **"Store page design" is now "Store Home page".** In app 2.20.0 a store page opens on the store's own **Home** (its design), with a white floating **Home / Collection** bar at the bottom. Collection is all the products, same as before.
+- **No minimum:** the "mostly products" rule, its counter and the greyed-out Banner row are gone. Any mix of blocks can be saved.
+- **New block: Photo wall.** Photos touching with no gaps or words, like Instagram. Choose 2 or 3 per row and which products (newest, picked by you, best-selling…, up to 30). Add as many walls as you like.
+- The phone preview has the Home / Collection bar: tap it to see either tab.
+- The "Your full Collection: top / end / off" choice is gone (Collection is its own tab now). Older apps keep the last saved choice.
+
 ## 1.27.0 (2026-12-13)
 Needs backend 1.27.0.
 - **Store page design, banners:** each banner now starts with the product it opens. Pick the product, then tap one of its photos to use it as the banner picture (the cropper opens in the right shape), or upload your own picture.

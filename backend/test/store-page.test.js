@@ -127,24 +127,34 @@ test('store page: saved layout is cleaned and only own products are used', async
   assert.strictEqual(pub.body.blocks[2].products.length, 4);
 });
 
-test('store page: mostly products (owner rule, 1.26.0)', async () => {
+test('store page: any mix of blocks can be saved, even banners only (1.28.0)', async () => {
   const banner = (id) => ({ id, type: 'banners', layout: 'one', banners: [{ imageUrl: `/uploads/${id}.jpg` }] });
-  const grid = (id, source = 'newest') => ({ id, type: 'products_grid', source });
-  const save = (blocks) => call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: { blocks } });
-
-  const onlyBanners = await save([banner('x1'), banner('x2')]);
-  assert.strictEqual(onlyBanners.status, 400);
-  assert.strictEqual(onlyBanners.body.code, 'TOO_MANY_BANNERS');
-  assert.strictEqual((await save([banner('x1'), grid('g1')])).body.code, 'TOO_MANY_BANNERS', 'equal is not most');
-  assert.strictEqual((await save([grid('g1'), banner('x1'), banner('x2'), grid('g2'), grid('g3')])).body.code, 'BANNERS_TOGETHER');
-  // Hidden banner rows don't count.
-  assert.strictEqual((await save([{ ...banner('x1'), visible: false }, banner('x2'), grid('g1'), grid('g2')])).status, 200);
-  assert.strictEqual((await save([banner('x1'), grid('g1'), banner('x2'), grid('g2'), grid('g3')])).status, 200);
-
-  // An empty product block (nothing on sale) must not let banners take over in the app.
-  assert.strictEqual((await save([banner('x1'), grid('g1'), grid('g2', 'on_sale')])).status, 200);
+  const r = await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: { blocks: [banner('x1'), banner('x2')] } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
   const pub = await call('GET', '/api/vendors/v-a/page');
-  assert.deepStrictEqual(pub.body.blocks.map((b) => b.type), ['products_grid'], 'banner row left out in the app');
+  assert.deepStrictEqual(pub.body.blocks.map((b) => b.type), ['banners', 'banners']);
+  assert.strictEqual(pub.body.enabled, true);
+  await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
+});
+
+test('store page: photo wall block, 2 or 3 per row (1.28.0)', async () => {
+  const body = { blocks: [
+    { id: 'w-1', type: 'photo_wall', columns: 2, source: 'manual', productIds: ['p2', 'pb1', 'p1'] },
+    { id: 'w-2', type: 'photo_wall', columns: 7, source: 'newest', limit: 99 },
+    { id: 'w-3', type: 'photo_wall', source: 'on_sale' },
+  ] };
+  const saved = await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const [w1, w2] = saved.body.blocks;
+  assert.deepStrictEqual(w1.productIds, ['p2', 'p1'], 'only own products');
+  assert.strictEqual(w1.columns, 2);
+  assert.strictEqual(w2.columns, 3, 'columns must be 2 or 3');
+  assert.strictEqual(w2.limit, 30);
+  const pub = await call('GET', '/api/vendors/v-a/page');
+  assert.deepStrictEqual(pub.body.blocks.map((b) => b.id), ['w-1', 'w-2'], 'empty wall left out');
+  assert.strictEqual(pub.body.blocks[0].columns, 2);
+  assert.deepStrictEqual(pub.body.blocks[0].products.map((p) => p.id), ['p2', 'p1']);
+  assert.strictEqual(pub.body.blocks[1].products.length, 4);
   await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
 });
 
