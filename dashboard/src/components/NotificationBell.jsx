@@ -7,10 +7,11 @@ import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { relativeTime } from '../lib/formatters.jsx';
 import {
-  desktopAlertsOn, desktopAlertsSupported, iconFor, listPath, playChime, setSoundOn, showDesktopAlert, soundOn, toneFor,
+  desktopAlertsOn, desktopAlertsSupported, listPath, playChime, setSoundOn, showDesktopAlert, soundOn,
   useNotificationActions,
 } from '../lib/notifications.js';
 import { t } from '../i18n/index.js';
+import { NotifIcon } from './NotifIcon.jsx';
 
 const POLL_MS = 20000;
 
@@ -117,10 +118,9 @@ export function NotificationBell() {
             {list.isLoading ? <p className="muted small-text bell-empty">{t('Loading…')}</p> : null}
             {!list.isLoading && !items.length ? <p className="muted small-text bell-empty">{t('No notifications yet.')}</p> : null}
             {items.map((n) => {
-              const Icon = iconFor(n.type);
-              return (
+                return (
                 <button key={n.id} type="button" className={clsx('bell-item', !n.read && 'unread')} onClick={() => { setOpen(false); openItem(n); }}>
-                  <span className={clsx('bell-icon', toneFor(n.type))}><Icon size={16} /></span>
+                  <span className="bell-icon"><NotifIcon type={n.type} size={30} /></span>
                   <span className="bell-text">
                     <strong>{n.title}</strong>
                     {n.body ? <span className="muted xs">{n.body}</span> : null}

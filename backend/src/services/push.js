@@ -5,6 +5,7 @@
 const fs = require('fs');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
+const { androidIcon } = require('../lib/notifIcons');
 
 let account;
 let accountLoaded = false;
@@ -55,6 +56,27 @@ const stringify = (data) => Object.fromEntries(
   Object.entries(data || {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]),
 );
 
+/** The FCM message for one phone. */
+function messageFor(token, { title, body, data }) {
+  return {
+    token,
+    notification: { title, body },
+    data: stringify(data),
+    android: {
+      priority: 'high',
+      notification: {
+        channel_id: 'lavish_orders',
+        sound: 'default',
+        // 1.25.0: the LL logo with a sign for this kind of message
+        // (app 2.18.0 has the icons; older apps show the default one).
+        icon: androidIcon(data && data.type),
+        color: '#9255C8',
+      },
+    },
+    apns: { payload: { aps: { sound: 'default' } } },
+  };
+}
+
 /**
  * Send one notification to the given device tokens.
  * Returns the tokens Firebase says are no longer valid (to delete).
@@ -75,15 +97,7 @@ async function sendToTokens(tokens, { title, body, data }) {
       const res = await fetch(`https://fcm.googleapis.com/v1/projects/${acc.project_id}/messages:send`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: {
-            token,
-            notification: { title, body },
-            data: stringify(data),
-            android: { priority: 'high', notification: { channel_id: 'lavish_orders', sound: 'default' } },
-            apns: { payload: { aps: { sound: 'default' } } },
-          },
-        }),
+        body: JSON.stringify({ message: messageFor(token, { title, body, data }) }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -98,4 +112,4 @@ async function sendToTokens(tokens, { title, body, data }) {
   return dead;
 }
 
-module.exports = { pushEnabled, sendToTokens };
+module.exports = { pushEnabled, sendToTokens, messageFor };

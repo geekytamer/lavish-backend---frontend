@@ -1,5 +1,10 @@
 # Dashboard changelog
 
+## 1.25.0 (2026-12-13)
+Works with backend 1.24.0 or newer (1.25.0 adds the same icons to phone pushes).
+- **Notification icons from the logo.** The bell list and the Notifications page show the LL logo with a small sign for each kind of message (new order = bag, payout = banknote, gift = ribbon…), the same drawing as in the app and on phones (`components/NotifIcon.jsx`, shapes in `lib/notifIconData.js`, generated from the app repo).
+- Desktop alerts on the computer show the same icon on a black square (was the Vite logo).
+
 ## 1.24.0 (2026-12-13)
 Needs backend 1.24.0.
 - **Stores can design their own page in the app.** New store menu item "Store page design": add blocks, drag or use the arrows to order them, hide or remove them, with a small phone preview:

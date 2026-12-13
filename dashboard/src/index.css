@@ -2346,15 +2346,15 @@ a:focus-visible {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--info-soft);
   color: var(--info-ink);
 }
-.bell-icon.brand { background: var(--brand-soft); color: var(--brand); }
-.bell-icon.success { background: var(--success-soft); color: var(--success-ink); }
-.bell-item.unread .bell-icon.brand { background: var(--panel); }
+/* 1.25.0: every notification shows the LL logo with its sign (NotifIcon). */
+.bell-icon { background: var(--brand-soft); }
+.bell-item.unread .bell-icon { background: var(--panel); }
 .bell-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .bell-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--brand); }
 .bell-foot {

@@ -4,10 +4,11 @@ import { Bell, CheckCheck } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useApiClient } from '../lib/api.js';
 import { formatDateTime } from '../lib/formatters.jsx';
-import { iconFor, listPath, toneFor, useNotificationActions } from '../lib/notifications.js';
+import { listPath, useNotificationActions } from '../lib/notifications.js';
 import { Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { t } from '../i18n/index.js';
+import { NotifIcon } from '../components/NotifIcon.jsx';
 
 /** Every notification for this account: new orders, order steps, payouts. */
 export function NotificationsPage() {
@@ -52,10 +53,9 @@ export function NotificationsPage() {
       ) : (
         <div className="notif-list">
           {items.map((n) => {
-            const Icon = iconFor(n.type);
             return (
               <button key={n.id} type="button" className={clsx('bell-item', !n.read && 'unread')} onClick={() => open(n)}>
-                <span className={clsx('bell-icon', toneFor(n.type))}><Icon size={16} /></span>
+                <span className="bell-icon"><NotifIcon type={n.type} size={30} /></span>
                 <span className="bell-text">
                   <strong>{n.title}</strong>
                   {n.body ? <span className="muted small-text">{n.body}</span> : null}
