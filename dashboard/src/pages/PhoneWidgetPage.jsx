@@ -15,7 +15,7 @@ import { Switch } from '../components/ProductEditor.jsx';
 import { DEFAULT_BANNER_STYLE, bannerStyle, readableOn } from '../lib/bannerStyle.js';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
-import { BannerWords, ProductPicker } from './HomePage.jsx';
+import { BannerWords, ProductPicker } from '../components/BlockParts.jsx';
 import { t } from '../i18n/index.js';
 
 const MAX = 4;

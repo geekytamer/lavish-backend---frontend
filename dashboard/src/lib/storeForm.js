@@ -29,6 +29,7 @@ export function storeToForm(vendor = {}) {
     taxEnabled: !!vendor.taxEnabled,
     taxRate: vendor.tax_rate ?? (vendor.taxEnabled ? vendor.taxRate : ''),
     canDeleteReviews: !!vendor.canDeleteReviews,
+    pageBuilder: !!vendor.pageBuilder,
   };
 }
 
@@ -88,6 +89,7 @@ export function storePayload(form, { isAdmin = false } = {}) {
     body.taxEnabled = !!form.taxEnabled;
     body.taxRate = form.taxEnabled ? num(form.taxRate) : null;
     body.canDeleteReviews = !!form.canDeleteReviews;
+    body.pageBuilder = !!form.pageBuilder;
   }
   return body;
 }

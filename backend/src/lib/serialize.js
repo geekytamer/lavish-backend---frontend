@@ -45,6 +45,11 @@ function serializeVendor(row, req, { full = false } = {}) {
   out.canDeleteReviews = !!row.can_delete_reviews;
   delete out.can_delete_reviews;
   delete out.followers_notified_at; // internal (1.21.0)
+  // 1.24.0: the admin let this store design its own page in the app. The
+  // layout itself comes from GET /vendors/:id/page.
+  out.pageBuilder = !!row.page_builder_enabled;
+  delete out.page_builder_enabled;
+  delete out.page_layout;
   if (!full) {
     delete out.status_reason;
     delete out.commission_rate; // business terms: admin and the store only

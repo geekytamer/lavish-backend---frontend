@@ -13,6 +13,7 @@ const v = require('../lib/validate');
 const { giftOf } = require('../lib/gift');
 const { PRODUCT_COLUMNS } = require('../lib/catalog');
 const follows = require('../lib/follows');
+const storePage = require('../lib/storePage');
 
 const router = express.Router();
 const resend = new Resend(config.resendApiKey);
@@ -75,6 +76,10 @@ function pickFulfillment(body, existing, { admin }) {
     }
     if (Object.prototype.hasOwnProperty.call(body, 'canDeleteReviews')) {
       out.can_delete_reviews = bool01('canDeleteReviews', body.canDeleteReviews);
+    }
+    // 1.24.0: may this store design its own page in the app?
+    if (Object.prototype.hasOwnProperty.call(body, 'pageBuilder')) {
+      out.page_builder_enabled = bool01('pageBuilder', body.pageBuilder);
     }
   }
   return out;
@@ -417,6 +422,39 @@ router.get('/:id/profile', requireAuth(['admin', 'vendor']), requireOwner, v.han
   stats.totalPaid = payouts.filter((p) => p.status === 'paid').reduce((sum, p) => sum + (p.amount || 0), 0);
   stats.balance = stats.revenue - stats.totalPaid;
   res.json({ vendor, products, receipts, payouts, stats });
+}));
+
+// 1.24.0: the store's own page layout.
+// Public: what the app draws (enabled false = use the normal store page).
+router.get('/:id/page', optionalAuth, v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const row = db.get('SELECT id, status FROM vendors WHERE id = ?', [req.params.id]);
+  if (!row || (!ownsVendor(req, row.id) && row.status && row.status !== 'active')) {
+    return res.status(404).json({ error: 'Vendor not found' });
+  }
+  res.json(storePage.publicPage(db, req, row.id));
+}));
+
+// The store (or admin): the layout as saved, for the dashboard editor.
+router.get('/:id/page-layout', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {
+  const layout = storePage.loadLayout(req.app.locals.db, req.params.id);
+  if (!layout) return res.status(404).json({ error: 'Vendor not found' });
+  res.json(layout);
+}));
+
+router.put('/:id/page-layout', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const current = storePage.loadLayout(db, req.params.id);
+  if (!current) return res.status(404).json({ error: 'Vendor not found' });
+  if (req.user.role === 'vendor' && !current.enabled) {
+    return res.status(403).json({
+      error: 'Designing your store page is not turned on for your store. Ask Lavish Look to turn it on.',
+      code: 'PAGE_BUILDER_OFF',
+    });
+  }
+  const saved = storePage.saveLayout(db, req.params.id, req.body || {});
+  if (!saved) return res.status(400).json({ error: 'blocks must be a list' });
+  res.json(saved);
 }));
 
 router.get('/:id/stats', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {

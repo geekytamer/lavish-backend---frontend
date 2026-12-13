@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, KeyRound, Mail, Phone, Plus, Search, Store, Trash2, X } from 'lucide-react';
+import { Copy, Eye, KeyRound, Mail, PanelsTopLeft, Phone, Plus, Search, Store, Trash2, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useApiClient, uploadFile } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
@@ -13,6 +13,7 @@ import { StatusPill } from '../components/StatusPill.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { VendorStatusActions } from '../components/VendorStatusActions.jsx';
+import { Switch } from '../components/ProductEditor.jsx';
 import { useImageCropper } from '../components/ImageCropper.jsx';
 import { t } from '../i18n/index.js';
 
@@ -107,6 +108,21 @@ export function VendorsPage() {
       qc.invalidateQueries({ queryKey: ['vendors'] });
       qc.invalidateQueries({ queryKey: ['admin-stats'] });
     },
+  });
+
+  // 1.24.0: may this store design its own page in the app? Off by default.
+  const pageBuilder = useMutation({
+    mutationFn: ({ id, on }) => api.patch(`/vendors/${id}`, { pageBuilder: on }),
+    onSuccess: (_data, { on, name }) => {
+      notify({
+        type: 'success',
+        message: on
+          ? t("{0} can now design its store page (menu: Store page design).", { 0: name })
+          : t("{0} is back to the normal store page.", { 0: name }),
+      });
+      qc.invalidateQueries({ queryKey: ['vendors'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err.message }),
   });
 
   const remove = useMutation({
@@ -212,6 +228,7 @@ export function VendorsPage() {
                   <th>{t("Contact")}</th>
                   <th>{t("Categories")}</th>
                   <th className="num">{t("Rating")}</th>
+                  <th title={t("Let this store design its own page in the app")}>{t("Store page design")}</th>
                   <th className="actions" />
                 </tr>
               </thead>
@@ -240,8 +257,18 @@ export function VendorsPage() {
                     </td>
                     <td><div className="tags" style={{ maxWidth: 220 }}>{(v.tags || []).slice(0, 3).map((tItem) => <span key={tItem} className="pill subtle">{tItem}</span>)}</div></td>
                     <td className="num">{v.rating ? Number(v.rating).toFixed(1) : '—'}</td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={!!v.pageBuilder}
+                        onChange={(on) => pageBuilder.mutate({ id: v.id, on, name: v.name })}
+                        title={v.pageBuilder ? t("Allowed") : t("Off")}
+                      />
+                    </td>
                     <td className="actions" onClick={(e) => e.stopPropagation()}>
                       <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+                        {v.pageBuilder ? (
+                          <Link className="icon-btn" to={`/vendors/${v.id}/store-page`} title={t("Open store page design")} aria-label={t("Open store page design")}><PanelsTopLeft size={15} /></Link>
+                        ) : null}
                         <VendorStatusActions vendor={v} compact />
                         <Link className="icon-btn" to={`/vendors/${v.id}`} title={t("Open profile")} aria-label={t("Open {0}", { 0: v.name })}><Eye size={15} /></Link>
                         <button type="button" className="icon-btn danger" title={t("Delete")} aria-label={t("Delete {0}", { 0: v.name })} onClick={() => setToDelete(v)}><Trash2 size={15} /></button>
