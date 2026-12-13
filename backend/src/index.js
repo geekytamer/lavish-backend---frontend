@@ -98,7 +98,7 @@ function createApp() {
   }, express.static(path.join(__dirname, '..', 'uploads'), {
     dotfiles: 'deny',
     index: false,
-    // 1.29.0: every upload gets a new, unique file name and is never changed,
+    // 1.30.0: every upload gets a new, unique file name and is never changed,
     // so phones and browsers may keep it for a year instead of downloading
     // the same full-size photo again.
     maxAge: '365d',

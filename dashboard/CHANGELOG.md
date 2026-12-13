@@ -1,7 +1,7 @@
 # Dashboard changelog
 
-## 1.29.0 (2026-12-13)
-Works with backend 1.28.0 or newer (1.29.0 lets phones keep photos instead of downloading them again).
+## 1.30.0 (2026-12-13)
+Works with backend 1.28.0 or newer (1.30.0 lets phones keep photos instead of downloading them again).
 - **Full HD pictures everywhere.** Every picture you crop (banners, store covers, categories, Store Home page banners, phone widget banner) now keeps all its pixels: it is never made smaller unless it is bigger than 2560 px on its long side (that is above Full HD, 1920 px). Before, a very big crop could be refused by the server for being over 5MB; now it is scaled to 2560 px instead.
 - Pictures are saved at higher quality (JPEG 95%, stepped down a little only when the file would be over 5MB). See-through PNGs get a white background instead of turning black.
 - The cropper shows **"Full HD ✓"** with the size, or a red note when the part you picked is below Full HD.

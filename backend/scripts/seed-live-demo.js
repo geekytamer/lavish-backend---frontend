@@ -9,6 +9,7 @@
  *   node scripts/seed-live-demo.js add  [--logins /root/lavish-new-logins.txt]
  *   node scripts/seed-live-demo.js remove
  *   node scripts/seed-live-demo.js status
+ *   node scripts/seed-live-demo.js pages [off]   (server 1.29.0)
  *
  * How demo data is marked (so `remove` finds all of it):
  *   stores v-demo-*, products p-demo-*, categories cat-demo-*, tags tag-demo-*,
@@ -514,6 +515,9 @@ async function add() {
     ],
   });
 
+  // Store Home designs for 4 demo stores (server 1.29.0)
+  applyPages(db);
+
   // Logins file (never printed)
   if (loginsFile) {
     const text = [
@@ -614,10 +618,94 @@ async function arabic() {
   console.log(`Arabic text checked on ${changed} demo banners.`);
 }
 
+// ---------------------------------------------------------------- pages
+// Server 1.29.0: store Home page designs (1.28.0 features) for 4 demo stores:
+// banners (1, 2 side by side, 3 together, full or in the middle), photo walls
+// (2 or 3 per row) and product blocks, so the app shows the Home / Collection
+// tabs. Only v-demo-* stores are touched. `pages off` turns them off again
+// (the designs stay saved). Banner pictures are the stores' own product photos.
+const PAGE_DESIGNS = {
+  // Classic: wide banner, new products, a photo wall, 2 banners, best sellers.
+  'v-demo-noor': (b) => [
+    b.banners('one', [0], { titleEn: 'The Eid edit', titleAr: 'تشكيلة العيد', ctaEn: 'Shop now', ctaAr: 'تسوقي الآن' }),
+    b.products('products_grid', 'newest', 4, 'New this week', 'جديد هذا الأسبوع'),
+    b.wall(3, 6, 'Our looks', 'إطلالاتنا'),
+    b.banners('two', [1, 2], { titleEn: 'Black', titleAr: 'أسود' }, {}, { titleEn: 'Colours', titleAr: 'ألوان' }),
+    b.products('products_tall', 'best_selling', 2, 'Best sellers', 'الأكثر مبيعاً'),
+  ],
+  // Editorial: 3 banners together, a signature piece, a 2-per-row wall.
+  'v-demo-layali': (b) => [
+    b.banners('three', [0, 1, 2], { titleEn: 'Couture', titleAr: 'كوتور' }, { align: 'right' }),
+    b.products('products_tall', 'most_liked', 1, 'Signature piece', 'القطعة المميزة'),
+    b.wall(2, 4, 'In the studio', 'من الاستوديو'),
+    b.products('products_grid', 'newest', 4, 'New in', 'وصل حديثاً'),
+  ],
+  // Instagram: photo walls first, one banner in the middle.
+  'v-demo-rose': (b) => [
+    b.wall(3, 6, '', ''),
+    b.banners('one', [3], { titleEn: 'Linen days', titleAr: 'أيام الكتان' }, { width: 'inset' }),
+    b.wall(2, 4, 'Summer dresses', 'فساتين الصيف'),
+  ],
+  // Offers: 2 banners, offers, a banner in the middle, a wall.
+  'v-demo-glow': (b) => [
+    b.banners('two', [0, 1], { titleEn: 'Lips', titleAr: 'شفاه' }, {}, { titleEn: 'Eyes', titleAr: 'عيون' }),
+    b.products('products_grid', 'on_sale', 4, 'Offers', 'عروض'),
+    b.banners('one', [2], { titleEn: 'Glow kit', titleAr: 'مجموعة التوهج', ctaEn: 'See it', ctaAr: 'شاهديها' }, { width: 'inset' }),
+    b.wall(3, 6, 'Most loved', 'الأكثر حباً'),
+    b.products('products_grid', 'newest', 4, 'New in', 'وصل حديثاً'),
+  ],
+};
+
+async function pages() {
+  const off = process.argv[3] === 'off';
+  await backup();
+  const db = require('../src/db');
+  await db.ready;
+  applyPages(db, off);
+}
+
+function applyPages(db, off = false) {
+  const { saveLayout } = require('../src/lib/storePage');
+  let done = 0;
+  Object.entries(PAGE_DESIGNS).forEach(([vendorId, design]) => {
+    if (!db.get('SELECT id FROM vendors WHERE id = ?', [vendorId])) return;
+    if (off) {
+      db.run('UPDATE vendors SET page_builder_enabled = 0 WHERE id = ?', [vendorId]);
+      done += 1;
+      return;
+    }
+    const products = db.all("SELECT id, image_url FROM products WHERE vendor_id = ? AND id LIKE 'p-demo-%' ORDER BY id", [vendorId]);
+    if (!products.length) return;
+    let n = 0;
+    const id = () => `sp-demo-${vendorId.slice(7)}-${(n += 1)}`;
+    const banner = (i, words = {}) => {
+      const p = products[i % products.length];
+      return {
+        imageUrl: p.image_url, link: `product:${p.id}`,
+        titleEn: '', titleAr: '', subtitleEn: '', subtitleAr: '', ctaEn: '', ctaAr: '',
+        ...words,
+      };
+    };
+    const b = {
+      // banners(layout, product indexes, words on the 1st, { align, width }, words on the 2nd, 3rd)
+      banners: (layout, idx, words, opts = {}, ...more) => ({
+        id: id(), type: 'banners', layout, align: opts.align || 'left', width: opts.width || 'full', titleEn: '', titleAr: '',
+        banners: idx.map((i, k) => banner(i, k === 0 ? words : more[k - 1] || {})),
+      }),
+      products: (type, source, limit, titleEn, titleAr) => ({ id: id(), type, source, limit, titleEn, titleAr }),
+      wall: (columns, limit, titleEn, titleAr) => ({ id: id(), type: 'photo_wall', columns, source: 'newest', limit, titleEn, titleAr }),
+    };
+    db.run('UPDATE vendors SET page_builder_enabled = 1 WHERE id = ?', [vendorId]);
+    saveLayout(db, vendorId, { blocks: design(b) });
+    done += 1;
+  });
+  console.log(off ? `Store Home turned off for ${done} demo stores.` : `Store Home designs added for ${done} demo stores: ${Object.keys(PAGE_DESIGNS).join(', ')}.`);
+}
+
 const cmd = process.argv[2];
-const actions = { add, remove, status, arabic };
+const actions = { add, remove, status, arabic, pages };
 if (!actions[cmd]) {
-  console.log('Usage: node scripts/seed-live-demo.js add [--logins FILE] | remove | status | arabic');
+  console.log('Usage: node scripts/seed-live-demo.js add [--logins FILE] | remove | status | arabic | pages [off]');
   process.exit(1);
 }
 actions[cmd]().catch((err) => { console.error(err.stack || err.message); process.exit(1); });

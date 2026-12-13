@@ -1,4 +1,4 @@
-// Server 1.29.0: photos are stored exactly as uploaded (no shrinking or
+// Server 1.30.0: photos are stored exactly as uploaded (no shrinking or
 // re-saving) and phones may keep them, because an upload never changes.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');

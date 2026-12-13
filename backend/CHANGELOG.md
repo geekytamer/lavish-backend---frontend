@@ -2,9 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.29.0 — 2026-12-13
-For dashboard 1.29.0 and app 2.21.0. No database changes; older apps keep working.
+## 1.30.0 — 2026-12-13
+For dashboard 1.30.0 and app 2.22.0. No database changes; older apps keep working.
 - **Uploaded photos are kept by phones and browsers** (`Cache-Control: public, max-age=31536000, immutable` on `/uploads`). Every upload has a new unique name and is never changed, so the app and dashboard don't download the same full-size photo again. Photos themselves are stored exactly as uploaded (the server never shrinks or re-saves them).
+
+## 1.29.0 — 2026-12-13
+Demo data only; no API or database changes. Dashboard stays 1.28.0.
+- **Demo store Home designs:** `npm run demo:pages` (or `node scripts/seed-live-demo.js pages`) turns on store Home for 4 demo stores and gives each a design built from its own product photos: Noor Abayas (wide banner, new products, photo wall 3 per row, 2 banners side by side, tall best sellers), Layali Couture (3 banners together, signature piece, photo wall 2 per row, new in), Rose & Linen (photo walls with a banner in the middle) and Glow Muscat (2 banners, offers, banner in the middle, photo wall). `pages off` turns them off again. Only `v-demo-*` stores are touched; a database backup is made first. `demo:add` now adds these designs too, and `demo:remove` still removes everything.
 
 ## 1.28.0 — 2026-12-13
 For dashboard 1.28.0 and app 2.20.0. No database changes; older apps keep working.
