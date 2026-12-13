@@ -13,6 +13,7 @@ const v = require('../lib/validate');
 const { giftOf } = require('../lib/gift');
 const { PRODUCT_COLUMNS } = require('../lib/catalog');
 const follows = require('../lib/follows');
+const { withBannerUrls } = require('../lib/homeBlocks');
 const storePage = require('../lib/storePage');
 
 const router = express.Router();
@@ -439,7 +440,7 @@ router.get('/:id/page', optionalAuth, v.handle(async (req, res) => {
 router.get('/:id/page-layout', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {
   const layout = storePage.loadLayout(req.app.locals.db, req.params.id);
   if (!layout) return res.status(404).json({ error: 'Vendor not found' });
-  res.json(layout);
+  res.json({ ...layout, blocks: withBannerUrls(req, layout.blocks) });
 }));
 
 router.put('/:id/page-layout', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {
@@ -456,7 +457,7 @@ router.put('/:id/page-layout', requireAuth(['admin', 'vendor']), requireOwner, v
   if (!saved) return res.status(400).json({ error: 'blocks must be a list' });
   // Owner rule (1.26.0): the page must be mostly products.
   if (saved.problem) return res.status(400).json(saved.problem);
-  res.json(saved);
+  res.json({ ...saved, blocks: withBannerUrls(req, saved.blocks) });
 }));
 
 router.get('/:id/stats', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {

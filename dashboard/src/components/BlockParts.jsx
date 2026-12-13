@@ -7,6 +7,7 @@ import { ImageBox } from './ImageBox.jsx';
 import { BannerPreview, BannerStyleFields } from './BannerStyle.jsx';
 import { bannerStyle } from '../lib/bannerStyle.js';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
+import { productPhotos } from '../lib/bannerPhoto.js';
 import { t } from '../i18n/index.js';
 
 const MAX_PRODUCTS = 20;
@@ -119,5 +120,50 @@ export function MiniBanner({ banner, align }) {
         </div>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Pick the product a banner opens (1.27.0): first the store (when `vendors`
+ * is given, for the admin), then that store's products. Under it, the
+ * product's photos: tap one to use it as the banner picture.
+ */
+export function BannerProductChooser({ products, vendors, productId, onProduct, onPhoto, busy }) {
+  const current = products.find((p) => p.id === productId);
+  const [vendorId, setVendorId] = useState(current?.vendor_id || '');
+  const store = vendors ? (vendorId || current?.vendor_id || '') : null;
+  const list = vendors ? products.filter((p) => p.vendor_id === store) : products;
+  const photos = current ? productPhotos(current) : [];
+  return (
+    <div className="stack gap-xs">
+      {vendors ? (
+        <label className="label">
+          {t("Store")}
+          <select className="input" value={store} onChange={(e) => { setVendorId(e.target.value); onProduct(''); }}>
+            <option value="">{t("Choose a store…")}</option>
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      <label className="label">
+        {t("Product")}
+        <select className="input" value={productId || ''} disabled={vendors ? !store : false} onChange={(e) => onProduct(e.target.value)}>
+          <option value="">{vendors && !store ? t("Choose the store first") : t("Choose a product…")}</option>
+          {list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {photos.length && onPhoto ? (
+        <div className="stack gap-xs">
+          <span className="muted xs">{t("Use one of its photos for the banner:")}</span>
+          <div className="row gap-xs" style={{ flexWrap: 'wrap' }}>
+            {photos.slice(0, 10).map((url) => (
+              <button key={url} type="button" className="hb-photo-pick" disabled={busy} onClick={() => onPhoto(url)} title={t("Use this photo")}>
+                <img src={url} alt="" loading="lazy" />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

@@ -18,18 +18,18 @@ import { useToast } from '../context/toast-context.js';
 import { useImageCropper } from '../components/ImageCropper.jsx';
 import { ImageBox } from '../components/ImageBox.jsx';
 import { Segmented } from '../components/Segmented.jsx';
-import { Switch } from '../components/ProductEditor.jsx';
 import { DEFAULT_BANNER_STYLE } from '../lib/bannerStyle.js';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
-import { BannerWords, MiniBanner, ProductPicker } from '../components/BlockParts.jsx';
+import { BannerProductChooser, BannerWords, MiniBanner, ProductPicker } from '../components/BlockParts.jsx';
+import { bannerFromPhoto, productPhotos } from '../lib/bannerPhoto.js';
 import { t } from '../i18n/index.js';
 
 const TYPES = {
   products_tall: { label: t("Tall products, 1 per row"), hint: t("Big photos, one product across the screen"), icon: RectangleVertical, max: 20 },
   products_grid: { label: t("Products, 2 per row"), hint: t("Two products side by side"), icon: LayoutGrid, max: 40 },
-  banners: { label: t("Banner row"), hint: t("1 wide banner, or 3 banners together"), icon: RectangleHorizontal },
+  banners: { label: t("Banner row"), hint: t("1 wide banner, 2 side by side, or 3 together"), icon: RectangleHorizontal },
 };
 // Banner photo shapes: one wide banner, and in a row of 3 the big one (tall)
 // and the two small ones (wide, stacked).
@@ -37,7 +37,9 @@ const SHAPES = {
   one: { aspect: 2, size: '1600×800' },
   big: { aspect: 3 / 4, size: '900×1200' },
   small: { aspect: 3 / 2, size: '900×600' },
+  half: { aspect: 3 / 4, size: '900×1200' },
 };
+const COUNT = { one: 1, two: 2, three: 3 };
 const SOURCES = [
   { value: 'newest', label: t("Newest") },
   { value: 'manual', label: t("I choose them") },
@@ -50,19 +52,33 @@ const newId = () => `sp-${Math.random().toString(16).slice(2, 12)}`;
 
 function newBlock(type) {
   const b = { id: newId(), type, visible: true, titleEn: '', titleAr: '' };
-  if (type === 'banners') Object.assign(b, { layout: 'one', align: 'left', banners: [] });
+  if (type === 'banners') Object.assign(b, { layout: 'one', align: 'left', width: 'full', banners: [] });
   else Object.assign(b, { source: 'newest', productIds: [], limit: type === 'products_tall' ? 6 : 10 });
   return b;
 }
 
-const shapeFor = (block, index) => (block.layout === 'three' ? SHAPES[index === 0 ? 'big' : 'small'] : SHAPES.one);
+const shapeFor = (block, index) => {
+  if (block.layout === 'three') return SHAPES[index === 0 ? 'big' : 'small'];
+  return block.layout === 'two' ? SHAPES.half : SHAPES.one;
+};
+const emptyBanner = (patch) => ({ imageUrl: '', link: '', titleEn: '', titleAr: '', subtitleEn: '', subtitleAr: '', ctaEn: '', ctaAr: '', style: { ...DEFAULT_BANNER_STYLE }, ...patch });
+/** Puts `patch` on banner `index`, adding empty ones before it when needed. */
+const withBanner = (banners, index, patch) => {
+  const next = [...banners];
+  while (next.length <= index) next.push(emptyBanner());
+  next[index] = { ...next[index], ...patch };
+  return next;
+};
 
 function summary(block) {
   if (block.type === 'banners') {
     const side = block.align === 'right' ? t("right") : t("left");
-    return block.layout === 'three'
-      ? t("3 banners · big one on the {0} · {1} of 3 pictures", { 0: side, 1: block.banners.length })
-      : t("1 banner · words on the {0} · {1} of 1 picture", { 0: side, 1: block.banners.length });
+    const pics = block.banners.filter((b) => b.imageUrl).length;
+    const where = block.width === 'inset' ? ` · ${t("in the middle")}` : '';
+    if (block.layout === 'two') return t("2 banners side by side · {0} of 2 pictures", { 0: pics }) + where;
+    return (block.layout === 'three'
+      ? t("3 banners · big one on the {0} · {1} of 3 pictures", { 0: side, 1: pics })
+      : t("1 banner · words on the {0} · {1} of 1 picture", { 0: side, 1: pics })) + where;
   }
   const src = block.source === 'manual'
     ? t("{0} picked by you", { 0: block.productIds.length })
@@ -101,7 +117,7 @@ export function StorePagePage() {
   const storeName = vendorQ.data?.name || '';
 
   const [blocks, setBlocks] = useState([]);
-  const [options, setOptions] = useState({ showAllProducts: true });
+  const [options, setOptions] = useState({ collection: 'end' });
   const [dirty, setDirty] = useState(false);
   const [synced, setSynced] = useState(null);
   const [openId, setOpenId] = useState(null);
@@ -112,7 +128,9 @@ export function StorePagePage() {
   if (layoutQ.data && layoutQ.data !== synced) {
     setSynced(layoutQ.data);
     setBlocks(layoutQ.data.blocks || []);
-    setOptions(layoutQ.data.options || { showAllProducts: true });
+    // 1.27.0: where the full Collection goes (older saves only had showAllProducts).
+    const o = layoutQ.data.options || {};
+    setOptions({ collection: o.collection || (o.showAllProducts === false ? 'off' : 'end') });
     setDirty(false);
   }
   const enabled = !!layoutQ.data?.enabled;
@@ -156,11 +174,13 @@ export function StorePagePage() {
     onError: (err) => notify({ type: 'error', message: errorMessage(err) }),
   });
 
-  const pickBanner = async (e, block) => {
+  // A picture for banner `index` of a row: uploaded by the store, or (1.27.0)
+  // one of the photos of the product the banner opens.
+  const pickBanner = async (e, block, index) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const shape = shapeFor(block, block.banners.length);
+    const shape = shapeFor(block, index);
     let cropped;
     try {
       cropped = await cropFile(file, { aspect: shape.aspect, cropShape: 'rect', label: TYPES.banners.label });
@@ -170,13 +190,21 @@ export function StorePagePage() {
     setUploading(true);
     try {
       const url = await uploadFile(api, cropped);
-      if (url) {
-        edit(block.id, {
-          banners: [...block.banners, { imageUrl: url, link: '', titleEn: '', titleAr: '', subtitleEn: '', subtitleAr: '', ctaEn: '', ctaAr: '', style: { ...DEFAULT_BANNER_STYLE } }],
-        });
-      }
+      if (url) edit(block.id, { banners: withBanner(block.banners, index, { imageUrl: url }) });
     } catch (err) {
       notify({ type: 'error', message: errorMessage(err) });
+    } finally {
+      setUploading(false);
+    }
+  };
+  const productPhoto = async (block, index, photo) => {
+    setUploading(true);
+    try {
+      const shape = shapeFor(block, index);
+      const url = await bannerFromPhoto(photo, { aspect: shape.aspect, label: TYPES.banners.label, cropFile, upload: (f) => uploadFile(api, f) });
+      edit(block.id, { banners: withBanner(block.banners, index, { imageUrl: url }) });
+    } catch (err) {
+      if (err) notify({ type: 'error', message: errorMessage(err) });
     } finally {
       setUploading(false);
     }
@@ -243,12 +271,20 @@ export function StorePagePage() {
             ) : null}
           </div>
         </div>
-        <Switch
-          checked={options.showAllProducts}
-          onChange={(showAllProducts) => { setOptions({ ...options, showAllProducts }); setDirty(true); }}
-          title={t("Show all my products at the end")}
-          help={t("Under your blocks, the app lists every product of your store (2 per row).")}
-        />
+        <div className="label" style={{ marginTop: 6 }}>
+          {t("Your full Collection (every product, with sort)")}
+          <Segmented
+            ariaLabel={t("Your full Collection (every product, with sort)")}
+            value={options.collection}
+            onChange={(collection) => { setOptions({ ...options, collection }); setDirty(true); }}
+            options={[
+              { value: 'start', label: t("At the top") },
+              { value: 'end', label: t("At the end") },
+              { value: 'off', label: t("Don't show") },
+            ]}
+          />
+          <span className="field-hint">{t("At the top: shoppers see all your products first, then your blocks. At the end: your blocks first.")}</span>
+        </div>
         <p className={clsx('xs', problem ? 'error' : 'muted')} style={{ marginTop: 10 }} role={problem ? 'alert' : undefined}>
           {t("Your page must be mostly products: fewer banner rows than product blocks, and a product block between banner rows.")}
           {' '}{t("Now: {0} product block(s), {1} banner row(s).", { 0: productBlocks, 1: bannerRows })}
@@ -296,14 +332,15 @@ export function StorePagePage() {
                     products={products}
                     storeName={storeName}
                     uploading={uploading}
-                    onPickBanner={(e) => pickBanner(e, block)}
+                    onPickBanner={(e, i) => pickBanner(e, block, i)}
+                    onProductPhoto={(i, url) => productPhoto(block, i, url)}
                   />
                 ) : null}
               </div>
             );
           })}
         </div>
-        <StorePreview blocks={blocks} products={products} openId={openId} showAll={options.showAllProducts} />
+        <StorePreview blocks={blocks} products={products} openId={openId} collection={options.collection} />
       </div>
 
       <ConfirmDialog
@@ -320,7 +357,7 @@ export function StorePagePage() {
   );
 }
 
-function BlockEditor({ block, onChange, products, storeName, uploading, onPickBanner }) {
+function BlockEditor({ block, onChange, products, storeName, uploading, onPickBanner, onProductPhoto }) {
   const meta = TYPES[block.type];
   return (
     <div className="hb-editor">
@@ -336,7 +373,7 @@ function BlockEditor({ block, onChange, products, storeName, uploading, onPickBa
       </div>
 
       {block.type === 'banners' ? (
-        <BannerRowEditor block={block} onChange={onChange} products={products} uploading={uploading} onPick={onPickBanner} />
+        <BannerRowEditor block={block} onChange={onChange} products={products} uploading={uploading} onPick={onPickBanner} onProductPhoto={onProductPhoto} />
       ) : (
         <div className="stack gap-sm">
           <span className="label">{t("Which products?")}</span>
@@ -373,10 +410,10 @@ function BlockEditor({ block, onChange, products, storeName, uploading, onPickBa
   );
 }
 
-function BannerRowEditor({ block, onChange, products, uploading, onPick }) {
+function BannerRowEditor({ block, onChange, products, uploading, onPick, onProductPhoto }) {
   const [wordsOpen, setWordsOpen] = useState(null);
-  const max = block.layout === 'three' ? 3 : 1;
-  const setBanner = (i, patch) => onChange({ banners: block.banners.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
+  const max = COUNT[block.layout] || 1;
+  const setBanner = (i, patch) => onChange({ banners: withBanner(block.banners, i, patch) });
   const moveBanner = (i, dir) => {
     const j = i + dir;
     if (j < 0 || j >= block.banners.length) return;
@@ -384,7 +421,19 @@ function BannerRowEditor({ block, onChange, products, uploading, onPick }) {
     [next[i], next[j]] = [next[j], next[i]];
     onChange({ banners: next });
   };
-  const next = shapeFor(block, block.banners.length);
+  const choose = (i, id) => {
+    const p = products.find((x) => x.id === id);
+    const b = block.banners[i];
+    const patch = { link: id ? `product:${id}` : '' };
+    // No picture yet: start with the product's main photo (tap another photo to change it).
+    if (p && !b?.imageUrl) patch.imageUrl = productPhotos(p)[0] || '';
+    setBanner(i, patch);
+  };
+  const help = {
+    one: t("Picture size: 1600×800 (the cropper keeps the right shape). In Arabic the sides swap."),
+    two: t("Two banners side by side, each 900×1200. Good for two offers or two products."),
+    three: t("First picture = the big tall one (900×1200). Pictures 2 and 3 = the two small ones stacked beside it (900×600). In Arabic the sides swap."),
+  }[block.layout];
   return (
     <div className="stack gap-sm">
       <div className="form two">
@@ -393,71 +442,85 @@ function BannerRowEditor({ block, onChange, products, uploading, onPick }) {
           <Segmented
             ariaLabel={t("Banners in this row")}
             value={block.layout}
-            onChange={(layout) => onChange({ layout, banners: block.banners.slice(0, layout === 'three' ? 3 : 1) })}
-            options={[{ value: 'one', label: t("1 banner") }, { value: 'three', label: t("3 banners") }]}
+            onChange={(layout) => onChange({ layout, banners: block.banners.slice(0, COUNT[layout]) })}
+            options={[{ value: 'one', label: t("1 banner") }, { value: 'two', label: t("2 side by side") }, { value: 'three', label: t("3 banners") }]}
           />
         </div>
         <div className="label">
-          {block.layout === 'three' ? t("Big banner on the") : t("Words on the")}
+          {t("Width")}
           <Segmented
-            ariaLabel={t("Side")}
-            value={block.align}
-            onChange={(align) => onChange({ align })}
-            options={[
-              { value: 'left', label: t("Left"), icon: AlignLeft },
-              { value: 'right', label: t("Right"), icon: AlignRight },
-            ]}
+            ariaLabel={t("Width")}
+            value={block.width || 'full'}
+            onChange={(width) => onChange({ width })}
+            options={[{ value: 'full', label: t("Full width") }, { value: 'inset', label: t("In the middle") }]}
           />
         </div>
+        {block.layout !== 'two' ? (
+          <div className="label">
+            {block.layout === 'three' ? t("Big banner on the") : t("Words on the")}
+            <Segmented
+              ariaLabel={t("Side")}
+              value={block.align}
+              onChange={(align) => onChange({ align })}
+              options={[
+                { value: 'left', label: t("Left"), icon: AlignLeft },
+                { value: 'right', label: t("Right"), icon: AlignRight },
+              ]}
+            />
+          </div>
+        ) : null}
       </div>
-      <p className="muted xs">
-        {block.layout === 'three'
-          ? t("First picture = the big tall one (900×1200). Pictures 2 and 3 = the two small ones stacked beside it (900×600). In Arabic the sides swap.")
-          : t("Picture size: 1600×800 (the cropper keeps the right shape). In Arabic the sides swap.")}
-      </p>
-      <div className="hb-banners">
-        {block.banners.map((b, i) => {
+      <p className="muted xs">{help} {t("For each banner, choose the product it opens, then tap one of its photos, or upload your own picture.")}</p>
+      <div className="hb-banners" style={{ gridTemplateColumns: '1fr' }}>
+        {Array.from({ length: max }, (_, i) => {
+          const b = block.banners[i];
           const shape = shapeFor(block, i);
-          const target = /^product:(.+)$/.exec(b.link || '')?.[1] || '';
+          const target = /^product:(.+)$/.exec(b?.link || '')?.[1] || '';
           return (
-            <div key={`${b.imageUrl}-${i}`} className={clsx('hb-banner', wordsOpen === i && 'has-words')}>
-              <ImageBox src={b.imageUrl} alt="" rounded={10} style={{ aspectRatio: String(shape.aspect) }} />
+            <div key={i} className={clsx('hb-banner', wordsOpen === i && 'has-words')}>
+              {b?.imageUrl
+                ? <ImageBox src={b.imageUrl} alt="" rounded={10} style={{ aspectRatio: String(shape.aspect) }} />
+                : <div className="hb-slot-empty" style={{ aspectRatio: String(shape.aspect) }}>{t("Banner {0}", { 0: i + 1 })}<br />{shape.size}</div>}
               <div className="stack gap-xs" style={{ flex: 1, minWidth: 0 }}>
-                <label className="label">
-                  {t("Tapping it opens")}
-                  <select className="input" value={target} onChange={(e) => setBanner(i, { link: e.target.value ? `product:${e.target.value}` : '' })}>
-                    <option value="">{t("Nothing")}</option>
-                    {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </label>
-                <div className="row gap-xs">
-                  <button type="button" className="icon-btn" onClick={() => moveBanner(i, -1)} disabled={i === 0} title={t("Move up")}><ChevronUp size={14} /></button>
-                  <button type="button" className="icon-btn" onClick={() => moveBanner(i, 1)} disabled={i === block.banners.length - 1} title={t("Move down")}><ChevronDown size={14} /></button>
-                  <button type="button" className="icon-btn danger" onClick={() => onChange({ banners: block.banners.filter((_, j) => j !== i) })} title={t("Remove")}><Trash2 size={14} /></button>
-                  <button type="button" className={clsx('btn ghost sm', wordsOpen === i && 'active')} onClick={() => setWordsOpen(wordsOpen === i ? null : i)}>
-                    <Type size={14} /> {b.titleEn || b.titleAr ? t("Words and colours") : t("Add words and colours")}
-                  </button>
+                <BannerProductChooser
+                  products={products}
+                  productId={target}
+                  onProduct={(id) => choose(i, id)}
+                  onPhoto={(url) => onProductPhoto(i, url)}
+                  busy={uploading}
+                />
+                <div className="row gap-xs" style={{ flexWrap: 'wrap' }}>
+                  <label className={clsx('btn ghost sm', uploading && 'disabled')}>
+                    {uploading ? <span className="spinner" /> : <Upload size={14} />} {b?.imageUrl ? t("Upload another picture") : t("Upload a picture")}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={(e) => onPick(e, i)} />
+                  </label>
+                  {b ? (
+                    <>
+                      <button type="button" className="icon-btn" onClick={() => moveBanner(i, -1)} disabled={i === 0} title={t("Move up")}><ChevronUp size={14} /></button>
+                      <button type="button" className="icon-btn" onClick={() => moveBanner(i, 1)} disabled={i >= block.banners.length - 1} title={t("Move down")}><ChevronDown size={14} /></button>
+                      <button type="button" className="icon-btn danger" onClick={() => onChange({ banners: block.banners.filter((_, j) => j !== i) })} title={t("Remove")}><Trash2 size={14} /></button>
+                      {b.imageUrl ? (
+                        <button type="button" className={clsx('btn ghost sm', wordsOpen === i && 'active')} onClick={() => setWordsOpen(wordsOpen === i ? null : i)}>
+                          <Type size={14} /> {b.titleEn || b.titleAr ? t("Words and colours") : t("Add words and colours")}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
                 </div>
               </div>
-              {wordsOpen === i ? (
+              {wordsOpen === i && b?.imageUrl ? (
                 <BannerWords banner={b} aspect={shape.aspect} showButton={!!b.link} onChange={(patch) => setBanner(i, patch)} />
               ) : null}
             </div>
           );
         })}
       </div>
-      {block.banners.length < max ? (
-        <label className={clsx('btn ghost', uploading && 'disabled')} style={{ alignSelf: 'flex-start' }}>
-          {uploading ? <span className="spinner" /> : <Upload size={15} />} {t("Add a picture")} ({next.size})
-          <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={onPick} />
-        </label>
-      ) : null}
     </div>
   );
 }
 
 /** A small phone that sketches the store page, top to bottom. */
-function StorePreview({ blocks, products, openId, showAll }) {
+function StorePreview({ blocks, products, openId, collection }) {
   const photo = (p) => p?.imageUrl || p?.image_url;
   const listFor = (b) => {
     if (b.source === 'manual') return b.productIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
@@ -473,16 +536,29 @@ function StorePreview({ blocks, products, openId, showAll }) {
       <b>{formatCurrencyStr(p.price)}</b>
     </div>
   );
+  const allProducts = (
+    <div className="hb-p-block">
+      <div className="hb-p-head"><span>{t("Collection")}</span></div>
+      <div className="hb-p-grid">{products.slice(0, 4).map((p) => card(p, false))}</div>
+    </div>
+  );
   return (
     <aside className="hb-preview" aria-label={t("Phone preview")}>
       <p className="eyebrow">{t("Phone preview")}</p>
       <div className="hb-phone">
         <div className="hb-p-banner" style={{ aspectRatio: '2 / 1', display: 'grid', placeItems: 'center' }}><span className="muted xs">{t("Cover, logo and contact")}</span></div>
+        {collection === 'start' ? allProducts : null}
         {blocks.filter((b) => b.visible).map((b) => {
           const head = b.titleEn ? <div className="hb-p-head"><span>{b.titleEn}</span></div> : null;
           let body;
           if (b.type === 'banners') {
-            if (b.layout === 'three') {
+            if (b.layout === 'two') {
+              body = (
+                <div className="hb-p-two">
+                  {[0, 1].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[k]?.imageUrl ? <MiniBanner banner={b.banners[k]} /> : null}</div>)}
+                </div>
+              );
+            } else if (b.layout === 'three') {
               const big = <div className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[0] ? <MiniBanner banner={b.banners[0]} /> : null}</div>;
               const small = (
                 <div style={{ display: 'grid', gap: 6 }}>
@@ -503,9 +579,10 @@ function StorePreview({ blocks, products, openId, showAll }) {
               ? <div className="stack gap-sm">{list.slice(0, 2).map((p) => card(p, true))}</div>
               : <div className="hb-p-grid">{list.slice(0, 4).map((p) => card(p, false))}</div>;
           }
+          if (b.type === 'banners' && b.width === 'inset') body = <div style={{ padding: '0 14%' }}>{body}</div>;
           return <div key={b.id} className={clsx('hb-p-block', openId === b.id && 'is-open')}>{head}{body}</div>;
         })}
-        {showAll ? <div className="hb-p-head"><span>{t("All products")}</span></div> : null}
+        {collection === 'end' ? allProducts : null}
       </div>
     </aside>
   );

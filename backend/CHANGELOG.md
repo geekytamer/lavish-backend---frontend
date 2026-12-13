@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.27.0 — 2026-12-13
+For dashboard 1.27.0 and app 2.19.0. No database changes; older apps keep working.
+- **Store page: 2 banners side by side.** Banner rows can be `layout: "two"` (2 banners). Older apps show them one under the other.
+- **Banner row width:** `width: "full"` (default) or `"inset"` (in the middle of the screen).
+- **Where the Collection goes:** `options.collection` = `start` | `end` | `off`. `showAllProducts` is still sent (false only for `off`) for apps before 2.19.0, which always put it at the end. Old saved layouts keep their choice.
+- **Send to many:** the "Sent before" list keeps the link, and a resend is marked with `resendOf` (the time of the first send).
+
 ## 1.26.0 — 2026-12-13
 For dashboard 1.26.0. No database changes; apps need no update.
 - **Store pages must be mostly products** (owner rule). `PUT /vendors/:id/page-layout` refuses a layout where the visible banner rows are not fewer than the product blocks (`400 TOO_MANY_BANNERS`), or where two banner rows sit next to each other (`400 BANNERS_TOGETHER`). Hidden blocks don't count. `GET /vendors/:id/page` applies the same rule after empty product blocks are left out (e.g. nothing on sale), dropping the extra banner rows, so the app never shows a page of only banners.

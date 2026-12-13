@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.27.0 (2026-12-13)
+Needs backend 1.27.0.
+- **Store page design, banners:** each banner now starts with the product it opens. Pick the product, then tap one of its photos to use it as the banner picture (the cropper opens in the right shape), or upload your own picture.
+- **New banner row: 2 side by side** (each 900×1200), for two offers or two products. Every banner row can be **Full width** or **In the middle**.
+- **Your full Collection:** At the top, At the end, or Don't show (replaces the "Show all my products at the end" switch).
+- **Admin Home page banners:** "A product" now asks for the store first, then lists only that store's products, then shows the product's photos to use as the banner picture.
+- **Send to many:** after Send, a 5-second countdown with a **Cancel** button before the message really goes out. Every message in "Sent before" has **Resend** (same countdown) and a pencil to copy it into the form and change it.
+
 ## 1.26.0 (2026-12-13)
 Needs backend 1.26.0.
 - **Store page design: mostly products.** A store can't fill its page with banners. Banner rows must be fewer than product blocks, with a product block between two banner rows. The page shows the rule with a live count ("Now: 3 product blocks, 1 banner row"), "Banner row" in Add a block is greyed out until there are enough product blocks, and Save is off (with a red note saying what to fix) while the layout breaks the rule.

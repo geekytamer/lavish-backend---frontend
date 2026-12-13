@@ -240,6 +240,14 @@ function blockVendors(db, req, block) {
   return rows.map((r) => serializeVendor(r, req));
 }
 
+// Dashboards (1.27.0): saved banner pictures are kept as /uploads/... paths;
+// send them as full links so the dashboard (another address) can show them.
+function withBannerUrls(req, blocks) {
+  return (blocks || []).map((b) => (Array.isArray(b.banners)
+    ? { ...b, banners: b.banners.map((x) => ({ ...x, imageUrl: x.imageUrl ? resolveUrl(req, x.imageUrl) : '' })) }
+    : b));
+}
+
 function publicBanner(req, b) {
   return {
     image_url: resolveUrl(req, b.imageUrl),
@@ -288,6 +296,7 @@ function resolveBlocks(db, req, blocks, { promos = [] } = {}) {
 }
 
 module.exports = {
+  withBannerUrls,
   BLOCK_TYPES,
   PRODUCT_SOURCES,
   MAX_PRODUCTS,

@@ -93,7 +93,13 @@ router.post('/broadcast', v.handle(async (req, res) => {
   let log = [];
   try { log = JSON.parse(getSetting(db, 'broadcast_log', '[]')); } catch (e) { log = []; }
   if (!Array.isArray(log)) log = [];
-  const entry = { at: new Date().toISOString(), to: msg.to, titleEn, titleAr: msg.title.ar, bodyEn: msg.body.en, bodyAr: msg.body.ar, ...result };
+  // 1.27.0: the link is kept, and a resend says which send it repeats, so
+  // the admin can send any past message again from "Sent before".
+  const resendOf = v.text('resendOf', body.resendOf, 40) || '';
+  const entry = {
+    at: new Date().toISOString(), to: msg.to, titleEn, titleAr: msg.title.ar, bodyEn: msg.body.en, bodyAr: msg.body.ar, link,
+    ...(resendOf ? { resendOf } : {}), ...result,
+  };
   setSetting(db, 'broadcast_log', JSON.stringify([entry, ...log].slice(0, 20)));
   res.status(201).json(entry);
 }));

@@ -148,6 +148,34 @@ test('store page: mostly products (owner rule, 1.26.0)', async () => {
   await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
 });
 
+test('store page: 2 banners side by side, width, and where the Collection goes (1.27.0)', async () => {
+  const grid = (id) => ({ id, type: 'products_grid', source: 'newest' });
+  const two = {
+    id: 'w2', type: 'banners', layout: 'two', width: 'inset', align: 'left',
+    banners: [{ imageUrl: '/uploads/a.jpg', link: 'product:p1' }, { imageUrl: '/uploads/b.jpg', link: 'product:p3' }, { imageUrl: '/uploads/c.jpg' }],
+  };
+  const r = await call('PUT', '/api/vendors/v-a/page-layout', {
+    token: tokens.vendor, body: { blocks: [grid('g1'), two, grid('g2')], options: { collection: 'start' } },
+  });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  const saved = r.body.blocks[1];
+  assert.strictEqual(saved.layout, 'two');
+  assert.strictEqual(saved.width, 'inset');
+  assert.strictEqual(saved.banners.length, 2, 'two banners at most');
+  assert.deepStrictEqual(r.body.options, { collection: 'start', showAllProducts: true });
+
+  const pub = await call('GET', '/api/vendors/v-a/page');
+  const row = pub.body.blocks.find((b) => b.type === 'banners');
+  assert.strictEqual(row.layout, 'two');
+  assert.strictEqual(row.width, 'inset');
+  assert.strictEqual(pub.body.options.collection, 'start');
+
+  // Old layouts: showAllProducts false = Collection off.
+  const off = await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: { blocks: [grid('g1')], options: { showAllProducts: false } } });
+  assert.deepStrictEqual(off.body.options, { collection: 'off', showAllProducts: false });
+  await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
+});
+
 test('store page: turning it off brings back the normal page, layout kept', async () => {
   await call('PATCH', '/api/vendors/v-a', { token: tokens.admin, body: { pageBuilder: false } });
   assert.strictEqual((await call('GET', '/api/vendors/v-a/page')).body.enabled, false);

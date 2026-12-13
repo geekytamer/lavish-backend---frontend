@@ -432,14 +432,14 @@ router.get('/home-blocks', requireAuth(['admin']), (req, res) => {
     const [r] = home.resolveBlocks(db, req, [{ ...b, visible: true }], { promos: promoCount ? [1] : [] });
     counts[b.id] = r ? (r.products || r.vendors || r.banners || []).length || (r.usePromos ? promoCount : 0) : 0;
   });
-  res.json({ ...data, counts, types: home.BLOCK_TYPES, sources: home.PRODUCT_SOURCES });
+  res.json({ ...data, blocks: home.withBannerUrls(req, data.blocks), counts, types: home.BLOCK_TYPES, sources: home.PRODUCT_SOURCES });
 });
 
 router.put('/home-blocks', requireAuth(['admin']), (req, res) => {
   const db = req.app.locals.db;
   const saved = home.saveHome(db, req.body || {});
   if (!saved) return res.status(400).json({ error: 'blocks must be a list' });
-  res.json({ ok: true, ...saved });
+  res.json({ ok: true, ...saved, blocks: home.withBannerUrls(req, saved.blocks) });
 });
 
 // ---------------------------------------------------------------------------

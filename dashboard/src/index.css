@@ -2752,3 +2752,70 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
 .pw-price { color: #7a3fb4; white-space: nowrap; }
 .look-black .pw-price { color: #c7a2f0; } .look-purple .pw-price { color: #fff; }
 @media (max-width: 1100px) { .pw-layout { grid-template-columns: minmax(0, 1fr); } .pw-layout .hb-preview { display: block; position: static; } }
+
+/* 1.27.0: 5-second countdown before an admin message goes out, with Cancel. */
+.send-countdown {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 24px;
+  margin-inline: auto;
+  z-index: 60;
+  width: min(520px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 14px 40px rgba(59, 26, 85, 0.22);
+  animation: send-countdown-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.send-countdown > .stack { flex: 1; }
+.send-countdown-ring {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--brand) calc(var(--p) * 360deg), var(--brand-soft) 0);
+  transition: background 0.9s linear;
+}
+.send-countdown-ring b {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--panel, #fff);
+  color: var(--brand);
+  font-size: 16px;
+}
+@keyframes send-countdown-in { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .send-countdown { animation: none; } }
+
+/* 1.27.0: product photos to use as a banner picture. */
+.hb-photo-pick {
+  width: 46px;
+  height: 62px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--brand-soft);
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.hb-photo-pick:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--brand); }
+.hb-photo-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hb-slot-empty {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted, #888);
+  font-size: 12px;
+  text-align: center;
+  padding: 6px;
+}
