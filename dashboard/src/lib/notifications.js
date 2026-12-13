@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useApiClient } from './api.js';
 import { getLang } from '../i18n/index.js';
-import { FRAME, SIGNS, signFor } from './notifIconData.js';
+import { signFor } from './notifIconData.js';
+import { notifIconSvg } from './notifIconSvg.js';
 
 const SOUND_KEY = 'lavish_alert_sound';
 
@@ -46,22 +47,7 @@ const pngCache = {};
 function iconPng(type) {
   const sign = signFor(type);
   if (pngCache[sign]) return pngCache[sign];
-  const parts = SIGNS[sign] || SIGNS.general;
-  const shape = (p, c) => {
-    if (p.rect) return `<rect x="${p.rect[0]}" y="${p.rect[1]}" width="${p.rect[2]}" height="${p.rect[3]}" fill="${c}"/>`;
-    if (p.circle) return `<circle cx="${p.circle[0]}" cy="${p.circle[1]}" r="${p.circle[2]}" fill="${c}"/>`;
-    if (p.ring) return `<circle cx="${p.ring[0]}" cy="${p.ring[1]}" r="${p.ring[2]}" fill="none" stroke="${c}" stroke-width="${p.width}"/>`;
-    if (p.poly) return `<polygon points="${p.poly.map((q) => q.join(',')).join(' ')}" fill="${c}"/>`;
-    return `<polyline points="${p.line.map((q) => q.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${p.width}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  };
-  const light = '#C7A2F0';
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="-14 -14 128 128">'
-    + '<rect x="-14" y="-14" width="128" height="128" rx="30" fill="#141210"/>'
-    + parts.filter((p) => p.layer === 'under').map((p) => shape(p, light)).join('')
-    + FRAME.first.map((r) => shape({ rect: r }, '#FFFFFF')).join('')
-    + FRAME.second.map((r) => shape({ rect: r }, light)).join('')
-    + parts.filter((p) => p.layer !== 'under').map((p) => shape(p, light)).join('')
-    + '</svg>';
+  const svg = notifIconSvg(type, { size: 128, tile: true });
   pngCache[sign] = new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {

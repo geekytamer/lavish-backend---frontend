@@ -2353,8 +2353,18 @@ a:focus-visible {
   color: var(--info-ink);
 }
 /* 1.25.0: every notification shows the LL logo with its sign (NotifIcon). */
-.bell-icon { background: var(--brand-soft); }
-.bell-item.unread .bell-icon { background: var(--panel); }
+.bell-icon { background: linear-gradient(135deg, #F6EDFF, #FFE6F1); border-radius: 14px; }
+.bell-item.unread .bell-icon { box-shadow: 0 0 0 2px #F9C4DC; }
+/* 1.25.0: notification icons pop in with a little wiggle. */
+.bell-icon .notif-icon { animation: notif-pop 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes notif-pop {
+  0% { transform: scale(0.3) rotate(0); opacity: 0; }
+  45% { transform: scale(1.12) rotate(-8deg); opacity: 1; }
+  65% { transform: scale(0.96) rotate(6deg); }
+  82% { transform: rotate(-3deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) { .bell-icon .notif-icon { animation: none; } }
 .bell-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .bell-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--brand); }
 .bell-foot {

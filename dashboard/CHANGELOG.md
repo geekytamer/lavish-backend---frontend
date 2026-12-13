@@ -2,8 +2,8 @@
 
 ## 1.25.0 (2026-12-13)
 Works with backend 1.24.0 or newer (1.25.0 adds the same icons to phone pushes).
-- **Notification icons from the logo.** The bell list and the Notifications page show the LL logo with a small sign for each kind of message (new order = bag, payout = banknote, gift = ribbon…), the same drawing as in the app and on phones (`components/NotifIcon.jsx`, shapes in `lib/notifIconData.js`, generated from the app repo).
-- Desktop alerts on the computer show the same icon on a black square (was the Vite logo).
+- **Cute notification icons from the logo.** The bell list and the Notifications page show a soft, rounded LL logo in lavender and pink on a pastel tile, with a little sign for each kind of message (new order = bag with a heart, payout = banknote and coin, gift = present with a pink bow…). Each icon pops in with a small wiggle. Same drawing as in the app and on phones (`components/NotifIcon.jsx` + `lib/notifIconSvg.js`, shapes in `lib/notifIconData.js`, generated from the app repo).
+- Desktop alerts on the computer show the same pastel icon (was the Vite logo).
 
 ## 1.24.0 (2026-12-13)
 Needs backend 1.24.0.

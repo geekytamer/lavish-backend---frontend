@@ -6,7 +6,7 @@ const TYPES = {
   "order_placed": "bag",
   "new_order": "bag",
   "store_new_order": "bag",
-  "order_processing": "hanger",
+  "order_processing": "dress",
   "order_shipped": "truck",
   "order_delivered": "check",
   "order_cancelled": "cross",
