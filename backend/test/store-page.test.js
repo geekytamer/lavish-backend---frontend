@@ -127,6 +127,27 @@ test('store page: saved layout is cleaned and only own products are used', async
   assert.strictEqual(pub.body.blocks[2].products.length, 4);
 });
 
+test('store page: mostly products (owner rule, 1.26.0)', async () => {
+  const banner = (id) => ({ id, type: 'banners', layout: 'one', banners: [{ imageUrl: `/uploads/${id}.jpg` }] });
+  const grid = (id, source = 'newest') => ({ id, type: 'products_grid', source });
+  const save = (blocks) => call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: { blocks } });
+
+  const onlyBanners = await save([banner('x1'), banner('x2')]);
+  assert.strictEqual(onlyBanners.status, 400);
+  assert.strictEqual(onlyBanners.body.code, 'TOO_MANY_BANNERS');
+  assert.strictEqual((await save([banner('x1'), grid('g1')])).body.code, 'TOO_MANY_BANNERS', 'equal is not most');
+  assert.strictEqual((await save([grid('g1'), banner('x1'), banner('x2'), grid('g2'), grid('g3')])).body.code, 'BANNERS_TOGETHER');
+  // Hidden banner rows don't count.
+  assert.strictEqual((await save([{ ...banner('x1'), visible: false }, banner('x2'), grid('g1'), grid('g2')])).status, 200);
+  assert.strictEqual((await save([banner('x1'), grid('g1'), banner('x2'), grid('g2'), grid('g3')])).status, 200);
+
+  // An empty product block (nothing on sale) must not let banners take over in the app.
+  assert.strictEqual((await save([banner('x1'), grid('g1'), grid('g2', 'on_sale')])).status, 200);
+  const pub = await call('GET', '/api/vendors/v-a/page');
+  assert.deepStrictEqual(pub.body.blocks.map((b) => b.type), ['products_grid'], 'banner row left out in the app');
+  await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
+});
+
 test('store page: turning it off brings back the normal page, layout kept', async () => {
   await call('PATCH', '/api/vendors/v-a', { token: tokens.admin, body: { pageBuilder: false } });
   assert.strictEqual((await call('GET', '/api/vendors/v-a/page')).body.enabled, false);

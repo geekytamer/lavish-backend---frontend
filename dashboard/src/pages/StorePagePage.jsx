@@ -134,6 +134,18 @@ export function StorePagePage() {
     setAdding(false);
   };
 
+  // Owner rule (1.26.0, same check on the server): the page is mostly products.
+  // Visible banner rows must be fewer than product blocks, and two banner rows
+  // can't sit next to each other.
+  const shown = blocks.filter((b) => b.visible);
+  const bannerRows = shown.filter((b) => b.type === 'banners').length;
+  const productBlocks = shown.length - bannerRows;
+  const together = shown.some((b, i) => i > 0 && b.type === 'banners' && shown[i - 1].type === 'banners');
+  const problem = bannerRows && bannerRows >= productBlocks
+    ? t("Most of your page must be products: add {0} more product block(s), or remove a banner row.", { 0: bannerRows + 1 - productBlocks })
+    : together ? t("Put a product block between two banner rows.") : '';
+  const bannerAllowed = bannerRows + 1 < productBlocks;
+
   const save = useMutation({
     mutationFn: () => api.put(`/vendors/${vendorId}/page-layout`, { blocks, options }),
     onSuccess: () => {
@@ -206,7 +218,7 @@ export function StorePagePage() {
           </div>
           <div className="row gap-sm" style={{ position: 'relative', flexWrap: 'wrap' }}>
             <button type="button" className="btn ghost" onClick={() => setAdding((v) => !v)}><Plus size={16} /> {t("Add a block")}</button>
-            <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty}>
+            <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty || !!problem}>
               {save.isPending ? <span className="spinner" /> : <Save size={16} />} {dirty ? t("Save and publish") : t("Saved")}
             </button>
             {adding ? (
@@ -214,10 +226,16 @@ export function StorePagePage() {
                 <p className="eyebrow">{t("Add a block")}</p>
                 {Object.entries(TYPES).map(([type, meta]) => {
                   const Icon = meta.icon;
+                  const blocked = type === 'banners' && !bannerAllowed;
                   return (
-                    <button key={type} type="button" role="menuitem" className="hb-menu-item" onClick={() => add(type)}>
+                    <button key={type} type="button" role="menuitem" className="hb-menu-item" onClick={() => add(type)} disabled={blocked}>
                       <span className="hb-type"><Icon size={17} /></span>
-                      <span className="stack"><strong>{meta.label}</strong><span className="muted xs">{meta.hint}</span></span>
+                      <span className="stack">
+                        <strong>{meta.label}</strong>
+                        <span className={clsx('xs', blocked ? 'error' : 'muted')}>
+                          {blocked ? t("Add a product block first: your page must be mostly products.") : meta.hint}
+                        </span>
+                      </span>
                     </button>
                   );
                 })}
@@ -231,6 +249,11 @@ export function StorePagePage() {
           title={t("Show all my products at the end")}
           help={t("Under your blocks, the app lists every product of your store (2 per row).")}
         />
+        <p className={clsx('xs', problem ? 'error' : 'muted')} style={{ marginTop: 10 }} role={problem ? 'alert' : undefined}>
+          {t("Your page must be mostly products: fewer banner rows than product blocks, and a product block between banner rows.")}
+          {' '}{t("Now: {0} product block(s), {1} banner row(s).", { 0: productBlocks, 1: bannerRows })}
+          {problem ? <><br /><strong>{problem}</strong></> : null}
+        </p>
       </div>
 
       <div className="hb-layout">

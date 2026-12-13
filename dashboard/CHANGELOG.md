@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.26.0 (2026-12-13)
+Needs backend 1.26.0.
+- **Store page design: mostly products.** A store can't fill its page with banners. Banner rows must be fewer than product blocks, with a product block between two banner rows. The page shows the rule with a live count ("Now: 3 product blocks, 1 banner row"), "Banner row" in Add a block is greyed out until there are enough product blocks, and Save is off (with a red note saying what to fix) while the layout breaks the rule.
+
 ## 1.25.0 (2026-12-13)
 Works with backend 1.24.0 or newer (1.25.0 adds the same icons to phone pushes).
 - **Cute notification icons from the logo.** The bell list and the Notifications page show a soft, rounded LL logo in lavender and pink on a pastel tile, with a little sign for each kind of message (new order = bag with a heart, payout = banknote and coin, gift = present with a pink bow…). Each icon pops in with a small wiggle. Same drawing as in the app and on phones (`components/NotifIcon.jsx` + `lib/notifIconSvg.js`, shapes in `lib/notifIconData.js`, generated from the app repo).

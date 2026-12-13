@@ -87,6 +87,51 @@ function cleanLayout(input, ownProduct = () => true) {
   return { blocks, options: { showAllProducts: opts.showAllProducts !== false } };
 }
 
+// Owner rule (server 1.26.0): a store page is mostly products. Banners are
+// welcome, but among the blocks the app shows (visible ones):
+//   - there must be fewer banner rows than product blocks, and
+//   - two banner rows may not sit right next to each other.
+// Returns null when the layout is fine, or { code, error }.
+function balanceProblem(blocks) {
+  const shown = blocks.filter((b) => b.visible !== false);
+  const banners = shown.filter((b) => b.type === 'banners').length;
+  const products = shown.length - banners;
+  if (banners && banners >= products) {
+    return {
+      code: 'TOO_MANY_BANNERS',
+      error: `Most of the page must be products: ${banners} banner row(s) need at least ${banners + 1} product block(s) (now ${products}).`,
+    };
+  }
+  for (let i = 1; i < shown.length; i += 1) {
+    if (shown[i].type === 'banners' && shown[i - 1].type === 'banners') {
+      return { code: 'BANNERS_TOGETHER', error: 'Put a product block between two banner rows.' };
+    }
+  }
+  return null;
+}
+
+// Same rule for what the app gets (a product block can turn out empty, e.g.
+// nothing on sale): banner rows that would break it are left out.
+function keepBalance(blocks) {
+  const out = [];
+  const products = blocks.filter((b) => b.type !== 'banners').length;
+  let banners = 0;
+  const groups = new Set();
+  blocks.forEach((b) => {
+    if (b.type !== 'banners') { out.push(b); return; }
+    const group = b.group || b.id;
+    const prev = out[out.length - 1];
+    if (prev && prev.type === 'banners' && (prev.group || prev.id) !== group) return;
+    if (!groups.has(group)) {
+      if (banners >= products - 1) return; // at most products - 1 banner rows
+      groups.add(group);
+      banners += 1;
+    }
+    out.push(b);
+  });
+  return out.map(({ group, ...b }) => b);
+}
+
 function ownProductCheck(db, vendorId) {
   const ids = new Set(db.all('SELECT id FROM products WHERE vendor_id = ?', [vendorId]).map((r) => r.id));
   return (id) => ids.has(id);
@@ -114,6 +159,8 @@ function loadLayout(db, vendorId) {
 function saveLayout(db, vendorId, input) {
   const clean = cleanLayout(input, ownProductCheck(db, vendorId));
   if (!clean) return null;
+  const problem = balanceProblem(clean.blocks);
+  if (problem) return { problem };
   db.run('UPDATE vendors SET page_layout = ?, updated_at = ? WHERE id = ?', [
     JSON.stringify(clean), new Date().toISOString(), vendorId,
   ]);
@@ -169,7 +216,7 @@ function publicPage(db, req, vendorId) {
       const banners = block.banners.map((b) => publicBanner(req, b));
       if (block.layout === 'three' && banners.length < 3) {
         // Not all three photos yet: show what is there as single banners.
-        banners.forEach((b, i) => blocks.push({ ...base, id: `${block.id}-${i}`, layout: 'one', align: block.align, banners: [b] }));
+        banners.forEach((b, i) => blocks.push({ ...base, id: `${block.id}-${i}`, group: block.id, layout: 'one', align: block.align, banners: [b] }));
         return;
       }
       if (banners.length) blocks.push({ ...base, layout: block.layout, align: block.align, banners });
@@ -178,7 +225,8 @@ function publicPage(db, req, vendorId) {
     const products = blockProducts(db, req, vendorId, block);
     if (products.length) blocks.push({ ...base, source: block.source, products });
   });
-  return { enabled: blocks.length > 0, blocks, options: layout.options };
+  const kept = keepBalance(blocks);
+  return { enabled: kept.length > 0, blocks: kept, options: layout.options };
 }
 
 module.exports = {
@@ -187,6 +235,8 @@ module.exports = {
   MAX_BLOCKS,
   MAX_PRODUCTS,
   cleanLayout,
+  balanceProblem,
+  keepBalance,
   loadLayout,
   saveLayout,
   publicPage,
