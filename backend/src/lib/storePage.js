@@ -6,9 +6,14 @@
 // Block types (everything scrolls down only: no sideways rows or arrows):
 //   products_tall  1 product per row, big and tall
 //   products_grid  2 products per row
-//   banners        1 wide banner, or 3 banners together (one big + two small);
-//                  `align` puts the words (1 banner) or the big banner (3)
-//                  on the left or the right
+//   banners        1 wide banner, 2 banners side by side (1.27.0), or 3
+//                  banners together (one big + two small); `align` puts the
+//                  words (1 banner) or the big banner (3) on the left or the
+//                  right; `width` full (edge to edge) or inset (in the middle
+//                  of the screen, narrower) (1.27.0)
+// Options: `collection` start | end | off: where the store's full Collection
+// (every product) shows (1.27.0); `showAllProducts` is still sent for
+// apps before 2.19.0 (they always put it at the end).
 const crypto = require('crypto');
 const { serializeProduct } = require('./serialize');
 const { PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('./catalog');
@@ -17,7 +22,10 @@ const { cleanBanner, publicBanner } = require('./homeBlocks');
 const BLOCK_TYPES = ['products_tall', 'products_grid', 'banners'];
 const PRODUCT_TYPES = ['products_tall', 'products_grid'];
 const SOURCES = ['manual', 'newest', 'best_selling', 'most_liked', 'on_sale', 'all'];
-const BANNER_LAYOUTS = ['one', 'three'];
+const BANNER_LAYOUTS = ['one', 'two', 'three'];
+const BANNER_COUNT = { one: 1, two: 2, three: 3 };
+const WIDTHS = ['full', 'inset'];
+const COLLECTION = ['start', 'end', 'off'];
 const ALIGNS = ['left', 'right'];
 const MAX_BLOCKS = 30;
 const MAX_PRODUCTS = { products_tall: 20, products_grid: 40 };
@@ -51,7 +59,8 @@ function cleanBlock(input, ownProduct) {
   if (type === 'banners') {
     block.layout = BANNER_LAYOUTS.includes(input.layout) ? input.layout : 'one';
     block.align = ALIGNS.includes(input.align) ? input.align : 'left';
-    const max = block.layout === 'three' ? 3 : 1;
+    block.width = WIDTHS.includes(input.width) ? input.width : 'full';
+    const max = BANNER_COUNT[block.layout];
     block.banners = (Array.isArray(input.banners) ? input.banners : [])
       .map(cleanBanner)
       .filter(Boolean)
@@ -81,10 +90,7 @@ function cleanLayout(input, ownProduct = () => true) {
     seen.add(block.id);
     blocks.push(block);
   });
-  const opts = input.options && typeof input.options === 'object' ? input.options : {};
-  // Under the store's blocks the app still lists every product (with sort),
-  // unless the store turns this off.
-  return { blocks, options: { showAllProducts: opts.showAllProducts !== false } };
+  return { blocks, options: cleanOptions(input.options) };
 }
 
 // Owner rule (server 1.26.0): a store page is mostly products. Banners are
@@ -132,6 +138,15 @@ function keepBalance(blocks) {
   return out.map(({ group, ...b }) => b);
 }
 
+// Where the full Collection (every product, with sort) shows: above or under
+// the store's blocks, or not at all. Older layouts only had showAllProducts.
+function cleanOptions(input) {
+  const opts = input && typeof input === 'object' ? input : {};
+  let collection = COLLECTION.includes(opts.collection) ? opts.collection : null;
+  if (!collection) collection = opts.showAllProducts === false ? 'off' : 'end';
+  return { collection, showAllProducts: collection !== 'off' };
+}
+
 function ownProductCheck(db, vendorId) {
   const ids = new Set(db.all('SELECT id FROM products WHERE vendor_id = ?', [vendorId]).map((r) => r.id));
   return (id) => ids.has(id);
@@ -152,7 +167,7 @@ function loadLayout(db, vendorId) {
     enabled: !!row.page_builder_enabled,
     saved: !!layout,
     blocks: layout ? layout.blocks : [],
-    options: layout ? layout.options : { showAllProducts: true },
+    options: layout ? layout.options : cleanOptions({}),
   };
 }
 
@@ -206,7 +221,7 @@ function blockProducts(db, req, vendorId, block) {
 function publicPage(db, req, vendorId) {
   const layout = loadLayout(db, vendorId);
   if (!layout || !layout.enabled || !layout.saved) {
-    return { enabled: false, blocks: [], options: { showAllProducts: true } };
+    return { enabled: false, blocks: [], options: cleanOptions({}) };
   }
   const blocks = [];
   layout.blocks.forEach((block) => {
@@ -214,12 +229,12 @@ function publicPage(db, req, vendorId) {
     const base = { id: block.id, type: block.type, titleEn: block.titleEn, titleAr: block.titleAr };
     if (block.type === 'banners') {
       const banners = block.banners.map((b) => publicBanner(req, b));
-      if (block.layout === 'three' && banners.length < 3) {
+      if (block.layout !== 'one' && banners.length < BANNER_COUNT[block.layout]) {
         // Not all three photos yet: show what is there as single banners.
-        banners.forEach((b, i) => blocks.push({ ...base, id: `${block.id}-${i}`, group: block.id, layout: 'one', align: block.align, banners: [b] }));
+        banners.forEach((b, i) => blocks.push({ ...base, id: `${block.id}-${i}`, group: block.id, layout: 'one', align: block.align, width: block.width, banners: [b] }));
         return;
       }
-      if (banners.length) blocks.push({ ...base, layout: block.layout, align: block.align, banners });
+      if (banners.length) blocks.push({ ...base, layout: block.layout, align: block.align, width: block.width, banners });
       return;
     }
     const products = blockProducts(db, req, vendorId, block);

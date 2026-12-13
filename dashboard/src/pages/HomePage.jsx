@@ -20,7 +20,8 @@ import { DEFAULT_BANNER_STYLE } from '../lib/bannerStyle.js';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { ConfirmDialog } from '../components/Modal.jsx';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
-import { BannerWords, MiniBanner, ProductPicker } from '../components/BlockParts.jsx';
+import { BannerProductChooser, BannerWords, MiniBanner, ProductPicker } from '../components/BlockParts.jsx';
+import { bannerFromPhoto } from '../lib/bannerPhoto.js';
 import { t } from '../i18n/index.js';
 
 const MAX_PRODUCTS = 20;
@@ -164,6 +165,20 @@ export function HomePage() {
     }
   };
 
+  // 1.27.0: use one of the linked product's photos as the banner picture.
+  const applyProductPhoto = async (block, index, photo) => {
+    const meta = TYPES[block.type];
+    setUploading(true);
+    try {
+      const url = await bannerFromPhoto(photo, { aspect: meta.aspect, label: meta.label, cropFile, upload: (f) => uploadFile(api, f) });
+      edit(block.id, { banners: block.banners.map((b, j) => (j === index ? { ...b, imageUrl: url } : b)) });
+    } catch (err) {
+      if (err) notify({ type: 'error', message: errorMessage(err) });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   if (homeQ.isLoading) return <div className="card"><SkeletonRows rows={6} /></div>;
   if (homeQ.isError) return <ErrorState error={homeQ.error} onRetry={() => homeQ.refetch()} />;
 
@@ -250,6 +265,7 @@ export function HomePage() {
                     vendorName={vendorName}
                     uploading={uploading}
                     onPickBanner={(e) => pickBanner(e, block)}
+                    onProductPhoto={(i, url) => applyProductPhoto(block, i, url)}
                   />
                 ) : null}
               </div>
@@ -273,7 +289,7 @@ export function HomePage() {
   );
 }
 
-function BlockEditor({ block, onChange, vendors, products, vendorName, uploading, onPickBanner }) {
+function BlockEditor({ block, onChange, vendors, products, vendorName, uploading, onPickBanner, onProductPhoto }) {
   const meta = TYPES[block.type];
   const titled = !BANNER_TYPES.includes(block.type);
   return (
@@ -292,7 +308,7 @@ function BlockEditor({ block, onChange, vendors, products, vendorName, uploading
       ) : null}
 
       {BANNER_TYPES.includes(block.type) ? (
-        <BannerEditor block={block} onChange={onChange} vendors={vendors} products={products} vendorName={vendorName} uploading={uploading} onPick={onPickBanner} />
+        <BannerEditor block={block} onChange={onChange} vendors={vendors} products={products} vendorName={vendorName} uploading={uploading} onPick={onPickBanner} onProductPhoto={onProductPhoto} />
       ) : null}
 
       {block.type === 'stores' ? (
@@ -344,7 +360,7 @@ function BlockEditor({ block, onChange, vendors, products, vendorName, uploading
   );
 }
 
-function BannerEditor({ block, onChange, vendors, products, vendorName, uploading, onPick }) {
+function BannerEditor({ block, onChange, vendors, products, uploading, onPick, onProductPhoto }) {
   const meta = TYPES[block.type];
   const [wordsOpen, setWordsOpen] = useState(null);
   const setBanner = (i, patch) => onChange({ banners: block.banners.map((b, j) => (j === i ? { ...b, ...patch } : b)) });
@@ -384,10 +400,15 @@ function BannerEditor({ block, onChange, vendors, products, vendorName, uploadin
                     {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </select>
                 ) : link.type === 'product' ? (
-                  <select className="input" value={link.target} onChange={(e) => setLink('product', e.target.value)}>
-                    <option value="">{t("Choose a product…")}</option>
-                    {products.map((p) => <option key={p.id} value={p.id}>{p.name}{vendorName(p.vendor_id) ? ` (${vendorName(p.vendor_id)})` : ''}</option>)}
-                  </select>
+                  // 1.27.0: store first, then its products, then its photos.
+                  <BannerProductChooser
+                    products={products}
+                    vendors={vendors}
+                    productId={link.target}
+                    onProduct={(id) => setLink('product', id)}
+                    onPhoto={(url) => onProductPhoto(i, url)}
+                    busy={uploading}
+                  />
                 ) : link.type === 'tag' ? (
                   <input className="input" value={link.target} placeholder={t("e.g. Abayas")} onChange={(e) => setLink('tag', e.target.value)} />
                 ) : null}

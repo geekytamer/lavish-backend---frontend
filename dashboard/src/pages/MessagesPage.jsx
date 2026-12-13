@@ -2,11 +2,12 @@
 //   Phone app     the words of every notification (phone + app list / bell)
 //   Email         only the 2 store emails: new order, and "we paid you" + PDF invoice
 //   WhatsApp      off for now; the words are kept for Meta's approval later
-//   Send to many  one message to all customers, all stores or everyone
+//   Send to many  one message to all customers, all stores or everyone; 5 s to
+//                 cancel before it goes out, and Resend for past ones (1.27.0)
 // Each message has a "Send" switch. An empty field keeps our default words.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mail, MessageCircle, RotateCcw, Save, Send, Smartphone } from 'lucide-react';
+import { Mail, MessageCircle, Pencil, RotateCcw, Save, Send, Smartphone, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { errorMessage, useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
@@ -112,27 +113,64 @@ function WhoGetsWhat() {
   );
 }
 
+// 1.27.0: after "Send now" the message waits 5 seconds with a Cancel button
+// before it really goes out, and every past message can be sent again.
+const COUNTDOWN = 5;
+
 function Broadcast() {
   const api = useApiClient();
   const qc = useQueryClient();
   const { notify } = useToast();
-  const empty = { to: 'customers', titleEn: '', titleAr: '', bodyEn: '', bodyAr: '' };
+  const empty = { to: 'customers', titleEn: '', titleAr: '', bodyEn: '', bodyAr: '', link: '' };
   const [form, setForm] = useState(empty);
-  const [confirm, setConfirm] = useState(false);
+  // The message waiting for "Send" in the dialog: the form, or a past one to resend.
+  const [confirm, setConfirm] = useState(null);
+  // The message counting down before it is sent: { msg, left }.
+  const [pending, setPending] = useState(null);
+  const timer = useRef(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const info = useQuery({ queryKey: ['broadcast', api.base], queryFn: () => api.get('/admin/broadcast') });
   const reach = info.data?.reach || {};
-  const count = form.to === 'customers' ? reach.customers : form.to === 'stores' ? reach.stores : (reach.customers || 0) + (reach.stores || 0);
+  const countFor = (to) => (to === 'customers' ? reach.customers : to === 'stores' ? reach.stores : (reach.customers || 0) + (reach.stores || 0)) || 0;
+  const count = countFor(form.to);
   const send = useMutation({
-    mutationFn: () => api.post('/admin/broadcast', form),
-    onSuccess: (d) => {
+    mutationFn: (msg) => api.post('/admin/broadcast', msg),
+    onSuccess: (d, msg) => {
       notify({ type: 'success', message: t("Sent to {0} customers and {1} stores.", { 0: d.customers, 1: d.stores }) });
-      setConfirm(false);
-      setForm(empty);
+      if (!msg.resendOf) setForm(empty);
       qc.invalidateQueries({ queryKey: ['broadcast', api.base] });
     },
-    onError: (err) => { setConfirm(false); notify({ type: 'error', message: errorMessage(err) }); },
+    onError: (err) => notify({ type: 'error', message: errorMessage(err) }),
   });
+
+  useEffect(() => () => clearInterval(timer.current), []);
+  const stop = () => { clearInterval(timer.current); timer.current = null; };
+  const start = (msg) => {
+    setConfirm(null);
+    stop();
+    let left = COUNTDOWN;
+    setPending({ msg, left });
+    timer.current = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        stop();
+        setPending(null);
+        send.mutate(msg);
+      } else {
+        setPending({ msg, left });
+      }
+    }, 1000);
+  };
+  const cancel = () => {
+    stop();
+    setPending(null);
+    notify({ type: 'info', message: t("Cancelled. Nothing was sent.") });
+  };
+  const resendMsg = (s) => ({
+    to: s.to, titleEn: s.titleEn, titleAr: s.titleAr || '', bodyEn: s.bodyEn || '', bodyAr: s.bodyAr || '', link: s.link || '', resendOf: s.at,
+  });
+  const busy = !!pending || send.isPending;
+
   const toLabel = { customers: t("All customers"), stores: t("All stores"), everyone: t("Everyone") };
   return (
     <div className="stack gap-lg">
@@ -142,7 +180,7 @@ function Broadcast() {
         <div className="label" style={{ marginTop: 10 }}>
           {t("Send to")}
           <Segmented ariaLabel={t("Send to")} value={form.to} onChange={(v) => set({ to: v })} options={Object.entries(toLabel).map(([value, label]) => ({ value, label }))} />
-          <span className="field-hint">{info.isLoading ? '' : t("{0} accounts", { 0: count || 0 })}</span>
+          <span className="field-hint">{info.isLoading ? '' : t("{0} accounts", { 0: count })}</span>
         </div>
         <div className="form two">
           <label className="label">{t("Title (English)")}<input className="input" maxLength={80} value={form.titleEn} onChange={(e) => set({ titleEn: e.target.value })} /></label>
@@ -157,7 +195,7 @@ function Broadcast() {
           </div>
         ) : null}
         <div style={{ marginTop: 12 }}>
-          <button type="button" className="btn brand" disabled={!form.titleEn.trim() || send.isPending} onClick={() => setConfirm(true)}>
+          <button type="button" className="btn brand" disabled={!form.titleEn.trim() || busy} onClick={() => setConfirm(form)}>
             <Send size={15} /> {t("Send now")}
           </button>
         </div>
@@ -166,24 +204,51 @@ function Broadcast() {
         <h3>{t("Sent before")}</h3>
         {(info.data?.sent || []).length ? (
           <table className="data-table">
-            <thead><tr><th>{t("When")}</th><th>{t("To")}</th><th>{t("Title")}</th><th>{t("Customers")}</th><th>{t("Stores")}</th></tr></thead>
+            <thead><tr><th>{t("When")}</th><th>{t("To")}</th><th>{t("Title")}</th><th>{t("Customers")}</th><th>{t("Stores")}</th><th aria-label={t("Actions")} /></tr></thead>
             <tbody>
               {info.data.sent.map((s) => (
-                <tr key={s.at}><td>{formatDateTime(s.at)}</td><td>{toLabel[s.to] || s.to}</td><td>{s.titleEn}{s.titleAr ? <span className="muted"> · {s.titleAr}</span> : null}</td><td>{s.customers}</td><td>{s.stores}</td></tr>
+                <tr key={s.at}>
+                  <td>{formatDateTime(s.at)}{s.resendOf ? <span className="muted xs"> · {t("sent again")}</span> : null}</td>
+                  <td>{toLabel[s.to] || s.to}</td>
+                  <td>{s.titleEn}{s.titleAr ? <span className="muted"> · {s.titleAr}</span> : null}</td>
+                  <td>{s.customers}</td>
+                  <td>{s.stores}</td>
+                  <td>
+                    <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
+                      <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setConfirm(resendMsg(s))}>
+                        <RotateCcw size={14} /> {t("Resend")}
+                      </button>
+                      <button type="button" className="icon-btn" title={t("Copy into the form to change it")}
+                        onClick={() => { const { resendOf: _r, ...m } = resendMsg(s); setForm(m); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+                        <Pencil size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
               ))}
             </tbody>
           </table>
         ) : <p className="muted xs">{t("Nothing sent yet.")}</p>}
       </div>
       <ConfirmDialog
-        open={confirm}
-        title={t("Send to {0}?", { 0: toLabel[form.to] })}
-        message={t("{0} accounts get this message now. It can't be taken back.", { 0: count || 0 })}
-        confirmLabel={t("Send now")}
+        open={!!confirm}
+        title={confirm?.resendOf ? t("Send again to {0}?", { 0: toLabel[confirm?.to] }) : t("Send to {0}?", { 0: toLabel[confirm?.to] })}
+        message={t("{0} accounts get this message. You have {1} seconds to cancel after you press Send.", { 0: countFor(confirm?.to), 1: COUNTDOWN })}
+        confirmLabel={confirm?.resendOf ? t("Send again") : t("Send now")}
         busy={send.isPending}
-        onConfirm={() => send.mutate()}
-        onCancel={() => setConfirm(false)}
+        onConfirm={() => start(confirm)}
+        onCancel={() => setConfirm(null)}
       />
+      {pending ? (
+        <div className="send-countdown" role="status" aria-live="assertive">
+          <span className="send-countdown-ring" style={{ '--p': pending.left / COUNTDOWN }}><b>{pending.left}</b></span>
+          <span className="stack" style={{ minWidth: 0 }}>
+            <strong>{t("Sending in {0} seconds…", { 0: pending.left })}</strong>
+            <span className="muted xs truncate">{pending.msg.titleEn} · {toLabel[pending.msg.to]}</span>
+          </span>
+          <button type="button" className="btn danger" onClick={cancel}><X size={15} /> {t("Cancel")}</button>
+        </div>
+      ) : null}
     </div>
   );
 }

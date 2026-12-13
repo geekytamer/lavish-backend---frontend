@@ -131,4 +131,12 @@ test('admin sends a message to all customers, all stores or everyone (demo accou
   r = await call('GET', '/admin/broadcast', admin);
   assert.strictEqual(r.body.sent.length, 1);
   assert.strictEqual(r.body.reach.customers, 1);
+  // 1.27.0: resend a past message (link kept, marked as a resend).
+  const first = r.body.sent[0];
+  r = await call('POST', '/admin/broadcast', admin, { ...first, link: 'store:v-a', resendOf: first.at });
+  assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+  r = await call('GET', '/admin/broadcast', admin);
+  assert.strictEqual(r.body.sent.length, 2);
+  assert.strictEqual(r.body.sent[0].resendOf, first.at);
+  assert.strictEqual(r.body.sent[0].link, 'store:v-a');
 });
