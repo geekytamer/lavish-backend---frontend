@@ -4,12 +4,17 @@
 // the left or right). Everything scrolls down only. The admin turns this on
 // per store (Merchants list). Saved with PUT /vendors/:id/page-layout (server 1.24.0).
 // Admins can open it for any store at /vendors/:id/store-page.
+//
+// 1.28.0 (app 2.20.0): the store page in the app has two tabs at the bottom,
+// "Home" (these blocks, shown first) and "Collection" (every product). The
+// Collection is unchanged. New block "Photo wall": product photos touching,
+// no gaps or words, like Instagram, 2 or 3 per row. No more "mostly products" rule.
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlignLeft, AlignRight, ChevronDown, ChevronUp, Edit, Eye, EyeOff, GripVertical, LayoutGrid, Lock, Plus,
-  RectangleHorizontal, RectangleVertical, Save, Trash2, Type, Upload,
+  Grid3x3, House, RectangleHorizontal, RectangleVertical, Save, Trash2, Type, Upload,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { errorMessage, uploadFile, useApiClient } from '../lib/api.js';
@@ -29,6 +34,7 @@ import { t } from '../i18n/index.js';
 const TYPES = {
   products_tall: { label: t("Tall products, 1 per row"), hint: t("Big photos, one product across the screen"), icon: RectangleVertical, max: 20 },
   products_grid: { label: t("Products, 2 per row"), hint: t("Two products side by side"), icon: LayoutGrid, max: 40 },
+  photo_wall: { label: t("Photo wall"), hint: t("Photos touching, no gaps or words, like Instagram"), icon: Grid3x3, max: 30 },
   banners: { label: t("Banner row"), hint: t("1 wide banner, 2 side by side, or 3 together"), icon: RectangleHorizontal },
 };
 // Banner photo shapes: one wide banner, and in a row of 3 the big one (tall)
@@ -53,7 +59,8 @@ const newId = () => `sp-${Math.random().toString(16).slice(2, 12)}`;
 function newBlock(type) {
   const b = { id: newId(), type, visible: true, titleEn: '', titleAr: '' };
   if (type === 'banners') Object.assign(b, { layout: 'one', align: 'left', width: 'full', banners: [] });
-  else Object.assign(b, { source: 'newest', productIds: [], limit: type === 'products_tall' ? 6 : 10 });
+  else Object.assign(b, { source: 'newest', productIds: [], limit: { products_tall: 6, products_grid: 10, photo_wall: 9 }[type] });
+  if (type === 'photo_wall') b.columns = 3;
   return b;
 }
 
@@ -83,7 +90,7 @@ function summary(block) {
   const src = block.source === 'manual'
     ? t("{0} picked by you", { 0: block.productIds.length })
     : `${sourceLabel(block.source)} · ${t("up to {0}", { 0: block.limit })}`;
-  return src;
+  return block.type === 'photo_wall' ? `${t("{0} per row", { 0: block.columns || 3 })} · ${src}` : src;
 }
 
 export function StorePagePage() {
@@ -118,6 +125,7 @@ export function StorePagePage() {
 
   const [blocks, setBlocks] = useState([]);
   const [options, setOptions] = useState({ collection: 'end' });
+  const [tab, setTab] = useState('home');
   const [dirty, setDirty] = useState(false);
   const [synced, setSynced] = useState(null);
   const [openId, setOpenId] = useState(null);
@@ -152,23 +160,12 @@ export function StorePagePage() {
     setAdding(false);
   };
 
-  // Owner rule (1.26.0, same check on the server): the page is mostly products.
-  // Visible banner rows must be fewer than product blocks, and two banner rows
-  // can't sit next to each other.
-  const shown = blocks.filter((b) => b.visible);
-  const bannerRows = shown.filter((b) => b.type === 'banners').length;
-  const productBlocks = shown.length - bannerRows;
-  const together = shown.some((b, i) => i > 0 && b.type === 'banners' && shown[i - 1].type === 'banners');
-  const problem = bannerRows && bannerRows >= productBlocks
-    ? t("Most of your page must be products: add {0} more product block(s), or remove a banner row.", { 0: bannerRows + 1 - productBlocks })
-    : together ? t("Put a product block between two banner rows.") : '';
-  const bannerAllowed = bannerRows + 1 < productBlocks;
-
   const save = useMutation({
+    // `collection` (top/end/off) is still sent for app versions before 2.20.0.
     mutationFn: () => api.put(`/vendors/${vendorId}/page-layout`, { blocks, options }),
     onSuccess: () => {
       setDirty(false);
-      notify({ type: 'success', message: t("Store page saved. Shoppers see it the next time they open your store.") });
+      notify({ type: 'success', message: t("Saved. Shoppers see it the next time they open your store.") });
       qc.invalidateQueries({ queryKey: ['page-layout', api.base, vendorId] });
     },
     onError: (err) => notify({ type: 'error', message: errorMessage(err) }),
@@ -217,9 +214,9 @@ export function StorePagePage() {
     return (
       <div className="card stack gap-sm" style={{ maxWidth: 640 }}>
         <span className="hb-type"><Lock size={17} /></span>
-        <h3>{t("Design your store page")}</h3>
+        <h3>{t("Design your store Home page")}</h3>
         <p className="muted">
-          {t("You can lay out your own store page in the app: big single products, products 2 per row and banner rows. This is not turned on for your store yet. Ask Lavish Look to turn it on.")}
+          {t("Shoppers can open your store on your own Home page in the app, with banners and products you arrange, and a Collection tab with all your products. This is not turned on for your store yet. Ask Lavish Look to turn it on.")}
         </p>
       </div>
     );
@@ -228,12 +225,12 @@ export function StorePagePage() {
   return (
     <div className="stack gap-lg">
       <div className="card">
-        <div className="card-head" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="card-head" style={{ flexWrap: 'wrap', gap: 12, borderBottom: 0, paddingBottom: 0, marginBottom: 0 }}>
           <div>
             <p className="eyebrow">{storeName || t("Your store")}</p>
-            <h3>{t("Store page design")}</h3>
+            <h3>{t("Store Home page")}</h3>
             <p className="muted xs">
-              {t("What shoppers see on your store page in the app, under your cover photo and contact buttons, top to bottom. Drag a block, or use the arrows, to change the order. The page only scrolls down.")}
+              {t("Your store page in the app has two tabs at the bottom: Home (your design, shown first) and Collection (all your products). Use any mix of banners and products: there is no minimum.")}
             </p>
             {isAdmin ? (
               <p className={clsx('xs', enabled ? 'muted' : 'error')} style={{ marginTop: 6 }}>
@@ -246,7 +243,7 @@ export function StorePagePage() {
           </div>
           <div className="row gap-sm" style={{ position: 'relative', flexWrap: 'wrap' }}>
             <button type="button" className="btn ghost" onClick={() => setAdding((v) => !v)}><Plus size={16} /> {t("Add a block")}</button>
-            <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty || !!problem}>
+            <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty}>
               {save.isPending ? <span className="spinner" /> : <Save size={16} />} {dirty ? t("Save and publish") : t("Saved")}
             </button>
             {adding ? (
@@ -254,15 +251,12 @@ export function StorePagePage() {
                 <p className="eyebrow">{t("Add a block")}</p>
                 {Object.entries(TYPES).map(([type, meta]) => {
                   const Icon = meta.icon;
-                  const blocked = type === 'banners' && !bannerAllowed;
                   return (
-                    <button key={type} type="button" role="menuitem" className="hb-menu-item" onClick={() => add(type)} disabled={blocked}>
+                    <button key={type} type="button" role="menuitem" className="hb-menu-item" onClick={() => add(type)}>
                       <span className="hb-type"><Icon size={17} /></span>
                       <span className="stack">
                         <strong>{meta.label}</strong>
-                        <span className={clsx('xs', blocked ? 'error' : 'muted')}>
-                          {blocked ? t("Add a product block first: your page must be mostly products.") : meta.hint}
-                        </span>
+                        <span className="xs muted">{meta.hint}</span>
                       </span>
                     </button>
                   );
@@ -271,30 +265,11 @@ export function StorePagePage() {
             ) : null}
           </div>
         </div>
-        <div className="label" style={{ marginTop: 6 }}>
-          {t("Your full Collection (every product, with sort)")}
-          <Segmented
-            ariaLabel={t("Your full Collection (every product, with sort)")}
-            value={options.collection}
-            onChange={(collection) => { setOptions({ ...options, collection }); setDirty(true); }}
-            options={[
-              { value: 'start', label: t("At the top") },
-              { value: 'end', label: t("At the end") },
-              { value: 'off', label: t("Don't show") },
-            ]}
-          />
-          <span className="field-hint">{t("At the top: shoppers see all your products first, then your blocks. At the end: your blocks first.")}</span>
-        </div>
-        <p className={clsx('xs', problem ? 'error' : 'muted')} style={{ marginTop: 10 }} role={problem ? 'alert' : undefined}>
-          {t("Your page must be mostly products: fewer banner rows than product blocks, and a product block between banner rows.")}
-          {' '}{t("Now: {0} product block(s), {1} banner row(s).", { 0: productBlocks, 1: bannerRows })}
-          {problem ? <><br /><strong>{problem}</strong></> : null}
-        </p>
       </div>
 
       <div className="hb-layout">
         <div className="stack gap-sm" style={{ minWidth: 0 }}>
-          {!blocks.length ? <p className="muted">{t("No blocks yet. Use \"Add a block\" to start. Until you save blocks, the app shows your normal store page.")}</p> : null}
+          {!blocks.length ? <p className="muted">{t("No blocks yet. Use \"Add a block\" to start. Until you save blocks, shoppers see only your Collection.")}</p> : null}
           {blocks.map((block, i) => {
             const meta = TYPES[block.type];
             const Icon = meta.icon;
@@ -340,7 +315,7 @@ export function StorePagePage() {
             );
           })}
         </div>
-        <StorePreview blocks={blocks} products={products} openId={openId} collection={options.collection} />
+        <StorePreview blocks={blocks} products={products} openId={openId} tab={tab} onTab={setTab} />
       </div>
 
       <ConfirmDialog
@@ -376,6 +351,18 @@ function BlockEditor({ block, onChange, products, storeName, uploading, onPickBa
         <BannerRowEditor block={block} onChange={onChange} products={products} uploading={uploading} onPick={onPickBanner} onProductPhoto={onProductPhoto} />
       ) : (
         <div className="stack gap-sm">
+          {block.type === 'photo_wall' ? (
+            <div className="label">
+              {t("Photos per row")}
+              <Segmented
+                ariaLabel={t("Photos per row")}
+                value={String(block.columns || 3)}
+                onChange={(v) => onChange({ columns: Number(v) })}
+                options={[{ value: '2', label: '2' }, { value: '3', label: '3' }]}
+              />
+              <span className="field-hint">{t("Tip: 3 per row with 3, 6 or 9 products fills the rows exactly. Shoppers tap a photo to open the product.")}</span>
+            </div>
+          ) : null}
           <span className="label">{t("Which products?")}</span>
           <div className="hb-chips">
             {SOURCES.map((s) => (
@@ -519,70 +506,76 @@ function BannerRowEditor({ block, onChange, products, uploading, onPick, onProdu
   );
 }
 
-/** A small phone that sketches the store page, top to bottom. */
-function StorePreview({ blocks, products, openId, collection }) {
-  const photo = (p) => p?.imageUrl || p?.image_url;
-  const listFor = (b) => {
-    if (b.source === 'manual') return b.productIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
-    let list = [...products];
-    if (b.source === 'on_sale') list = list.filter((p) => Number(p.compare_at_price) > Number(p.price));
-    if (b.source === 'most_liked') list.sort((a, c) => (c.likes || 0) - (a.likes || 0));
-    if (b.source === 'best_selling') list.sort((a, c) => (c.sold || 0) - (a.sold || 0));
-    return list.slice(0, b.limit);
-  };
+const photoOf = (p) => p?.imageUrl || p?.image_url;
+function pickProducts(b, products) {
+  if (b.source === 'manual') return b.productIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
+  let list = [...products];
+  if (b.source === 'on_sale') list = list.filter((p) => Number(p.compare_at_price) > Number(p.price));
+  if (b.source === 'most_liked') list.sort((a, c) => (c.likes || 0) - (a.likes || 0));
+  if (b.source === 'best_selling') list.sort((a, c) => (c.sold || 0) - (a.sold || 0));
+  return list.slice(0, b.limit);
+}
+
+/** A small phone that sketches the store page: Home or Collection, with the bottom bar. */
+function StorePreview({ blocks, products, openId, tab, onTab }) {
   const card = (p, tall) => (
     <div key={p.id} className="hb-p-card" style={{ flex: 'none' }}>
-      <div className="hb-p-img tall" style={tall ? { height: 150 } : undefined}>{photo(p) ? <img src={photo(p)} alt="" /> : null}</div>
+      <div className="hb-p-img tall" style={tall ? { height: 150 } : undefined}>{photoOf(p) ? <img src={photoOf(p)} alt="" /> : null}</div>
       <b>{formatCurrencyStr(p.price)}</b>
     </div>
   );
-  const allProducts = (
-    <div className="hb-p-block">
-      <div className="hb-p-head"><span>{t("Collection")}</span></div>
-      <div className="hb-p-grid">{products.slice(0, 4).map((p) => card(p, false))}</div>
-    </div>
-  );
+  // Collection is the same as before 2.20.0: product cards, 2 per row, with sort.
+  const collection = <div className="hb-p-block"><div className="hb-p-grid">{products.slice(0, 6).map((p) => card(p, false))}</div></div>;
+  const home = blocks.filter((b) => b.visible).map((b) => {
+    const head = b.titleEn ? <div className="hb-p-head"><span>{b.titleEn}</span></div> : null;
+    let body;
+    if (b.type === 'banners') {
+      if (b.layout === 'two') {
+        body = (
+          <div className="hb-p-two">
+            {[0, 1].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[k]?.imageUrl ? <MiniBanner banner={b.banners[k]} /> : null}</div>)}
+          </div>
+        );
+      } else if (b.layout === 'three') {
+        const big = <div className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[0] ? <MiniBanner banner={b.banners[0]} /> : null}</div>;
+        const small = (
+          <div style={{ display: 'grid', gap: 6 }}>
+            {[1, 2].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 2' }}>{b.banners[k] ? <MiniBanner banner={b.banners[k]} /> : null}</div>)}
+          </div>
+        );
+        body = <div className="hb-p-two" style={{ alignItems: 'stretch' }}>{b.align === 'right' ? <>{small}{big}</> : <>{big}{small}</>}</div>;
+      } else {
+        body = (
+          <div className="hb-p-banner" style={{ aspectRatio: '2 / 1' }}>
+            {b.banners[0] ? <MiniBanner banner={b.banners[0]} align={b.align} /> : null}
+          </div>
+        );
+      }
+    } else if (b.type === 'photo_wall') {
+      body = (
+        <div className="hb-p-wall" style={{ gridTemplateColumns: `repeat(${b.columns || 3}, 1fr)` }}>
+          {pickProducts(b, products).map((p) => <div key={p.id}>{photoOf(p) ? <img src={photoOf(p)} alt="" /> : null}</div>)}
+        </div>
+      );
+    } else {
+      const list = pickProducts(b, products);
+      body = b.type === 'products_tall'
+        ? <div className="stack gap-sm">{list.slice(0, 2).map((p) => card(p, true))}</div>
+        : <div className="hb-p-grid">{list.slice(0, 4).map((p) => card(p, false))}</div>;
+    }
+    if (b.type === 'banners' && b.width === 'inset') body = <div style={{ padding: '0 14%' }}>{body}</div>;
+    return <div key={b.id} className={clsx('hb-p-block', openId === b.id && 'is-open')}>{head}{body}</div>;
+  });
   return (
     <aside className="hb-preview" aria-label={t("Phone preview")}>
       <p className="eyebrow">{t("Phone preview")}</p>
-      <div className="hb-phone">
+      <div className="hb-phone hb-phone-tabs">
         <div className="hb-p-banner" style={{ aspectRatio: '2 / 1', display: 'grid', placeItems: 'center' }}><span className="muted xs">{t("Cover, logo and contact")}</span></div>
-        {collection === 'start' ? allProducts : null}
-        {blocks.filter((b) => b.visible).map((b) => {
-          const head = b.titleEn ? <div className="hb-p-head"><span>{b.titleEn}</span></div> : null;
-          let body;
-          if (b.type === 'banners') {
-            if (b.layout === 'two') {
-              body = (
-                <div className="hb-p-two">
-                  {[0, 1].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[k]?.imageUrl ? <MiniBanner banner={b.banners[k]} /> : null}</div>)}
-                </div>
-              );
-            } else if (b.layout === 'three') {
-              const big = <div className="hb-p-banner" style={{ aspectRatio: '3 / 4' }}>{b.banners[0] ? <MiniBanner banner={b.banners[0]} /> : null}</div>;
-              const small = (
-                <div style={{ display: 'grid', gap: 6 }}>
-                  {[1, 2].map((k) => <div key={k} className="hb-p-banner" style={{ aspectRatio: '3 / 2' }}>{b.banners[k] ? <MiniBanner banner={b.banners[k]} /> : null}</div>)}
-                </div>
-              );
-              body = <div className="hb-p-two" style={{ alignItems: 'stretch' }}>{b.align === 'right' ? <>{small}{big}</> : <>{big}{small}</>}</div>;
-            } else {
-              body = (
-                <div className="hb-p-banner" style={{ aspectRatio: '2 / 1' }}>
-                  {b.banners[0] ? <MiniBanner banner={b.banners[0]} align={b.align} /> : null}
-                </div>
-              );
-            }
-          } else {
-            const list = listFor(b);
-            body = b.type === 'products_tall'
-              ? <div className="stack gap-sm">{list.slice(0, 2).map((p) => card(p, true))}</div>
-              : <div className="hb-p-grid">{list.slice(0, 4).map((p) => card(p, false))}</div>;
-          }
-          if (b.type === 'banners' && b.width === 'inset') body = <div style={{ padding: '0 14%' }}>{body}</div>;
-          return <div key={b.id} className={clsx('hb-p-block', openId === b.id && 'is-open')}>{head}{body}</div>;
-        })}
-        {collection === 'end' ? allProducts : null}
+        {tab === 'home' ? home : collection}
+        <div className="hb-p-tabbar" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'home'} className={clsx(tab === 'home' && 'on')} onClick={() => onTab('home')}><House size={13} /> {t("Home")}</button>
+          <button type="button" role="tab" aria-selected={tab === 'collection'} className={clsx(tab === 'collection' && 'on')} onClick={() => onTab('collection')}><LayoutGrid size={13} /> {t("Collection")}</button>
+        </div>
       </div>
     </aside>
   );

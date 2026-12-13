@@ -117,7 +117,7 @@ export function VendorsPage() {
       notify({
         type: 'success',
         message: on
-          ? t("{0} can now design its store page (menu: Store page design).", { 0: name })
+          ? t("{0} can now design its store Home page (menu: Store Home page).", { 0: name })
           : t("{0} is back to the normal store page.", { 0: name }),
       });
       qc.invalidateQueries({ queryKey: ['vendors'] });
@@ -228,7 +228,7 @@ export function VendorsPage() {
                   <th>{t("Contact")}</th>
                   <th>{t("Categories")}</th>
                   <th className="num">{t("Rating")}</th>
-                  <th title={t("Let this store design its own page in the app")}>{t("Store page design")}</th>
+                  <th title={t("Let this store design its own page in the app")}>{t("Store Home page")}</th>
                   <th className="actions" />
                 </tr>
               </thead>

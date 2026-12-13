@@ -2819,3 +2819,18 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
   text-align: center;
   padding: 6px;
 }
+
+/* ---------- Store Home + Collection tabs, photo wall (1.28.0) ---------- */
+.hb-p-wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0 -10px; }
+.hb-p-wall > div { aspect-ratio: 3 / 4; background: #f4f1f7; overflow: hidden; }
+.hb-p-wall img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hb-p-tabbar {
+  position: sticky; bottom: 0; margin: auto 18px 0; display: flex; gap: 3px; padding: 3px;
+  background: #fff; border-radius: 22px; box-shadow: 0 6px 18px rgba(59, 26, 85, .25);
+}
+.hb-p-tabbar button {
+  flex: 1; border: 0; background: none; border-radius: 18px; padding: 7px 0; font: inherit; font-size: 11px;
+  font-weight: 700; color: #7a3fb4; display: flex; gap: 4px; align-items: center; justify-content: center; cursor: pointer;
+}
+.hb-p-tabbar button.on { background: #9255c8; color: #fff; }
+.hb-phone-tabs { grid-auto-rows: max-content; }

@@ -2,6 +2,11 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.28.0 — 2026-12-13
+For dashboard 1.28.0 and app 2.20.0. No database changes; older apps keep working.
+- **No more "mostly products" rule** (owner, 2026-12-13): a store's design can be any mix of blocks, even banners only. In app 2.20.0 the design is the store's own **Home** tab and all products are in the **Collection** tab, so a store doesn't need many products. The admin switch per store (`pageBuilder`) still turns it on or off.
+- **New block `photo_wall`:** product photos touching, no gaps or words, like Instagram. `columns` 2 or 3 per row, same product sources as other blocks, up to 30 products. Apps before 2.20.0 skip it.
+
 ## 1.27.0 — 2026-12-13
 For dashboard 1.27.0 and app 2.19.0. No database changes; older apps keep working.
 - **Store page: 2 banners side by side.** Banner rows can be `layout: "two"` (2 banners). Older apps show them one under the other.

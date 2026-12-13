@@ -318,18 +318,18 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
         </section>
 
         <section className="form-section">
-          <div className="form-section-title"><PanelsTopLeft size={15} /> {t("Store page design")}</div>
+          <div className="form-section-title"><PanelsTopLeft size={15} /> {t("Store Home page")}</div>
           {isAdmin ? (
             <Switch
               checked={form.pageBuilder}
               onChange={(pageBuilder) => set({ pageBuilder })}
               title={t("Store can design its page")}
-              help={t("Off by default. When on, this store lays out its own page in the app (big products, 2 per row, banner rows) from its dashboard.")}
+              help={t("Off by default. When on, shoppers open this store on its own Home page (designed by the store) with a Collection tab for all products.")}
             />
           ) : (
             <p className="field-hint">
               {form.pageBuilder
-                ? t("Lay out your page in the app from Store page design in the menu.")
+                ? t("Design your Home page in the app from Store Home page in the menu.")
                 : t("To design your own store page in the app, ask Lavish Look to turn it on.")}
             </p>
           )}
