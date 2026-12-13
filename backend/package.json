@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.28.0",
+  "version": "1.29.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -14,7 +14,8 @@
     "demo:add": "node scripts/seed-live-demo.js add",
     "demo:remove": "node scripts/seed-live-demo.js remove",
     "demo:status": "node scripts/seed-live-demo.js status",
-    "demo:arabic": "node scripts/seed-live-demo.js arabic"
+    "demo:arabic": "node scripts/seed-live-demo.js arabic",
+    "demo:pages": "node scripts/seed-live-demo.js pages"
   },
   "keywords": [],
   "author": "",
