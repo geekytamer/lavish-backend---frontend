@@ -1,6 +1,6 @@
 const express = require('express');
 const { v4: uuid } = require('uuid');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
 const { serializeVendor, serializeProduct } = require('../lib/serialize');
 const { ACTIVE_VENDOR_SQL, PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('../lib/catalog');
@@ -392,6 +392,15 @@ router.get('/widget', (req, res) => {
 router.get('/widget/following', requireAuth(['customer']), (req, res) => {
   const db = req.app.locals.db;
   res.json(phoneWidget.followingFeed(db, req, req.user.id));
+});
+
+// 1.24.0: "Surprise me" widget: random products from followed stores
+// (everyone else: random new products). ?count= 1-24, default 12.
+router.get('/widget/random', optionalAuth, (req, res) => {
+  const db = req.app.locals.db;
+  const userId = req.user?.role === 'customer' ? req.user.id : null;
+  res.set('Cache-Control', 'no-store');
+  res.json(phoneWidget.randomFeed(db, req, userId, req.query.count));
 });
 
 // Admin: the widget settings as saved, plus what the widget shows right now.

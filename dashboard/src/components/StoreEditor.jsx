@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AtSign, Camera, MessageSquare, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
+import { AtSign, Camera, MessageSquare, PanelsTopLeft, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -313,6 +313,24 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
               {form.canDeleteReviews
                 ? t("You can delete reviews of your products on the Reviews page.")
                 : t("You can read your reviews on the Reviews page. To delete reviews, ask Lavish Look to allow it.")}
+            </p>
+          )}
+        </section>
+
+        <section className="form-section">
+          <div className="form-section-title"><PanelsTopLeft size={15} /> {t("Store page design")}</div>
+          {isAdmin ? (
+            <Switch
+              checked={form.pageBuilder}
+              onChange={(pageBuilder) => set({ pageBuilder })}
+              title={t("Store can design its page")}
+              help={t("Off by default. When on, this store lays out its own page in the app (big products, 2 per row, banner rows) from its dashboard.")}
+            />
+          ) : (
+            <p className="field-hint">
+              {form.pageBuilder
+                ? t("Lay out your page in the app from Store page design in the menu.")
+                : t("To design your own store page in the app, ask Lavish Look to turn it on.")}
             </p>
           )}
         </section>

@@ -2,6 +2,15 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.24.0 — 2026-12-13
+For dashboard 1.24.0 and app 2.17.0. Older apps keep working (only new routes and one new vendor field).
+- **Store page design.** New vendor columns `page_builder_enabled` (admin switch, default off) and `page_layout` (JSON), added automatically. Vendors now include `pageBuilder: true|false`; `page_layout` is never sent with the vendor.
+  - Admin turns it on with `PATCH /vendors/:id { pageBuilder: true }` (a store sending it is ignored).
+  - `GET /vendors/:id/page-layout` (store owner or admin): `{ enabled, saved, blocks, options }`.
+  - `PUT /vendors/:id/page-layout { blocks, options: { showAllProducts } }` (owner or admin). A store whose switch is off gets `403 PAGE_BUILDER_OFF`. Max 30 blocks. Types: `products_tall` (max 20), `products_grid` (max 40), `banners` (`layout` one|three, `align` left|right, words and colours like home banners). Sources: newest, manual, best_selling, most_liked, on_sale. Hand-picked products and banner links must be the store's own products (others are dropped).
+  - `GET /vendors/:id/page` (public, for the app): `{ enabled, blocks, options }`, blocks filled with products; empty blocks left out; `enabled: false` when the switch is off or nothing is saved. Turning the switch off keeps the layout.
+- **"Surprise me" widget.** `GET /content/widget/random?count=1-24` (default 12; customer token optional): `{ mode: following|all, storeCount, products }` with `vendor_name` on each product. Random products with a photo from the stores the customer follows; guests, customers who follow nobody, or whose stores have nothing for sale get random picks from the 60 newest products (`mode: all`). Not cached.
+
 ## 1.23.0 — 2026-12-12
 Security. For dashboard 1.23.0. Apps keep working; customers stay signed in.
 - **Hidden admin door.** New setting `ADMIN_DOOR` (secret word, only in `.env`). When set, admin accounts can sign in only when the request has the header `X-Lavish-Door: <word>`, which only the admin dashboard build sends. Anywhere else an admin gets "Invalid credentials", same as a wrong password.

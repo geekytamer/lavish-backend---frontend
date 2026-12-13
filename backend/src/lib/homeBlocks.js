@@ -298,4 +298,6 @@ module.exports = {
   saveHome,
   resolveBlocks,
   blockProducts,
+  cleanBanner,
+  publicBanner,
 };

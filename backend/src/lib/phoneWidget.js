@@ -197,7 +197,44 @@ function followingFeed(db, req, userId) {
   return { store: serializeVendor(top.row, req), newCount: top.newCount, products };
 }
 
+// 1.24.0: "Surprise me" widget. Not set up by the admin: random products from
+// the stores the customer follows. The app saves several pictures and the
+// phone shows a new one every 30 minutes. A guest, or a customer who follows
+// no store (or whose stores have nothing for sale), gets random new products
+// from every store instead (`mode: 'all'`).
+const RANDOM_MAX = 24;
+function randomFeed(db, req, userId, count = 12) {
+  const n = Math.max(1, Math.min(RANDOM_MAX, Math.trunc(Number(count)) || 12));
+  const withStore = (r) => ({ ...serializeProduct(r, req), vendor_name: r.vendor_name || '' });
+  const pick = (extraSql, params) => db.all(
+    `SELECT ${PRODUCT_COLUMNS}, (SELECT name FROM vendors WHERE vendors.id = products.vendor_id) AS vendor_name
+       FROM products WHERE ${PUBLIC_PRODUCT_SQL} AND products.image_url IS NOT NULL AND products.image_url != ''
+       ${extraSql} ORDER BY RANDOM() LIMIT ?`,
+    [...params, n],
+  );
+  let storeCount = 0;
+  if (userId) {
+    storeCount = db.get(
+      `SELECT COUNT(*) AS c FROM store_follows f JOIN vendors v ON v.id = f.vendor_id
+        WHERE f.user_id = ? AND (v.status IS NULL OR v.status = 'active')`,
+      [userId],
+    ).c;
+    if (storeCount) {
+      const rows = pick('AND products.vendor_id IN (SELECT vendor_id FROM store_follows WHERE user_id = ?)', [userId]);
+      if (rows.length) return { mode: 'following', storeCount, products: rows.map(withStore) };
+    }
+  }
+  // Fallback: random picks among the 60 newest products of all stores.
+  const rows = pick(
+    `AND products.id IN (SELECT id FROM products p2 WHERE p2.status IS NULL OR p2.status = 'active'
+       ORDER BY p2.created_at DESC LIMIT 60)`,
+    [],
+  );
+  return { mode: 'all', storeCount, products: rows.map(withStore) };
+}
+
 module.exports = {
+  randomFeed,
   SOURCES,
   LOOKS,
   BANNER_MODES,

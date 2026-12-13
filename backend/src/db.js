@@ -590,6 +590,9 @@ function ensureColumns() {
     "ALTER TABLE promos ADD COLUMN button_color TEXT",
     // 1.21.0: when followers were last told about this store's new products.
     "ALTER TABLE vendors ADD COLUMN followers_notified_at TEXT",
+    // 1.24.0: the store designs its own page in the app (admin turns it on per store).
+    "ALTER TABLE vendors ADD COLUMN page_builder_enabled INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN page_layout TEXT",
   ];
   statements.forEach((sql) => {
     try {

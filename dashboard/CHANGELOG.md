@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.24.0 (2026-12-13)
+Needs backend 1.24.0.
+- **Stores can design their own page in the app.** New store menu item "Store page design": add blocks, drag or use the arrows to order them, hide or remove them, with a small phone preview:
+  - Tall products (1 per row), Products 2 per row: newest, best-selling, most liked, on sale, or products the store picks by hand (only its own).
+  - Banner row: 1 wide banner (1600×800) or 3 banners together (one big 900×1200 + two small 900×600), big banner or words on the left or right, words and colours like the admin's banners, tap opens one of the store's products.
+  - Switch "Show all my products at the end".
+  - No sideways rows: the store page only scrolls down.
+- **Admin decides who gets it.** Merchants list: new "Store page design" switch per store (off by default), and the same switch in the store's edit form. An icon opens that store's design so the admin can help. Stores without it see a short note asking them to contact Lavish Look.
+- Shared pieces of the Home page builder moved to `components/BlockParts.jsx` (no change on screen).
+
 ## 1.23.0 (2026-12-12)
 Needs backend 1.23.0. Security.
 - **The admin dashboard has a new secret address.** The live site is now built twice by `scripts/build-dashboards.sh`: the store dashboard (dash.lavishlook.app) has no admin pages and no link to the admin side; the admin dashboard is served only at a long secret address made on the server (never written in GitHub). dash.lavishlook.app/admin now just shows the store sign-in.

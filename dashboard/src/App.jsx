@@ -30,6 +30,7 @@ const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage')
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
 const UsersPage = adminPage(() => import('./pages/UsersPage.jsx'), 'UsersPage');
+const StorePagePage = page(() => import('./pages/StorePagePage.jsx'), 'StorePagePage');
 const NotificationsPage = page(() => import('./pages/NotificationsPage.jsx'), 'NotificationsPage');
 
 function Home() {
@@ -60,6 +61,7 @@ export default function App() {
               {portal === 'store' ? (
               <Route element={<RequireRole roles={['vendor']} />}>
                 <Route path="/vendor/profile" element={<VendorProfilePage />} />
+                <Route path="/store-page" element={<StorePagePage />} />
               </Route>
               ) : null}
 
@@ -68,6 +70,7 @@ export default function App() {
                 <Route path="/statistics" element={<StatisticsPage />} />
                 <Route path="/vendors" element={<VendorsPage />} />
                 <Route path="/vendors/:id" element={<VendorProfilePage />} />
+                <Route path="/vendors/:id/store-page" element={<StorePagePage />} />
                 <Route path="/content" element={<ContentPage />} />
                 <Route path="/home-page" element={<HomePage />} />
                 <Route path="/phone-widget" element={<PhoneWidgetPage />} />

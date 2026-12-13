@@ -1,0 +1,193 @@
+// Store page builder (server 1.24.0): a store lays out its own page in the
+// app, like the admin does for the home page. Only stores the admin allowed
+// (vendors.page_builder_enabled) can save a layout, and the app only uses it
+// while the switch is on.
+//
+// Block types (everything scrolls down only: no sideways rows or arrows):
+//   products_tall  1 product per row, big and tall
+//   products_grid  2 products per row
+//   banners        1 wide banner, or 3 banners together (one big + two small);
+//                  `align` puts the words (1 banner) or the big banner (3)
+//                  on the left or the right
+const crypto = require('crypto');
+const { serializeProduct } = require('./serialize');
+const { PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('./catalog');
+const { cleanBanner, publicBanner } = require('./homeBlocks');
+
+const BLOCK_TYPES = ['products_tall', 'products_grid', 'banners'];
+const PRODUCT_TYPES = ['products_tall', 'products_grid'];
+const SOURCES = ['manual', 'newest', 'best_selling', 'most_liked', 'on_sale', 'all'];
+const BANNER_LAYOUTS = ['one', 'three'];
+const ALIGNS = ['left', 'right'];
+const MAX_BLOCKS = 30;
+const MAX_PRODUCTS = { products_tall: 20, products_grid: 40 };
+const DEFAULT_LIMIT = { products_tall: 6, products_grid: 10 };
+
+const str = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
+const newId = () => `sp-${crypto.randomBytes(5).toString('hex')}`;
+
+const idList = (value, max) => {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  value.forEach((id) => {
+    const s = str(id, 80);
+    if (s && !out.includes(s) && out.length < max) out.push(s);
+  });
+  return out;
+};
+
+// `ownProduct(id)` says whether a product belongs to this store: banners may
+// only open the store's own products, and hand-picked lists only hold them.
+function cleanBlock(input, ownProduct) {
+  if (!input || typeof input !== 'object' || !BLOCK_TYPES.includes(input.type)) return null;
+  const type = input.type;
+  const block = {
+    id: /^[a-z0-9-]{3,40}$/i.test(String(input.id || '')) ? String(input.id) : newId(),
+    type,
+    visible: input.visible !== false,
+    titleEn: str(input.titleEn, 60),
+    titleAr: str(input.titleAr, 60),
+  };
+  if (type === 'banners') {
+    block.layout = BANNER_LAYOUTS.includes(input.layout) ? input.layout : 'one';
+    block.align = ALIGNS.includes(input.align) ? input.align : 'left';
+    const max = block.layout === 'three' ? 3 : 1;
+    block.banners = (Array.isArray(input.banners) ? input.banners : [])
+      .map(cleanBanner)
+      .filter(Boolean)
+      .map((b) => {
+        const m = /^product:(.+)$/.exec(b.link || '');
+        return { ...b, link: m && ownProduct(m[1]) ? b.link : '' };
+      })
+      .slice(0, max);
+    return block;
+  }
+  const max = MAX_PRODUCTS[type];
+  block.source = SOURCES.includes(input.source) ? input.source : 'newest';
+  block.productIds = idList(input.productIds, max).filter(ownProduct);
+  const limit = Math.trunc(Number(input.limit));
+  block.limit = Number.isFinite(limit) && limit >= 1 ? Math.min(limit, max) : DEFAULT_LIMIT[type];
+  return block;
+}
+
+function cleanLayout(input, ownProduct = () => true) {
+  if (!input || typeof input !== 'object' || !Array.isArray(input.blocks)) return null;
+  const seen = new Set();
+  const blocks = [];
+  input.blocks.forEach((raw) => {
+    const block = cleanBlock(raw, ownProduct);
+    if (!block || blocks.length >= MAX_BLOCKS) return;
+    if (seen.has(block.id)) block.id = newId();
+    seen.add(block.id);
+    blocks.push(block);
+  });
+  const opts = input.options && typeof input.options === 'object' ? input.options : {};
+  // Under the store's blocks the app still lists every product (with sort),
+  // unless the store turns this off.
+  return { blocks, options: { showAllProducts: opts.showAllProducts !== false } };
+}
+
+function ownProductCheck(db, vendorId) {
+  const ids = new Set(db.all('SELECT id FROM products WHERE vendor_id = ?', [vendorId]).map((r) => r.id));
+  return (id) => ids.has(id);
+}
+
+function loadLayout(db, vendorId) {
+  const row = db.get('SELECT page_builder_enabled, page_layout FROM vendors WHERE id = ?', [vendorId]);
+  if (!row) return null;
+  let layout = null;
+  if (row.page_layout) {
+    try {
+      layout = cleanLayout(JSON.parse(row.page_layout));
+    } catch (e) {
+      layout = null;
+    }
+  }
+  return {
+    enabled: !!row.page_builder_enabled,
+    saved: !!layout,
+    blocks: layout ? layout.blocks : [],
+    options: layout ? layout.options : { showAllProducts: true },
+  };
+}
+
+function saveLayout(db, vendorId, input) {
+  const clean = cleanLayout(input, ownProductCheck(db, vendorId));
+  if (!clean) return null;
+  db.run('UPDATE vendors SET page_layout = ?, updated_at = ? WHERE id = ?', [
+    JSON.stringify(clean), new Date().toISOString(), vendorId,
+  ]);
+  return loadLayout(db, vendorId);
+}
+
+function blockProducts(db, req, vendorId, block) {
+  const pub = `SELECT ${PRODUCT_COLUMNS} FROM products WHERE ${PUBLIC_PRODUCT_SQL} AND products.vendor_id = ?`;
+  const max = block.limit;
+  let rows;
+  switch (block.source) {
+    case 'manual': {
+      const ids = block.productIds || [];
+      if (!ids.length) return [];
+      const found = db.all(`${pub} AND products.id IN (${ids.map(() => '?').join(',')})`, [vendorId, ...ids]);
+      const byId = new Map(found.map((r) => [r.id, r]));
+      rows = ids.map((id) => byId.get(id)).filter(Boolean);
+      break;
+    }
+    case 'best_selling':
+      rows = db.all(`${pub} ORDER BY sold DESC, COALESCE(products.views, 0) DESC LIMIT ?`, [vendorId, max]);
+      break;
+    case 'most_liked':
+      rows = db.all(`${pub} ORDER BY COALESCE(products.likes, 0) DESC, products.created_at DESC LIMIT ?`, [vendorId, max]);
+      break;
+    case 'on_sale':
+      rows = db.all(
+        `${pub} AND products.compare_at_price > products.price
+          ORDER BY (products.compare_at_price - products.price) / products.compare_at_price DESC LIMIT ?`,
+        [vendorId, max],
+      );
+      break;
+    case 'newest':
+    case 'all':
+    default:
+      rows = db.all(`${pub} ORDER BY products.created_at DESC, products.rowid DESC LIMIT ?`, [vendorId, max]);
+  }
+  return rows.slice(0, max).map((r) => serializeProduct(r, req));
+}
+
+// What the app gets: only visible blocks, filled, and never an empty block.
+// `enabled: false` (or no blocks) = the app shows the normal store page.
+function publicPage(db, req, vendorId) {
+  const layout = loadLayout(db, vendorId);
+  if (!layout || !layout.enabled || !layout.saved) {
+    return { enabled: false, blocks: [], options: { showAllProducts: true } };
+  }
+  const blocks = [];
+  layout.blocks.forEach((block) => {
+    if (!block.visible) return;
+    const base = { id: block.id, type: block.type, titleEn: block.titleEn, titleAr: block.titleAr };
+    if (block.type === 'banners') {
+      const banners = block.banners.map((b) => publicBanner(req, b));
+      if (block.layout === 'three' && banners.length < 3) {
+        // Not all three photos yet: show what is there as single banners.
+        banners.forEach((b, i) => blocks.push({ ...base, id: `${block.id}-${i}`, layout: 'one', align: block.align, banners: [b] }));
+        return;
+      }
+      if (banners.length) blocks.push({ ...base, layout: block.layout, align: block.align, banners });
+      return;
+    }
+    const products = blockProducts(db, req, vendorId, block);
+    if (products.length) blocks.push({ ...base, source: block.source, products });
+  });
+  return { enabled: blocks.length > 0, blocks, options: layout.options };
+}
+
+module.exports = {
+  BLOCK_TYPES,
+  SOURCES,
+  MAX_BLOCKS,
+  MAX_PRODUCTS,
+  cleanLayout,
+  loadLayout,
+  saveLayout,
+  publicPage,
+};
