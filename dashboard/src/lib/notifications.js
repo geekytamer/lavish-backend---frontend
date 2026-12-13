@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CircleDollarSign, PackageCheck, ShoppingBag, Truck, Wallet, XCircle, Scissors } from 'lucide-react';
 import { useApiClient } from './api.js';
 import { getLang } from '../i18n/index.js';
+import { signFor } from './notifIconData.js';
+import { notifIconSvg } from './notifIconSvg.js';
 
 const SOUND_KEY = 'lavish_alert_sound';
 
@@ -39,27 +40,41 @@ export function playChime() {
 export const desktopAlertsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
 export const desktopAlertsOn = () => desktopAlertsSupported() && Notification.permission === 'granted';
 
-export function showDesktopAlert(n) {
+// 1.25.0: the desktop alert shows the notification's LL logo icon (black
+// square, like on phones). Browsers want a picture file, so the drawing is
+// turned into a PNG once per kind.
+const pngCache = {};
+function iconPng(type) {
+  const sign = signFor(type);
+  if (pngCache[sign]) return pngCache[sign];
+  const svg = notifIconSvg(type, { size: 128, tile: true });
+  pngCache[sign] = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 128;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(undefined);
+      }
+    };
+    img.onerror = () => resolve(undefined);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+  return pngCache[sign];
+}
+
+export async function showDesktopAlert(n) {
   if (!desktopAlertsOn()) return;
+  const icon = await iconPng(n.type).catch(() => undefined);
   try {
-    const alert = new Notification(n.title, { body: n.body || '', tag: n.id, icon: '/vite.svg' });
+    const alert = new Notification(n.title, { body: n.body || '', tag: n.id, icon });
     alert.onclick = () => window.focus();
   } catch { /* some browsers only allow this from a service worker */ }
 }
-
-export const ICONS = {
-  new_order: ShoppingBag,
-  order_placed: ShoppingBag,
-  order_processing: Scissors,
-  order_shipped: Truck,
-  order_delivered: PackageCheck,
-  order_cancelled: XCircle,
-  payout_due: CircleDollarSign,
-  payout_upcoming: Wallet,
-  payout_paid: Wallet,
-};
-export const iconFor = (type) => ICONS[type] || Bell;
-export const toneFor = (type) => (type === 'new_order' ? 'brand' : type?.startsWith('payout') ? 'success' : 'info');
 
 export const listPath = (query = '') => `/notifications?lang=${getLang()}${query ? `&${query}` : ''}`;
 
