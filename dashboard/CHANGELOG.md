@@ -1,5 +1,14 @@
 # Dashboard changelog
 
+## 1.31.0 (2026-12-14)
+Needs backend 1.31.0 for the new photo wall shapes (older backends keep 2 or 3 across).
+- **Store Home page is simpler.** Each block opens as short numbered steps (1. choose the look or grid, 2. choose the products, 3. optional title). "Add a block" opens a gallery with a small picture of each block.
+- **No typing to choose products, anywhere.** Every place that picks products (store Home page, admin Home page, Phone widget, banners) shows the store's own products as photo tiles: tap to add, tap again to take out. Picked ones get a purple number in the order they will show. A search box appears only for long lists, and is optional.
+- **Banners:** pick the look from pictures (1 wide, 2 side by side, 3 with the big one first or last), then tap the product each banner opens, then tap one of its photos (or upload your own). Width and words side moved to "More choices (optional)".
+- **Photo wall shapes:** 2 × 2, 3 × 2, 4 × 2, 2 × 3, 3 × 3, 4 × 3, 3 × 4, 4 × 4 as pictures, or "Other size" (2 to 4 across, 1 to 10 down). The wall asks for exactly that many photos.
+- New product blocks start on "I pick them"; "Fill it for me" (newest, best-selling, most liked, on sale) is one tap away.
+- The phone preview scrolls to the block you are editing and shows empty grid cells still to fill.
+
 ## 1.30.0 (2026-12-13)
 Works with backend 1.28.0 or newer (1.30.0 lets phones keep photos instead of downloading them again).
 - **Full HD pictures everywhere.** Every picture you crop (banners, store covers, categories, Store Home page banners, phone widget banner) now keeps all its pixels: it is never made smaller unless it is bigger than 2560 px on its long side (that is above Full HD, 1920 px). Before, a very big crop could be refused by the server for being over 5MB; now it is scaled to 2560 px instead.

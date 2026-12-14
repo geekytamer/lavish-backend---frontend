@@ -2,7 +2,8 @@
 // (dashboard 1.24.0): banner words and colours, the product picker and the
 // small banner in the phone preview.
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { clsx } from 'clsx';
 import { ImageBox } from './ImageBox.jsx';
 import { BannerPreview, BannerStyleFields } from './BannerStyle.jsx';
 import { bannerStyle } from '../lib/bannerStyle.js';
@@ -49,14 +50,62 @@ export function BannerWords({ banner, aspect, showButton, onChange }) {
   );
 }
 
-/** Picked products as small photo tiles, plus a search box to add more (up to 20). */
-export function ProductPicker({ value, onChange, products, vendorName, max = MAX_PRODUCTS }) {
+/**
+ * Every product as a photo tile (dashboard 1.31.0): tap to pick, no typing.
+ * Picked tiles get a purple ring and their number (or a tick when `single`).
+ * A search box shows only for long lists, to narrow them down.
+ */
+export function ProductGrid({ products, picked = [], onTap, single = false, full = false, vendorName, height = 420 }) {
   const [q, setQ] = useState('');
-  const byId = (id) => products.find((p) => p.id === id);
   const query = q.trim().toLowerCase();
-  const results = query
-    ? products.filter((p) => !value.includes(p.id) && `${p.name} ${vendorName(p.vendor_id)} ${p.sku || ''}`.toLowerCase().includes(query)).slice(0, 8)
-    : [];
+  const multiStore = vendorName && new Set(products.map((p) => p.vendor_id)).size > 1;
+  const list = query
+    ? products.filter((p) => `${p.name} ${multiStore ? vendorName(p.vendor_id) : ''} ${p.sku || ''}`.toLowerCase().includes(query))
+    : products;
+  if (!products.length) return <p className="muted xs">{t("No products yet. Add products first, then pick them here.")}</p>;
+  return (
+    <div className="stack gap-xs">
+      {products.length > 12 ? (
+        <div className="input-group">
+          <span className="input-addon"><Search size={14} /></span>
+          <input className="input" value={q} placeholder={t("Find a product (optional)")} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      ) : null}
+      <div className="pg-grid" style={{ maxHeight: height }}>
+        {list.map((p) => {
+          const n = picked.indexOf(p.id);
+          const on = n >= 0;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={clsx('pg-tile', on && 'on')}
+              aria-pressed={on}
+              disabled={!on && full && !single}
+              onClick={() => onTap(p.id)}
+              title={p.name}
+            >
+              <span className="pg-photo">
+                {p.imageUrl || p.image_url ? <img src={p.imageUrl || p.image_url} alt="" loading="lazy" /> : null}
+                {on ? <span className="pg-badge">{single ? <Check size={13} /> : n + 1}</span> : null}
+              </span>
+              <span className="pg-name">{p.name}</span>
+              <span className="pg-price">{multiStore ? `${vendorName(p.vendor_id)} · ` : ''}{formatCurrencyStr(p.price)}</span>
+            </button>
+          );
+        })}
+        {query && !list.length ? <span className="muted xs">{t("No products found.")}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Pick products by tapping their photos (1.31.0). The picked ones show on
+ * top in order: move them with the arrows, or tap a photo again to take it out.
+ */
+export function ProductPicker({ value, onChange, products, vendorName, max = MAX_PRODUCTS }) {
+  const byId = (id) => products.find((p) => p.id === id);
   const move = (i, dir) => {
     const j = i + dir;
     if (j < 0 || j >= value.length) return;
@@ -65,44 +114,36 @@ export function ProductPicker({ value, onChange, products, vendorName, max = MAX
     onChange(next);
   };
   const full = value.length >= max;
+  const tap = (id) => {
+    if (value.includes(id)) onChange(value.filter((x) => x !== id));
+    else if (!full) onChange([...value, id]);
+  };
   return (
     <div className="stack gap-sm">
-      <span className="muted xs">{t("{0} of {1} picked", { 0: value.length, 1: max })}</span>
-      <div className="hb-picked">
-        {value.map((id, i) => {
-          const p = byId(id);
-          return (
-            <div key={id} className="hb-pick">
-              <ImageBox src={p?.imageUrl || p?.image_url} alt="" rounded={8} style={{ aspectRatio: '3 / 4' }} />
-              <span className="xs truncate">{p ? p.name : t("Removed product")}</span>
-              <div className="row gap-xs">
-                <button type="button" className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} title={t("Move left")}><ChevronUp size={12} style={{ transform: 'rotate(-90deg)' }} /></button>
-                <button type="button" className="icon-btn" onClick={() => move(i, 1)} disabled={i === value.length - 1} title={t("Move right")}><ChevronDown size={12} style={{ transform: 'rotate(-90deg)' }} /></button>
-                <button type="button" className="icon-btn danger" onClick={() => onChange(value.filter((x) => x !== id))} title={t("Remove")}><X size={12} /></button>
-              </div>
-            </div>
-          );
-        })}
+      <div className="row gap-sm" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <span className={clsx('pg-count', full && 'full')}>{t("{0} of {1} picked", { 0: value.length, 1: max })}</span>
+        {value.length ? <button type="button" className="btn ghost sm" onClick={() => onChange([])}><X size={13} /> {t("Clear all")}</button> : null}
       </div>
-      {!full ? (
-        <div className="stack gap-xs">
-          <div className="input-group">
-            <span className="input-addon"><Search size={14} /></span>
-            <input className="input" value={q} placeholder={t("Search products to add…")} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          {results.map((p) => (
-            <button key={p.id} type="button" className="hb-result" onClick={() => { onChange([...value, p.id].slice(0, max)); setQ(''); }}>
-              <ImageBox src={p.imageUrl || p.image_url} alt="" rounded={6} style={{ width: 36, height: 44, flex: '0 0 36px' }} />
-              <span className="stack" style={{ minWidth: 0, flex: 1 }}>
-                <strong className="truncate">{p.name}</strong>
-                <span className="muted xs truncate">{vendorName(p.vendor_id)} · {formatCurrencyStr(p.price)}</span>
-              </span>
-              <Plus size={15} />
-            </button>
-          ))}
-          {query && !results.length ? <span className="muted xs">{t("No products found.")}</span> : null}
+      {value.length ? (
+        <div className="hb-picked">
+          {value.map((id, i) => {
+            const p = byId(id);
+            return (
+              <div key={id} className="hb-pick">
+                <ImageBox src={p?.imageUrl || p?.image_url} alt="" rounded={8} style={{ aspectRatio: '3 / 4' }} />
+                <span className="xs truncate">{i + 1}. {p ? p.name : t("Removed product")}</span>
+                <div className="row gap-xs">
+                  <button type="button" className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} title={t("Move left")}><ChevronUp size={12} style={{ transform: 'rotate(-90deg)' }} /></button>
+                  <button type="button" className="icon-btn" onClick={() => move(i, 1)} disabled={i === value.length - 1} title={t("Move right")}><ChevronDown size={12} style={{ transform: 'rotate(-90deg)' }} /></button>
+                  <button type="button" className="icon-btn danger" onClick={() => onChange(value.filter((x) => x !== id))} title={t("Remove")}><X size={12} /></button>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      ) : <span className="muted xs">{t("{0} products picked. Remove one to add another.", { 0: max })}</span>}
+      ) : null}
+      <span className="muted xs">{full ? t("{0} products picked. Tap a picked photo to take it out.", { 0: max }) : t("Tap a product to add it. Tap it again to take it out.")}</span>
+      <ProductGrid products={products} picked={value} onTap={tap} full={full} vendorName={vendorName} />
     </div>
   );
 }
@@ -126,11 +167,13 @@ export function MiniBanner({ banner, align }) {
 /**
  * Pick the product a banner opens (1.27.0): first the store (when `vendors`
  * is given, for the admin), then that store's products. Under it, the
- * product's photos: tap one to use it as the banner picture.
+ * product's photos: tap one to use it as the banner picture. 1.31.0: the
+ * products are photo tiles to tap, not a drop-down list.
  */
 export function BannerProductChooser({ products, vendors, productId, onProduct, onPhoto, busy }) {
   const current = products.find((p) => p.id === productId);
   const [vendorId, setVendorId] = useState(current?.vendor_id || '');
+  const [changing, setChanging] = useState(false);
   const store = vendors ? (vendorId || current?.vendor_id || '') : null;
   const list = vendors ? products.filter((p) => p.vendor_id === store) : products;
   const photos = current ? productPhotos(current) : [];
@@ -145,16 +188,26 @@ export function BannerProductChooser({ products, vendors, productId, onProduct, 
           </select>
         </label>
       ) : null}
-      <label className="label">
-        {t("Product")}
-        <select className="input" value={productId || ''} disabled={vendors ? !store : false} onChange={(e) => onProduct(e.target.value)}>
-          <option value="">{vendors && !store ? t("Choose the store first") : t("Choose a product…")}</option>
-          {list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </label>
+      {current && !changing ? (
+        <div className="pg-chosen">
+          <ImageBox src={current.imageUrl || current.image_url} alt="" rounded={8} style={{ width: 44, height: 58, flex: '0 0 44px' }} />
+          <span className="stack" style={{ minWidth: 0, flex: 1 }}>
+            <span className="muted xs">{t("Opens this product")}</span>
+            <strong className="truncate">{current.name}</strong>
+            <span className="xs" style={{ color: 'var(--brand-ink)' }}>{formatCurrencyStr(current.price)}</span>
+          </span>
+          <button type="button" className="btn ghost sm" onClick={() => setChanging(true)}>{t("Change")}</button>
+        </div>
+      ) : vendors && !store ? null : (
+        <div className="stack gap-xs">
+          <span className="label">{t("Tap the product this banner opens")}</span>
+          <ProductGrid products={list} picked={productId ? [productId] : []} single height={300} onTap={(id) => { onProduct(id); setChanging(false); }} />
+          {current ? <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => setChanging(false)}>{t("Keep {0}", { 0: current.name })}</button> : null}
+        </div>
+      )}
       {photos.length && onPhoto ? (
         <div className="stack gap-xs">
-          <span className="muted xs">{t("Use one of its photos for the banner:")}</span>
+          <span className="muted xs">{t("Tap one of its photos to use it as the banner picture:")}</span>
           <div className="row gap-xs" style={{ flexWrap: 'wrap' }}>
             {photos.slice(0, 10).map((url) => (
               <button key={url} type="button" className="hb-photo-pick" disabled={busy} onClick={() => onPhoto(url)} title={t("Use this photo")}>

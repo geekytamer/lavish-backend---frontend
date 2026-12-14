@@ -20,6 +20,11 @@
 //   photo_wall     product photos touching, no gaps or borders, no words,
 //                  like Instagram; `columns` 2 or 3 per row
 // No more "mostly products" rule: any mix of blocks.
+//
+// 1.31.0 (app 2.23.0): photo walls have a grid shape, `columns` 2, 3 or 4
+// across and `rows` 1 to 10 down (3×2, 4×3, 4×4…). The wall holds at most
+// columns × rows photos, never more than 32 (`limit` follows the shape). Apps before 2.23.0 show
+// 4 across as 3 across.
 const crypto = require('crypto');
 const { serializeProduct } = require('./serialize');
 const { PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS } = require('./catalog');
@@ -32,9 +37,10 @@ const BANNER_COUNT = { one: 1, two: 2, three: 3 };
 const WIDTHS = ['full', 'inset'];
 const COLLECTION = ['start', 'end', 'off'];
 const ALIGNS = ['left', 'right'];
-const WALL_COLUMNS = [2, 3];
+const WALL_COLUMNS = [2, 3, 4];
+const WALL_ROWS = { min: 1, max: 10 };
 const MAX_BLOCKS = 30;
-const MAX_PRODUCTS = { products_tall: 20, products_grid: 40, photo_wall: 30 };
+const MAX_PRODUCTS = { products_tall: 20, products_grid: 40, photo_wall: 32 };
 const DEFAULT_LIMIT = { products_tall: 6, products_grid: 10, photo_wall: 9 };
 
 const str = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
@@ -82,7 +88,15 @@ function cleanBlock(input, ownProduct) {
   block.productIds = idList(input.productIds, max).filter(ownProduct);
   const limit = Math.trunc(Number(input.limit));
   block.limit = Number.isFinite(limit) && limit >= 1 ? Math.min(limit, max) : DEFAULT_LIMIT[type];
-  if (type === 'photo_wall') block.columns = WALL_COLUMNS.includes(Number(input.columns)) ? Number(input.columns) : 3;
+  if (type === 'photo_wall') {
+    block.columns = WALL_COLUMNS.includes(Number(input.columns)) ? Number(input.columns) : 3;
+    // Older saves had no rows: as many rows as their count needs.
+    let rows = Math.trunc(Number(input.rows));
+    if (!Number.isFinite(rows) || rows < WALL_ROWS.min) rows = Math.ceil(block.limit / block.columns);
+    block.rows = Math.max(WALL_ROWS.min, Math.min(WALL_ROWS.max, rows));
+    block.limit = Math.min(max, block.columns * block.rows);
+    block.productIds = block.productIds.slice(0, block.limit);
+  }
   return block;
 }
 
@@ -199,7 +213,7 @@ function publicPage(db, req, vendorId) {
     }
     const products = blockProducts(db, req, vendorId, block);
     if (!products.length) return;
-    const extra = block.type === 'photo_wall' ? { columns: block.columns } : {};
+    const extra = block.type === 'photo_wall' ? { columns: block.columns, rows: block.rows } : {};
     blocks.push({ ...base, source: block.source, ...extra, products });
   });
   // 1.28.0: no "mostly products" rule any more: in the app (2.20.0) the

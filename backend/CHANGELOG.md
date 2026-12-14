@@ -2,6 +2,10 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.31.0 — 2026-12-14
+For dashboard 1.31.0 and app 2.23.0. No database changes; older apps keep working.
+- **Photo wall grid shapes.** `photo_wall` blocks take `columns` 2, 3 **or 4** and `rows` 1 to 10 (for example 4 × 3). The wall holds at most columns × rows photos, never more than 32 (was 30); `limit` follows the shape and extra hand-picked products are dropped. Saved walls without `rows` get as many rows as their count needs, so they look the same. `GET /vendors/:id/page` sends `columns` and `rows`. Apps before 2.23.0 show 4 across as 3 across.
+
 ## 1.30.0 — 2026-12-13
 For dashboard 1.30.0 and app 2.22.0. No database changes; older apps keep working.
 - **Uploaded photos are kept by phones and browsers** (`Cache-Control: public, max-age=31536000, immutable` on `/uploads`). Every upload has a new unique name and is never changed, so the app and dashboard don't download the same full-size photo again. Photos themselves are stored exactly as uploaded (the server never shrinks or re-saves them).
