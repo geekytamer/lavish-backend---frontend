@@ -114,7 +114,7 @@ function summary(block) {
   const src = block.source === 'manual'
     ? t("{0} picked by you", { 0: block.productIds.length })
     : `${sourceLabel(block.source)} · ${t("up to {0}", { 0: block.limit })}`;
-  return block.type === 'photo_wall' ? `${block.columns || 3} × ${wallRows(block)} · ${src}` : src;
+  return block.type === 'photo_wall' ? `\u200E${block.columns || 3} × ${wallRows(block)}\u200E · ${src}` : src;
 }
 
 export function StorePagePage() {
@@ -427,7 +427,7 @@ function WallShapeStep({ block, onChange }) {
         {WALL_SHAPES.map(([c, r]) => (
           <button key={`${c}x${r}`} type="button" className={clsx('sp-shape', c === cols && r === rows && 'on')} onClick={() => set(c, r)}>
             <Drawing kind="photo_wall" columns={c} rows={r} />
-            <span>{c} × {r}</span>
+            <span dir="ltr">{c} × {r}</span>
           </button>
         ))}
       </div>
