@@ -5,6 +5,7 @@ const { getSetting, setSetting, defaultCommissionRate } = require('../lib/settin
 const notify = require('../services/notify');
 const v = require('../lib/validate');
 const messageTexts = require('../lib/messageTexts');
+const plans = require('../lib/plans');
 
 const router = express.Router();
 
@@ -42,6 +43,23 @@ router.get('/insights', v.handle(async (req, res) => {
 }));
 
 // Platform settings that only the admin controls.
+// 1.32.0: store plans (Basic, Plus, Pro): what each plan gives a store, and
+// how many stores are on each.
+function plansWithCounts(db, data) {
+  const counts = Object.fromEntries(db.all('SELECT plan, COUNT(*) AS n FROM vendors GROUP BY plan').map((r) => [r.plan || '', r.n]));
+  return { ...data, plans: data.plans.map((p) => ({ ...p, stores: counts[p.id] || 0 })), noPlanStores: counts[''] || 0 };
+}
+
+router.get('/plans', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  res.json(plansWithCounts(db, plans.loadPlans(db)));
+}));
+
+router.put('/plans', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  res.json(plansWithCounts(db, plans.savePlans(db, req.body || {})));
+}));
+
 router.get('/settings', v.handle(async (req, res) => {
   res.json({ commissionRate: defaultCommissionRate(req.app.locals.db) });
 }));

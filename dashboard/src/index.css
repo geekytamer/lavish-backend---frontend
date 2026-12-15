@@ -2834,3 +2834,23 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand); }
 }
 .hb-p-tabbar button.on { background: #9255c8; color: #fff; }
 .hb-phone-tabs { grid-auto-rows: max-content; }
+
+/* 1.32.0: store plans */
+.plan-feature-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.plan-feature-row { position: relative; }
+.plan-feature-row .ll-switch { height: 100%; }
+.plan-feature-row .pill { position: absolute; top: 8px; inset-inline-end: 8px; font-size: 11px; }
+.plan-checklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
+.plan-checklist li { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.plan-checklist li svg { color: var(--brand); flex: 0 0 auto; }
+.plan-checklist li.off { color: var(--muted); font-weight: 400; }
+.plan-checklist li.off svg { color: var(--muted); }
+.plan-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.plan-card .plan-feature-list { grid-template-columns: 1fr; }
+.coupon-scope { display: flex; flex-wrap: wrap; gap: 6px; }
+.locked-note { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--radius); background: var(--panel-2); border: 1px dashed var(--border-strong); }
+.coupon-products { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.coupon-product { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--border); font-size: 14px; }
+.coupon-product:last-child { border-bottom: 0; }
+.coupon-product.on { background: var(--brand-soft, rgba(146, 85, 200, 0.08)); }
+.coupon-product input { accent-color: var(--brand); }

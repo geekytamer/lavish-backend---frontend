@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AtSign, Camera, MessageSquare, PanelsTopLeft, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
+import { AtSign, Camera, Crown, Percent, Truck, Crosshair, ImagePlus, Mail, MapPin, Phone, Save, Store, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -9,6 +9,7 @@ import { STORE_DESCRIPTION_LIMIT, validateStore } from '../lib/storeForm.js';
 import { mapsLink, parseCoordinates } from '../lib/validation.js';
 import { t } from '../i18n/index.js';
 import { Switch } from './ProductEditor.jsx';
+import { MyPlan, StorePlanPicker } from './PlanFeatures.jsx';
 
 function Field({ label, hint, error, counter, children }) {
   return (
@@ -300,38 +301,14 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
         </section>
 
         <section className="form-section">
-          <div className="form-section-title"><MessageSquare size={15} /> {t("Reviews")}</div>
+          <div className="form-section-title"><Crown size={15} /> {isAdmin ? t("Plan & features") : t("Your plan")}</div>
           {isAdmin ? (
-            <Switch
-              checked={form.canDeleteReviews}
-              onChange={(canDeleteReviews) => set({ canDeleteReviews })}
-              title={t("Store can delete reviews")}
-              help={t("Off by default. When on, this store can delete customer reviews of its own products from its dashboard.")}
+            <StorePlanPicker
+              value={{ plan: form.plan || '', features: form.features || {} }}
+              onChange={({ plan, features }) => set({ plan, features })}
             />
           ) : (
-            <p className="field-hint">
-              {form.canDeleteReviews
-                ? t("You can delete reviews of your products on the Reviews page.")
-                : t("You can read your reviews on the Reviews page. To delete reviews, ask Lavish Look to allow it.")}
-            </p>
-          )}
-        </section>
-
-        <section className="form-section">
-          <div className="form-section-title"><PanelsTopLeft size={15} /> {t("Store Home page")}</div>
-          {isAdmin ? (
-            <Switch
-              checked={form.pageBuilder}
-              onChange={(pageBuilder) => set({ pageBuilder })}
-              title={t("Store can design its page")}
-              help={t("Off by default. When on, shoppers open this store on its own Home page (designed by the store) with a Collection tab for all products.")}
-            />
-          ) : (
-            <p className="field-hint">
-              {form.pageBuilder
-                ? t("Design your Home page in the app from Store Home page in the menu.")
-                : t("To design your own store page in the app, ask Lavish Look to turn it on.")}
-            </p>
+            <MyPlan vendor={form} />
           )}
         </section>
 

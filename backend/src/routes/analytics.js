@@ -1,4 +1,5 @@
 const express = require('express');
+const plans = require('../lib/plans');
 const { requireAuth } = require('../middleware/auth');
 const { rateLimit, firstSeen, clientId } = require('../lib/adGuard');
 const { bumpDaily, today } = require('../lib/traffic');
@@ -65,6 +66,10 @@ router.post('/:entityType/:id/:action', (req, res) => {
 router.get('/', requireAuth(['admin', 'vendor']), (req, res) => {
     const db = req.app.locals.db;
     const vendorId = req.user?.role === 'vendor' ? req.user.vendorId : req.query.vendorId;
+    // 1.32.0: Analytics is part of the store's plan.
+    if (req.user?.role === 'vendor' && !plans.hasFeature(db, vendorId, 'analytics')) {
+        return res.status(403).json(plans.featureOffError('analytics'));
+    }
 
     try {
         let productsQuery = 'SELECT id, name, views, clicks, shares, likes, carts FROM products';
