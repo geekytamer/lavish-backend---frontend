@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.32.0 (2026-12-15)
+Needs backend 1.32.0.
+- **New admin page "Store plans"** (menu, under Merchants): Basic, Plus and Pro. For each plan: name in English and Arabic, most products a store can add, and switches for discount codes, Store Home page designer, delete bad reviews, Analytics page, show stock count, old price / sale, customer notes and "New in" alerts to followers. Also which plan new stores get. Saving changes every store on that plan.
+- **Merchants:** the "Store Home page" switch column is now a **Plan** column. Inviting a merchant has a Plan choice.
+- **Store profile, Edit, "Plan & features"** (admin): pick the plan, then switch any feature on or off for this store only (marked "This store only"). This replaces the separate "Store can delete reviews" and "Store can design its page" switches. Stores see "Your plan" with what is included.
+- **Discount codes for stores:** stores have a "Discount codes" page (when their plan includes it). The admin's "Coupons" page is now "Discount codes" too. Every code has a **start and end date and time** (with quick choices 24 hours, 3 days, 1 week, 1 month), can be for **only some products**, for **only returning customers**, with a **total use limit** and **once per customer**. The list shows when each code works, how many times it was used, and "Starts later" codes.
+- Stores without Analytics in their plan see a short note instead of an error.
+
 ## 1.30.0 (2026-12-13)
 Works with backend 1.28.0 or newer (1.30.0 lets phones keep photos instead of downloading them again).
 - **Full HD pictures everywhere.** Every picture you crop (banners, store covers, categories, Store Home page banners, phone widget banner) now keeps all its pixels: it is never made smaller unless it is bigger than 2560 px on its long side (that is above Full HD, 1920 px). Before, a very big crop could be refused by the server for being over 5MB; now it is scaled to 2560 px instead.

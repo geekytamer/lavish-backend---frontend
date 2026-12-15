@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, KeyRound, Mail, PanelsTopLeft, Phone, Plus, Search, Store, Trash2, X } from 'lucide-react';
+import { Copy, Crown, Eye, KeyRound, Mail, PanelsTopLeft, Phone, Plus, Search, Store, Trash2, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useApiClient, uploadFile } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
@@ -13,7 +13,7 @@ import { StatusPill } from '../components/StatusPill.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { VendorStatusActions } from '../components/VendorStatusActions.jsx';
-import { Switch } from '../components/ProductEditor.jsx';
+import { planName, productLimitText, usePlans } from '../lib/plans.js';
 import { useImageCropper } from '../components/ImageCropper.jsx';
 import { t } from '../i18n/index.js';
 
@@ -28,6 +28,7 @@ const emptyForm = {
   contact_email: '',
   instagram: '',
   location_text: '',
+  plan: null, // null = the default plan from the Plans page
 };
 
 const randomPassword = () => {
@@ -68,6 +69,9 @@ export function VendorsPage() {
   const { cropFile, cropperModal } = useImageCropper();
 
   const vendors = useQuery({ queryKey: ['vendors', api.base], queryFn: () => api.get('/vendors').then((d) => d.vendors || []) });
+  const plansQuery = usePlans();
+  const plans = plansQuery.data?.plans || [];
+  const chosenPlan = form.plan ?? plansQuery.data?.defaultPlan ?? '';
   const tagsQuery = useQuery({ queryKey: ['vendor-tags', api.base], queryFn: () => api.get('/content/vendor-tags').then((d) => d.tags || []) });
 
   const list = useMemo(() => vendors.data || [], [vendors.data]);
@@ -95,6 +99,7 @@ export function VendorsPage() {
         description: form.description.trim(),
         tags: form.tags,
       };
+      if (plansQuery.data) body.plan = chosenPlan || null;
       if (form.phone.trim()) body.phone = form.phone.trim();
       if (form.contact_email.trim()) body.contact_email = form.contact_email.trim();
       if (form.instagram.trim()) body.instagram = form.instagram.trim();
@@ -108,21 +113,6 @@ export function VendorsPage() {
       qc.invalidateQueries({ queryKey: ['vendors'] });
       qc.invalidateQueries({ queryKey: ['admin-stats'] });
     },
-  });
-
-  // 1.24.0: may this store design its own page in the app? Off by default.
-  const pageBuilder = useMutation({
-    mutationFn: ({ id, on }) => api.patch(`/vendors/${id}`, { pageBuilder: on }),
-    onSuccess: (_data, { on, name }) => {
-      notify({
-        type: 'success',
-        message: on
-          ? t("{0} can now design its store Home page (menu: Store Home page).", { 0: name })
-          : t("{0} is back to the normal store page.", { 0: name }),
-      });
-      qc.invalidateQueries({ queryKey: ['vendors'] });
-    },
-    onError: (err) => notify({ type: 'error', message: err.message }),
   });
 
   const remove = useMutation({
@@ -228,7 +218,7 @@ export function VendorsPage() {
                   <th>{t("Contact")}</th>
                   <th>{t("Categories")}</th>
                   <th className="num">{t("Rating")}</th>
-                  <th title={t("Let this store design its own page in the app")}>{t("Store Home page")}</th>
+                  <th>{t("Plan")}</th>
                   <th className="actions" />
                 </tr>
               </thead>
@@ -257,12 +247,10 @@ export function VendorsPage() {
                     </td>
                     <td><div className="tags" style={{ maxWidth: 220 }}>{(v.tags || []).slice(0, 3).map((tItem) => <span key={tItem} className="pill subtle">{tItem}</span>)}</div></td>
                     <td className="num">{v.rating ? Number(v.rating).toFixed(1) : '—'}</td>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <Switch
-                        checked={!!v.pageBuilder}
-                        onChange={(on) => pageBuilder.mutate({ id: v.id, on, name: v.name })}
-                        title={v.pageBuilder ? t("Allowed") : t("Off")}
-                      />
+                    <td>
+                      <span className={clsx('pill', v.plan ? 'info' : 'subtle')} title={t("Change it in the store's profile: Edit, Plan & features")}>
+                        {v.plan ? planName({ name: v.planName, nameAr: v.planNameAr }) : t("No plan")}
+                      </span>
                     </td>
                     <td className="actions" onClick={(e) => e.stopPropagation()}>
                       <div className="row gap-xs" style={{ justifyContent: 'flex-end' }}>
@@ -357,6 +345,21 @@ export function VendorsPage() {
                 <label className="btn small"><Plus size={14} /> {t("Cover")}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { pick('cover', e.target.files[0]); e.target.value = ''; }} /></label>
               </div>
               {imageError ? <span className="field-error">{imageError}</span> : null}
+            </section>
+
+            <section className="form-section">
+              <div className="form-section-title"><Crown size={15} /> {t("Plan")}</div>
+              <Segmented
+                ariaLabel={t("Plan")}
+                value={chosenPlan}
+                onChange={(plan) => set({ plan })}
+                options={[...plans.map((p) => ({ value: p.id, label: planName(p) })), { value: '', label: t("No plan") }]}
+              />
+              <span className="field-hint">
+                {chosenPlan
+                  ? `${productLimitText(plans.find((p) => p.id === chosenPlan)?.maxProducts)}. ${t("You can change the plan and single features later in the store's profile.")}`
+                  : t("No plan: every feature except the Store Home page designer and deleting reviews, no product limit.")}
+              </span>
             </section>
 
             <section className="form-section">

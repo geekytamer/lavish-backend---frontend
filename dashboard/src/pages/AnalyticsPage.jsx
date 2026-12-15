@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Heart, MousePointerClick, Search, Share2, ShoppingCart } from 'lucide-react';
+import { Heart, Lock, MousePointerClick, Search, Share2, ShoppingCart } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { StatCard } from '../components/StatCard.jsx';
@@ -45,7 +45,15 @@ export function AnalyticsPage() {
         <StatCard label={t("Shares")} value={totals.shares} icon={Share2} tone="success" loading={loading} />
       </div>
 
-      {analytics.isError ? (
+      {analytics.isError && analytics.error?.code === 'FEATURE_NOT_IN_PLAN' ? (
+        <div className="locked-note">
+          <Lock size={20} className="muted" />
+          <div>
+            <div className="font-bold">{t("Analytics is not part of your plan")}</div>
+            <div className="muted small-text">{t("Ask Lavish Look to add the Analytics page to your plan.")}</div>
+          </div>
+        </div>
+      ) : analytics.isError ? (
         <div className="card"><ErrorState error={analytics.error} onRetry={() => analytics.refetch()} /></div>
       ) : (
         <div className="grid three-one">

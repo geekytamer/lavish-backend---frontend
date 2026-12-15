@@ -25,7 +25,9 @@ const ContentPage = adminPage(() => import('./pages/ContentPage.jsx'), 'ContentP
 const HomePage = adminPage(() => import('./pages/HomePage.jsx'), 'HomePage');
 const PhoneWidgetPage = adminPage(() => import('./pages/PhoneWidgetPage.jsx'), 'PhoneWidgetPage');
 const MessagesPage = adminPage(() => import('./pages/MessagesPage.jsx'), 'MessagesPage');
-const CouponsPage = adminPage(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
+// 1.32.0: stores make their own discount codes too.
+const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
+const PlansPage = adminPage(() => import('./pages/PlansPage.jsx'), 'PlansPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
@@ -57,6 +59,7 @@ export default function App() {
               <Route path="/payouts" element={<PayoutsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/reviews" element={<ReviewsPage />} />
+              <Route path="/coupons" element={<CouponsPage />} />
 
               {portal === 'store' ? (
               <Route element={<RequireRole roles={['vendor']} />}>
@@ -75,7 +78,7 @@ export default function App() {
                 <Route path="/home-page" element={<HomePage />} />
                 <Route path="/phone-widget" element={<PhoneWidgetPage />} />
                 <Route path="/messages" element={<MessagesPage />} />
-                <Route path="/coupons" element={<CouponsPage />} />
+                <Route path="/plans" element={<PlansPage />} />
                 <Route path="/users" element={<UsersPage />} />
               </Route>
               ) : null}
