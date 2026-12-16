@@ -7,7 +7,7 @@ const notify = require('../services/notify');
 const { overallStatus, label } = require('../lib/orderStatus');
 const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
-const { parseGift, giftOf } = require('../lib/gift');
+const { parseGift, giftOf, waitingForChoice } = require('../lib/gift');
 
 const router = express.Router();
 
@@ -155,7 +155,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // Only products that are actually for sale can be ordered.
   const productIds = [...new Set(items.map((i) => i.productId))];
   const rows = db.all(
-    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock FROM products
+    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock, sizes, colors FROM products
       WHERE id IN (${productIds.map(() => '?').join(',')}) AND ${PUBLIC_PRODUCT_SQL}`,
     productIds,
   );
@@ -169,6 +169,15 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     if (item.size && parseJson(product.sold_out_sizes, []).includes(String(item.size))) {
       return res.status(400).json({ error: `${product.name} is sold out in size ${item.size}` });
     }
+  }
+
+  // A gift whose receiver picks: only worth it when a line left a size or colour open.
+  if (gift?.recipientChooses) {
+    const open = (json) => { try { return (JSON.parse(json || '[]') || []).length > 0; } catch (_e) { return false; } };
+    gift.recipientChooses = items.some((i) => {
+      const p = productMap[i.productId];
+      return (!i.size && open(p.sizes)) || (!i.color && open(p.colors));
+    });
   }
 
   // Total quantity per product across lines (same product, different size).
@@ -292,13 +301,13 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         `INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at,
                              coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
                              is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
-                             gift_hide_prices, gift_lang, gift_token, fulfillment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             gift_hide_prices, gift_lang, gift_token, fulfillment, gift_recipient_chooses)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
           now, appliedCoupon, discountAmount, shippingFee, taxAmount, perStore ? 'per_store' : shippingOption, user?.id || null,
           gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
           gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null,
-          JSON.stringify(fulfillment)],
+          JSON.stringify(fulfillment), gift?.recipientChooses ? 1 : 0],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
@@ -346,6 +355,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         gift_message: gift.message,
         gift_hide_prices: gift.hidePrices ? 1 : 0,
         gift_token: gift.token,
+        gift_recipient_chooses: gift.recipientChooses ? 1 : 0,
       }) : null,
       paymentStatus: 'initiated',
       status: 'pending',
@@ -468,6 +478,13 @@ router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (re
   if (isVendor && scoped.length === 0) return res.status(403).json({ error: 'Forbidden' });
   if (isVendor && orderRow.payment_status !== 'paid' && status !== 'cancelled') {
     return res.status(400).json({ error: 'This order is not paid yet, so it cannot be prepared or sent.' });
+  }
+  // 1.33.0: the gift's receiver has not picked size and colour yet.
+  if (isVendor && waitingForChoice(orderRow) && status !== 'cancelled') {
+    return res.status(400).json({
+      error: 'Wait: the gift receiver has not chosen the size and colour yet. You will get a notification when they do.',
+      code: 'GIFT_WAITING_FOR_CHOICE',
+    });
   }
   const changedStep = scoped.some((i) => i.status !== status);
 

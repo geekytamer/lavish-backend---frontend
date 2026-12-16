@@ -593,6 +593,9 @@ function ensureColumns() {
     // 1.24.0: the store designs its own page in the app (admin turns it on per store).
     "ALTER TABLE vendors ADD COLUMN page_builder_enabled INTEGER DEFAULT 0",
     "ALTER TABLE vendors ADD COLUMN page_layout TEXT",
+    // 1.33.0: the gift's receiver picks size and colour from the gift link.
+    "ALTER TABLE orders ADD COLUMN gift_recipient_chooses INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN gift_chosen_at TEXT",
   ];
   statements.forEach((sql) => {
     try {

@@ -241,6 +241,11 @@ function GiftCard({ gift }) {
   return (
     <div className="card subtle mt-sm" style={{ borderInlineStart: '4px solid var(--brand, #9255C8)' }}>
       <p className="eyebrow row gap-xs"><Gift size={14} /> {t("This order is a gift")}</p>
+      {gift.waitingForChoice ? (
+        <p className="pill amber mt-sm">{t("Waiting for the receiver to choose size and colour. Don't prepare it yet: you'll get a notification.")}</p>
+      ) : gift.recipientChooses ? (
+        <p className="pill success mt-sm">{t("The receiver chose the size and colour (shown in the items).")}</p>
+      ) : null}
       <div className="contact-list mt-sm">
         <span className="small-text"><strong>{t("Deliver to:")}</strong> {gift.recipientName}</span>
         {gift.recipientPhone ? (
