@@ -233,3 +233,44 @@ test('receiver picks: stores wait, the page asks, the pick is checked and saved 
   assert.strictEqual((await call('GET', `/gifts/${token}`)).body.gift.needsChoice, false);
   assert.strictEqual((await call('PATCH', '/orders/g-pick/status', vendorA, { status: 'processing' })).status, 200);
 });
+
+// 1.33.0: "You received a gift" reaches whoever signs in with that mobile, even later.
+test('gift to your own number: you are told too', async () => {
+  await call('POST', '/orders', buyer, order('g-self', { recipientName: 'Me', recipientPhone: '+968 9000 0000' }));
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-self'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-self');
+  assert.ok(db.get("SELECT id FROM notifications WHERE dedupe_key = 'gift-received:g-self:u-buyer'"));
+});
+
+test('added the mobile later, or signed in later: told once', async () => {
+  await call('POST', '/orders', buyer, order('g-late', { recipientName: 'Huda', recipientPhone: '9555 1234' }));
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-late'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-late');
+  const key = "SELECT COUNT(*) AS n FROM notifications WHERE dedupe_key = 'gift-received:g-late:u-stranger'";
+  assert.strictEqual(db.get(key).n, 0);
+
+  const me = await call('PATCH', '/auth/me', stranger, { phone: '9555 1234', name: 'Huda' });
+  assert.strictEqual(me.status, 200);
+  assert.strictEqual(me.body.user.phone, '9555 1234');
+  assert.strictEqual(db.get(key).n, 1);
+  // Signing in on another phone later does not repeat it.
+  assert.strictEqual((await call('POST', '/notifications/devices', stranger, { token: 'tok-huda', platform: 'ios' })).status, 201);
+  assert.strictEqual(db.get(key).n, 1);
+  assert.strictEqual((await call('GET', '/gifts/received', stranger)).body.gifts.length, 1);
+
+  // A store login can't use it.
+  assert.strictEqual((await call('PATCH', '/auth/me', vendorA, { phone: '9555 1234' })).status, 403);
+  assert.strictEqual((await call('PATCH', '/auth/me', stranger, { phone: 'abc' })).status, 400);
+});
+
+test('signs in with that mobile already saved: told when the phone registers for push', async () => {
+  db.run("INSERT INTO users (id, email, password_hash, role, phone, created_at) VALUES ('u-noor', 'n@t.dev', 'x', 'customer', '+96897771234', ?)", [new Date().toISOString()]);
+  await call('POST', '/orders', buyer, order('g-noor', { recipientName: 'Noor', recipientPhone: '97771234' }));
+  db.run("DELETE FROM users WHERE id = 'u-noor'"); // not signed up yet when it is paid
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-noor'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-noor');
+  db.run("INSERT INTO users (id, email, password_hash, role, phone, created_at) VALUES ('u-noor', 'n@t.dev', 'x', 'customer', '9777 1234', ?)", [new Date().toISOString()]);
+  const noor = signToken({ id: 'u-noor', role: 'customer' });
+  await call('POST', '/notifications/devices', noor, { token: 'tok-noor', platform: 'android' });
+  assert.ok(db.get("SELECT id FROM notifications WHERE dedupe_key = 'gift-received:g-noor:u-noor'"));
+});

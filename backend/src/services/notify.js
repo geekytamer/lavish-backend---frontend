@@ -230,6 +230,42 @@ function customersWithPhone(db, phone) {
     .map((u) => u.id);
 }
 
+/** "You received a gift" on one account's phones (once per gift and account). */
+function tellGiftReceiver(db, order, userId, received = null) {
+  if (!texts.isOn(db, 'gift_received', 'app')) return null;
+  const sender = order.gift_sender_name || '';
+  const note = order.gift_message ? ` “${order.gift_message}”` : '';
+  const words = received || texts.render(db, 'gift_received', {
+    en: { sender: sender || 'Someone', gift_message: note },
+    ar: { sender: sender || 'شخص عزيز', gift_message: note },
+  });
+  return create(db, {
+    audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
+    ...words,
+    data: { giftToken: order.gift_token },
+  });
+}
+
+/**
+ * 1.33.0: gifts sent to this account's mobile before the person had the app,
+ * had signed in, or had added that number. Called when a phone signs up for
+ * push and when the account's mobile changes. Only paid gifts from the last
+ * 30 days that are not delivered or cancelled; each is told once.
+ */
+function catchUpGifts(db, userId) {
+  const user = db.get("SELECT phone FROM users WHERE id = ? AND role = 'customer'", [userId]);
+  const phone = normalizePhone(user?.phone);
+  if (!phone) return 0;
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const orders = db.all(
+    `SELECT * FROM orders WHERE is_gift = 1 AND payment_status = 'paid' AND gift_recipient_phone = ?
+        AND COALESCE(status, '') NOT IN ('delivered', 'completed', 'cancelled', 'refunded')
+        AND COALESCE(paid_at, created_at) >= ?`,
+    [phone, since],
+  );
+  return orders.filter((o) => tellGiftReceiver(db, o, userId)).length;
+}
+
 /**
  * A paid gift: tell the recipient once (WhatsApp from the Lavish Look number,
  * plus the app if they have an account with that mobile), then tell the buyer
@@ -251,13 +287,10 @@ async function giftPaid(db, order) {
     ar: { sender: sender || 'شخص عزيز', gift_message: note },
   });
 
+  // Everyone signed in to the app with that mobile, the buyer too when they
+  // sent it to their own number (1.33.0: before, the buyer was left out).
   customersWithPhone(db, order.gift_recipient_phone)
-    .filter((userId) => userId !== order.user_id && texts.isOn(db, 'gift_received', 'app'))
-    .forEach((userId) => create(db, {
-      audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
-      ...received,
-      data: { giftToken: order.gift_token },
-    }));
+    .forEach((userId) => tellGiftReceiver(db, order, userId, received));
 
   // WhatsApp is off for now (owner, 2026-12-12): the buyer shares the link.
   const result = !texts.isOn(db, 'gift_received', 'whatsapp') ? { status: 'off' } : await whatsapp.sendGift({
@@ -520,6 +553,7 @@ module.exports = {
   orderPaid,
   giftChosen,
   giftPaid,
+  catchUpGifts,
   customersWithPhone,
   orderStepChanged,
   payoutReminders,

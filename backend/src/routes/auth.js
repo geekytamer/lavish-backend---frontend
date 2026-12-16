@@ -10,6 +10,7 @@ const mailer = require('../services/email');
 const loginCodes = require('../lib/loginCodes');
 const { passwordProblem } = require('../lib/passwords');
 const { revokeSessions } = require('../middleware/auth');
+const notify = require('../services/notify');
 
 const router = express.Router();
 
@@ -161,6 +162,20 @@ router.get('/me', requireAuth(), v.handle(async (req, res) => {
     user.vendor = vendor || null;
   }
   res.json({ user });
+}));
+
+// 1.33.0: a customer adds or changes their name and mobile (gifts sent to
+// that mobile then show in the app, with a notification).
+router.patch('/me', requireAuth(['customer']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const body = req.body || {};
+  const row = db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
+  if (!row) return res.status(404).json({ error: 'Not found' });
+  const name = 'name' in body ? (v.text('name', body.name, 100) || null) : row.name;
+  const phone = 'phone' in body ? (v.phone('phone', body.phone) || null) : row.phone;
+  db.run('UPDATE users SET name = ?, phone = ? WHERE id = ?', [name, phone, row.id]);
+  if (phone && phone !== row.phone) notify.catchUpGifts(db, row.id);
+  res.json({ user: publicUser(db.get('SELECT * FROM users WHERE id = ?', [row.id])) });
 }));
 
 router.post('/change-password', requireAuth(), v.handle(async (req, res) => {

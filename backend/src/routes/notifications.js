@@ -72,6 +72,10 @@ router.post('/devices', requireAuth(), v.handle(async (req, res) => {
        lang = excluded.lang, updated_at = excluded.updated_at`,
     [token, req.user.id, platform, lang, new Date().toISOString()],
   );
+  // 1.33.0: gifts sent to this mobile before this phone signed in.
+  if (req.user.role === 'customer') {
+    try { notify.catchUpGifts(req.app.locals.db, req.user.id); } catch (e) { console.error('Gift catch-up failed', e?.message || e); }
+  }
   res.status(201).json({ ok: true, pushEnabled: push.pushEnabled() });
 }));
 
