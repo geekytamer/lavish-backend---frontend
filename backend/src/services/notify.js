@@ -283,7 +283,7 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
 }
 
 /**
- * 1.33.0: a delivery step from the driver link (or the store). Picked up and
+ * 1.34.0: a delivery step from the driver link (or the store). Picked up and
  * Delivered reuse the order step messages (when the order lines moved); On
  * the way and Couldn't deliver have their own. The store's bell hears about
  * what the driver did.

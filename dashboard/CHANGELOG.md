@@ -1,7 +1,7 @@
 # Dashboard changelog
 
-## 1.33.0 (2026-12-16)
-Needs backend 1.33.0.
+## 1.34.0 (2026-12-16)
+Needs backend 1.34.0.
 - **Delivery inside each order.** Open an order: a new **Delivery** box. When the parcel is ready press **"Ready · make delivery link"**, pick who takes it (one of your delivery companies, your own driver, or another company), and the private driver link is made and copied. Send it with **Send by WhatsApp**, or **Print slip** (a small label for the parcel with a QR code the driver scans).
 - The box then shows the step (Ready, Picked up, On the way, Delivered, Couldn't deliver), the driver and phone, the expected time, the customer's note to the driver, the driver's **live location on a map** while it is shared, the **delivery photos**, and the history. Buttons: **New link** (the old one stops), **Stop link**, **Stop delivery**, and **Update the step myself** for drivers who don't use the link.
 - Optional **delivery code** switch: the customer gets 4 numbers in the app and gives them to the driver at the door. Your last choice is remembered.

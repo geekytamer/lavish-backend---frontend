@@ -1537,7 +1537,7 @@ export default {
   "{0} can now design its store Home page (menu: Store Home page).": "يمكن لـ {0} الآن تصميم الصفحة الرئيسية لمتجره (القائمة: الصفحة الرئيسية للمتجر).",
   "Off by default. When on, shoppers open this store on its own Home page (designed by the store) with a Collection tab for all products.": "مغلق افتراضياً. عند التفعيل يفتح المتسوقون هذا المتجر على صفحته الرئيسية (من تصميم المتجر) مع تبويب «التشكيلة» لكل المنتجات.",
   "Design your Home page in the app from Store Home page in the menu.": "صمّم صفحتك الرئيسية في التطبيق من «الصفحة الرئيسية للمتجر» في القائمة.",
-  // 1.33.0 delivery tracking
+  // 1.34.0 delivery tracking
   "Ready": "جاهز",
   "Picked up": "تم الاستلام من المتجر",
   "Couldn't deliver": "تعذّر التوصيل",

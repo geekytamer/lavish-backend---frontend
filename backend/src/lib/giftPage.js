@@ -121,7 +121,7 @@ function renderGiftPage(gift, { lang } = {}) {
       <div><b>${h(i.name)}</b>${i.storeName ? `<small>${h(i.storeName)}</small><br/>` : ''}${details ? `<small>${details}</small>` : ''}</div>
     </div>`;
   }).join('');
-  // 1.33.0: each store's parcel with its driver, time, live map and code.
+  // 1.34.0: each store's parcel with its driver, time, live map and code.
   const deliveries = (gift.deliveries || []).map((d) => {
     const lines = [];
     if (d.driverName) lines.push(`${h(t.driver)}: ${h(d.driverName)}`);

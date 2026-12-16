@@ -152,7 +152,7 @@ function createApp() {
     res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang }));
   });
 
-  // 1.33.0: the driver's delivery page (from the store's link or QR slip).
+  // 1.34.0: the driver's delivery page (from the store's link or QR slip).
   // The page itself loads its parcel from /api/driver/<code>; this only
   // serves the page, so a wrong code shows the same page with an error.
   app.get('/d/:token', (req, res) => {
@@ -219,7 +219,7 @@ async function start() {
     setTimeout(check, 15000);
     setInterval(check, config.reminderCheckMinutes * 60000).unref();
   }
-  // 1.33.0: live delivery locations stop by themselves (6 h, or 10 min silent).
+  // 1.34.0: live delivery locations stop by themselves (6 h, or 10 min silent).
   setInterval(() => {
     try { shipments.stopOldLiveSharing(db); } catch (e) { console.error('Live sharing cleanup failed', e?.message || e); }
   }, 5 * 60000).unref();

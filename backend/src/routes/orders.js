@@ -126,7 +126,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     items = [], shippingAddress = '', customerEmail = '', customerPhone = '', id: clientOrderId, couponCode,
     shippingOption = 'standard',
   } = req.body || {};
-  // 1.33.0: the delivery spot on a map (optional), for the driver's page.
+  // 1.34.0: the delivery spot on a map (optional), for the driver's page.
   const spot = req.body?.deliveryLocation;
   const deliveryLat = spot && typeof spot === 'object' ? v.number('deliveryLocation.lat', spot.lat, { min: -90, max: 90 }) : null;
   const deliveryLng = spot && typeof spot === 'object' ? v.number('deliveryLocation.lng', spot.lng, { min: -180, max: 180 }) : null;

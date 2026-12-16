@@ -1,4 +1,4 @@
-// Delivery tracking (1.33.0) for stores, the admin and customers.
+// Delivery tracking (1.34.0) for stores, the admin and customers.
 //
 // Store / admin (dashboard):
 //   GET    /api/shipments                list (admin: all; store: its own) + numbers for admin

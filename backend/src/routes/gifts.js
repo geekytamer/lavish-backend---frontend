@@ -52,7 +52,7 @@ function serializeGift(db, order, req) {
     statusLabelAr: step.ar,
     sentAt: order.paid_at || order.created_at,
     stores: [...new Set(items.map((i) => i.vendor_name).filter(Boolean))],
-    // 1.33.0: each store's parcel as the receiver follows it (no prices, no links).
+    // 1.34.0: each store's parcel as the receiver follows it (no prices, no links).
     deliveries: shipments.forOrder(db, order.id)
       .filter((s) => s.status !== 'cancelled')
       .map((s) => ({

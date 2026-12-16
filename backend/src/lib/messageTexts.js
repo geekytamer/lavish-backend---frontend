@@ -73,7 +73,7 @@ const MESSAGES = [
       ar: `تم إلغاء طلبك رقم {order}${FROM_STORE}.`,
     },
   },
-  // 1.33.0: delivery tracking (driver link). "Picked up" uses order_shipped
+  // 1.34.0: delivery tracking (driver link). "Picked up" uses order_shipped
   // and "Delivered" uses order_delivered above.
   {
     key: 'delivery_on_way',

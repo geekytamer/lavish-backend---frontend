@@ -2,8 +2,8 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.33.0 — 2026-12-16
-For dashboard 1.33.0 and app 2.28.0. New tables are added by themselves; older apps keep working (the order steps they read are still set).
+## 1.34.0 — 2026-12-16
+For dashboard 1.34.0 and app 2.28.0. New tables are added by themselves; older apps keep working (the order steps they read are still set).
 - **Delivery tracking with a driver link.** When a store's parcel is ready it makes a delivery link (`POST /shipments {orderId, companyId | companyName | own, needCode}`) and sends it to the delivery company or driver by WhatsApp, or prints it as a QR code. One link per store per order. Pickup orders and unpaid orders get none.
   - The driver opens **`/d/<code>`** in any phone browser (no app, no sign-in, English and Arabic). It shows the receiver (name, phone, email; for a gift the gift's receiver, never the buyer), the address and map pin, the customer's note and "Paid online, collect nothing". No prices. The driver adds name, phone and company (kept on their phone), picks the arrival time, and moves the parcel: **Picked up → On the way → Delivered**, or **Couldn't deliver** (reason + new time).
   - **Live location** while on the way: sent every 20 s while the page is open; the customer sees only the last point; it stops at Delivered, when turned off, after 10 minutes without news, or 6 hours after pick-up, and is deleted then.

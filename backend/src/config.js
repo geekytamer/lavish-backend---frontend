@@ -49,7 +49,7 @@ const config = {
   whatsappGiftLink: (process.env.WHATSAPP_GIFT_LINK || "button").toLowerCase(),
   // Site that serves /gift/<code> pages. Defaults to PUBLIC_URL, then the API host.
   giftLinkBase: process.env.GIFT_LINK_BASE || "",
-  // 1.33.0: site that serves the driver's /d/<code> delivery pages. Defaults
+  // 1.34.0: site that serves the driver's /d/<code> delivery pages. Defaults
   // to GIFT_LINK_BASE, then PUBLIC_URL, then the API host.
   deliveryLinkBase: process.env.DELIVERY_LINK_BASE || "",
   // Payout reminders are checked on this interval (minutes). 0 = off.

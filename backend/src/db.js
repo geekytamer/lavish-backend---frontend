@@ -251,7 +251,7 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
-  // --- 1.33.0: delivery tracking with a driver link ---
+  // --- 1.34.0: delivery tracking with a driver link ---
   // One shipment per store per order (its parcel). `token` is the driver's
   // secret link; stopping or renewing the link changes it.
   db.run(`
@@ -656,7 +656,7 @@ function ensureColumns() {
     // 1.24.0: the store designs its own page in the app (admin turns it on per store).
     "ALTER TABLE vendors ADD COLUMN page_builder_enabled INTEGER DEFAULT 0",
     "ALTER TABLE vendors ADD COLUMN page_layout TEXT",
-    // 1.33.0: delivery tracking. Delivery code asked at the door (store's
+    // 1.34.0: delivery tracking. Delivery code asked at the door (store's
     // default for new links); the delivery spot on a map when the app sends it.
     "ALTER TABLE vendors ADD COLUMN delivery_code_on INTEGER DEFAULT 0",
     "ALTER TABLE orders ADD COLUMN delivery_lat REAL",

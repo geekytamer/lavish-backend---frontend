@@ -1,4 +1,4 @@
-// Delivery tracking (dashboard 1.33.0): words, links and the printed slip.
+// Delivery tracking (dashboard 1.34.0): words, links and the printed slip.
 import { t, getLang } from '../i18n/index.js';
 import { shortId } from './formatters.jsx';
 
