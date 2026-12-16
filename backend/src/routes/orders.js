@@ -8,6 +8,7 @@ const { overallStatus, label } = require('../lib/orderStatus');
 const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
 const { parseGift, giftOf } = require('../lib/gift');
+const shipments = require('../lib/shipments');
 
 const router = express.Router();
 
@@ -125,6 +126,10 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     items = [], shippingAddress = '', customerEmail = '', customerPhone = '', id: clientOrderId, couponCode,
     shippingOption = 'standard',
   } = req.body || {};
+  // 1.33.0: the delivery spot on a map (optional), for the driver's page.
+  const spot = req.body?.deliveryLocation;
+  const deliveryLat = spot && typeof spot === 'object' ? v.number('deliveryLocation.lat', spot.lat, { min: -90, max: 90 }) : null;
+  const deliveryLng = spot && typeof spot === 'object' ? v.number('deliveryLocation.lng', spot.lng, { min: -180, max: 180 }) : null;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'Items are required' });
   if (items.length > 50) return res.status(400).json({ error: 'Too many line items' });
   for (const item of items) {
@@ -292,13 +297,14 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         `INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at,
                              coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
                              is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
-                             gift_hide_prices, gift_lang, gift_token, fulfillment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             gift_hide_prices, gift_lang, gift_token, fulfillment, delivery_lat, delivery_lng)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
           now, appliedCoupon, discountAmount, shippingFee, taxAmount, perStore ? 'per_store' : shippingOption, user?.id || null,
           gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
           gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null,
-          JSON.stringify(fulfillment)],
+          JSON.stringify(fulfillment), deliveryLat != null && deliveryLng != null ? deliveryLat : null,
+          deliveryLat != null && deliveryLng != null ? deliveryLng : null],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
@@ -433,6 +439,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     return res.json({
       order: {
         ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
+        shipments: shipments.forOrder(db, orderRow.id).map((s) => shipments.serialize(db, s, { view: 'store', req })),
       },
     });
   }
@@ -443,10 +450,14 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     // A gift's private link stays with the buyer.
     const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, fulfillment: _f, ...own } = orderRow;
     const mine = fulfillmentOf(orderRow)[user.vendorId];
-    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items, vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
+    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items, vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId), shipments: shipments.forOrder(db, orderRow.id, user.vendorId).map((s) => shipments.serialize(db, s, { view: 'store', req })) } });
   }
   items = items.map(customerItem);
-  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id) } });
+  // The customer never gets the driver links, only the delivery itself.
+  const customerShipments = shipments.forOrder(db, orderRow.id)
+    .filter((s) => s.status !== 'cancelled')
+    .map((s) => shipments.serialize(db, s, { view: 'customer', req }));
+  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id), shipments: customerShipments } });
 }));
 
 // A store moves its part of an order to the next step (an admin can move the

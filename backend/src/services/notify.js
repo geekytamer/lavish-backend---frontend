@@ -282,6 +282,56 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
   // No email to the customer (owner, 2026-12-12): the phone app only.
 }
 
+/**
+ * 1.33.0: a delivery step from the driver link (or the store). Picked up and
+ * Delivered reuse the order step messages (when the order lines moved); On
+ * the way and Couldn't deliver have their own. The store's bell hears about
+ * what the driver did.
+ */
+async function deliveryStep(db, { order, shipment, step, linesChanged, who }) {
+  if (!order || order.payment_status !== 'paid') return;
+  const { label: stepLabel, etaText, reasonLabel } = require('../lib/shipments');
+  if (linesChanged && (step === 'picked_up' || step === 'delivered')) {
+    await orderStepChanged(db, { order, vendorId: shipment.vendor_id, status: step === 'delivered' ? 'delivered' : 'shipped', note: null });
+  }
+  const ref = shortId(order.id);
+  const vendorCount = db.get('SELECT COUNT(DISTINCT vendor_id) AS n FROM order_items WHERE order_id = ?', [order.id])?.n || 1;
+  const store = vendorCount > 1 ? (db.get('SELECT name FROM vendors WHERE id = ?', [shipment.vendor_id])?.name || '') : '';
+  const userId = customerUserId(db, order);
+  const key = step === 'on_the_way' ? 'delivery_on_way' : step === 'failed' ? 'delivery_failed' : null;
+  if (key && userId && texts.isOn(db, key, 'app')) {
+    const reason = (shipment.fail_reason || 'other').split(':')[0];
+    const vals = (lang) => ({
+      order: `#${ref}`,
+      store,
+      from_store: store ? (lang === 'ar' ? ` من ${store}` : ` from ${store}`) : '',
+      driver: shipment.driver_name || (lang === 'ar' ? 'السائق' : 'The driver'),
+      eta: etaText(shipment, lang),
+      reason: reasonLabel(reason, lang),
+    });
+    const msg = texts.render(db, key, { en: vals('en'), ar: vals('ar') });
+    create(db, {
+      audience: 'customer', userId, type: key, title: msg.title, body: msg.body,
+      data: { orderId: order.id, vendorId: shipment.vendor_id, shipmentId: shipment.id, status: step },
+    });
+  }
+  if (who === 'driver' && ['picked_up', 'delivered', 'failed'].includes(step) && texts.isOn(db, 'store_delivery_update', 'app')) {
+    const note = step === 'failed'
+      ? { en: reasonLabel((shipment.fail_reason || 'other').split(':')[0], 'en'), ar: reasonLabel((shipment.fail_reason || 'other').split(':')[0], 'ar') }
+      : step === 'delivered' && shipment.received_by
+        ? { en: `Received by ${shipment.received_by}`, ar: `استلمها ${shipment.received_by}` }
+        : { en: etaText(shipment, 'en'), ar: etaText(shipment, 'ar') };
+    const vals = (lang) => ({
+      order: `#${ref}`, step: stepLabel(step, lang), driver: shipment.driver_name || shipment.company_name || (lang === 'ar' ? 'السائق' : 'Driver'), note: note[lang] || '',
+    });
+    const msg = texts.render(db, 'store_delivery_update', { en: vals('en'), ar: vals('ar') });
+    create(db, {
+      audience: 'vendor', vendorId: shipment.vendor_id, type: 'store_delivery_update', title: msg.title, body: msg.body,
+      data: { orderId: order.id, shipmentId: shipment.id, status: step },
+    });
+  }
+}
+
 function vendorEmails(db, vendorId) {
   const vendor = db.get('SELECT name, email FROM vendors WHERE id = ?', [vendorId]) || {};
   const users = db.all("SELECT email FROM users WHERE vendor_id = ? AND role = 'vendor' AND COALESCE(status, 'active') != 'disabled'", [vendorId]);
@@ -493,6 +543,7 @@ module.exports = {
   giftPaid,
   customersWithPhone,
   orderStepChanged,
+  deliveryStep,
   payoutReminders,
   payoutPaid,
   broadcast,

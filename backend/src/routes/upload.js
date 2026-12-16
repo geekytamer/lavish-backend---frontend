@@ -57,3 +57,4 @@ router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
 });
 
 module.exports = router;
+module.exports.sniffImageType = sniffImageType;

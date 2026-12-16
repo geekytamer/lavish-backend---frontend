@@ -251,6 +251,65 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
+  // --- 1.33.0: delivery tracking with a driver link ---
+  // One shipment per store per order (its parcel). `token` is the driver's
+  // secret link; stopping or renewing the link changes it.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS shipments (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      vendor_id TEXT NOT NULL,
+      token TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'ready',
+      company_id TEXT,
+      company_name TEXT,
+      driver_name TEXT,
+      driver_phone TEXT,
+      eta_from TEXT,
+      eta_to TEXT,
+      fail_reason TEXT,
+      customer_note TEXT,
+      live_on INTEGER DEFAULT 0,
+      last_lat REAL,
+      last_lng REAL,
+      last_at TEXT,
+      photos TEXT,
+      received_by TEXT,
+      need_code INTEGER DEFAULT 0,
+      code TEXT,
+      code_tries INTEGER DEFAULT 0,
+      code_locked_until TEXT,
+      picked_up_at TEXT,
+      delivered_at TEXT,
+      ends_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS shipment_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      shipment_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      note TEXT,
+      by_role TEXT,
+      by_name TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+  // Delivery companies: a store's own (vendor_id set) or shared by the admin
+  // with every store (vendor_id NULL).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS delivery_companies (
+      id TEXT PRIMARY KEY,
+      vendor_id TEXT,
+      name TEXT NOT NULL,
+      phone TEXT,
+      whatsapp TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
   ensureColumns();
   fillArabicNames();
   ensureIndexes();
@@ -276,6 +335,10 @@ function ensureIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_orders_gift_phone ON orders(gift_recipient_phone) WHERE is_gift = 1',
     'CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id)',
     'CREATE INDEX IF NOT EXISTS idx_status_history_order ON order_status_history(order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_shipments_order ON shipments(order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_shipments_vendor ON shipments(vendor_id, status)',
+    'CREATE INDEX IF NOT EXISTS idx_shipment_events_shipment ON shipment_events(shipment_id)',
+    'CREATE INDEX IF NOT EXISTS idx_delivery_companies_vendor ON delivery_companies(vendor_id)',
   ];
   statements.forEach((sql) => {
     try {
@@ -593,6 +656,11 @@ function ensureColumns() {
     // 1.24.0: the store designs its own page in the app (admin turns it on per store).
     "ALTER TABLE vendors ADD COLUMN page_builder_enabled INTEGER DEFAULT 0",
     "ALTER TABLE vendors ADD COLUMN page_layout TEXT",
+    // 1.33.0: delivery tracking. Delivery code asked at the door (store's
+    // default for new links); the delivery spot on a map when the app sends it.
+    "ALTER TABLE vendors ADD COLUMN delivery_code_on INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN delivery_lat REAL",
+    "ALTER TABLE orders ADD COLUMN delivery_lng REAL",
   ];
   statements.forEach((sql) => {
     try {

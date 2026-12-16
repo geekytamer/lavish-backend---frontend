@@ -73,6 +73,38 @@ const MESSAGES = [
       ar: `تم إلغاء طلبك رقم {order}${FROM_STORE}.`,
     },
   },
+  // 1.33.0: delivery tracking (driver link). "Picked up" uses order_shipped
+  // and "Delivered" uses order_delivered above.
+  {
+    key: 'delivery_on_way',
+    who: 'customer',
+    vars: ['order', 'from_store', 'store', 'driver', 'eta'],
+    title: { en: 'Your order is coming now', ar: 'طلبك قادم الآن' },
+    body: {
+      en: `{driver} is on the way with your order {order}${FROM_STORE}. {eta}`,
+      ar: `{driver} في الطريق إليك بطلبك رقم {order}${FROM_STORE}. {eta}`,
+    },
+  },
+  {
+    key: 'delivery_failed',
+    who: 'customer',
+    vars: ['order', 'from_store', 'store', 'reason', 'eta'],
+    title: { en: "We couldn't deliver your order", ar: 'ما قدرنا نوصل طلبك' },
+    body: {
+      en: `Your order {order}${FROM_STORE} wasn't delivered: {reason}. {eta}`,
+      ar: `ما تم توصيل طلبك رقم {order}${FROM_STORE}: {reason}. {eta}`,
+    },
+  },
+  {
+    key: 'store_delivery_update',
+    who: 'store',
+    vars: ['order', 'step', 'driver', 'note'],
+    title: { en: 'Delivery {order}: {step}', ar: 'التوصيل {order}: {step}' },
+    body: {
+      en: '{driver} · {note}',
+      ar: '{driver} · {note}',
+    },
+  },
   {
     key: 'gift_received',
     who: 'customer',

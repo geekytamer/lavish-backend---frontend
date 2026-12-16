@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.33.0 (2026-12-16)
+Needs backend 1.33.0.
+- **Delivery inside each order.** Open an order: a new **Delivery** box. When the parcel is ready press **"Ready · make delivery link"**, pick who takes it (one of your delivery companies, your own driver, or another company), and the private driver link is made and copied. Send it with **Send by WhatsApp**, or **Print slip** (a small label for the parcel with a QR code the driver scans).
+- The box then shows the step (Ready, Picked up, On the way, Delivered, Couldn't deliver), the driver and phone, the expected time, the customer's note to the driver, the driver's **live location on a map** while it is shared, the **delivery photos**, and the history. Buttons: **New link** (the old one stops), **Stop link**, **Stop delivery**, and **Update the step myself** for drivers who don't use the link.
+- Optional **delivery code** switch: the customer gets 4 numbers in the app and gives them to the driver at the door. Your last choice is remembered.
+- **New page "Deliveries"** (stores and admin): every parcel on its way, late ones first, with filters (On the way, Late, Couldn't deliver, Delivered, All) and search. The admin also sees numbers (on the way, late, delivered today, average time), a live map of drivers sharing their location, and the **shared delivery companies** every store can pick, with how many each delivered and how often on time.
+- **New store page "Delivery companies"**: save the offices and drivers you use, with phone and WhatsApp.
+- **Messages:** words for the 3 new notifications (driver on the way, couldn't deliver, delivery update to the store).
+- Maps use OpenStreetMap (free, no key). The map and QR code load only when needed.
+
 ## 1.30.0 (2026-12-13)
 Works with backend 1.28.0 or newer (1.30.0 lets phones keep photos instead of downloading them again).
 - **Full HD pictures everywhere.** Every picture you crop (banners, store covers, categories, Store Home page banners, phone widget banner) now keeps all its pixels: it is never made smaller unless it is bigger than 2560 px on its long side (that is above Full HD, 1920 px). Before, a very big crop could be refused by the server for being over 5MB; now it is scaled to 2560 px instead.
