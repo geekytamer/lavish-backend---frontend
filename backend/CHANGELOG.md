@@ -2,6 +2,20 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.34.0 — 2026-12-16
+For dashboard 1.34.0 and app 2.28.0. New tables are added by themselves; older apps keep working (the order steps they read are still set).
+- **Delivery tracking with a driver link.** When a store's parcel is ready it makes a delivery link (`POST /shipments {orderId, companyId | companyName | own, needCode}`) and sends it to the delivery company or driver by WhatsApp, or prints it as a QR code. One link per store per order. Pickup orders and unpaid orders get none.
+  - The driver opens **`/d/<code>`** in any phone browser (no app, no sign-in, English and Arabic). It shows the receiver (name, phone, email; for a gift the gift's receiver, never the buyer), the address and map pin, the customer's note and "Paid online, collect nothing". No prices. The driver adds name, phone and company (kept on their phone), picks the arrival time, and moves the parcel: **Picked up → On the way → Delivered**, or **Couldn't deliver** (reason + new time).
+  - **Live location** while on the way: sent every 20 s while the page is open; the customer sees only the last point; it stops at Delivered, when turned off, after 10 minutes without news, or 6 hours after pick-up, and is deleted then.
+  - **Delivered needs a photo** (up to 3, made smaller on the phone first) and the receiver's name. With the store's **delivery code** on, the driver also types the 4 numbers the customer sees in the app (5 wrong tries lock it for 15 minutes).
+  - The order lines still get the old steps for older apps: Ready = Preparing, Picked up / On the way / Couldn't deliver = With delivery, Delivered = Delivered.
+  - **Safety:** the code in the link is 32 random characters. An address that tries 20 unknown links in 10 minutes is blocked for 10 minutes; each link is rate limited. A link reaches only its own parcel, ends 2 days after delivery, and the store or admin can stop it or make a new one (the old one stops). Pages are `noindex`.
+- **Customers manage the delivery in the app** (owner, 2026-12-16: no link for the buyer): `GET /orders/:id` now has `shipments` (step, driver, time, live location, delivery code, photos, history, never the link). `GET /shipments/:id/track` for the live map, `PATCH /shipments/:id/customer {etaFrom, etaTo, note}` to change the time or leave a note for the driver. New optional `deliveryLocation: {lat, lng}` on `POST /orders` puts a pin on the driver's map.
+- **Gift page** (`/gift/<code>`) shows each parcel's step, driver, time, live map link and delivery code to the gift's receiver.
+- **Messages:** new `delivery_on_way` and `delivery_failed` to customers (phone app), and `store_delivery_update` to the store's bell when the driver picks up, delivers or can't deliver. Words are editable in the dashboard "Messages".
+- **Dashboard API:** `GET /shipments?status=open|late|failed|delivered|all&q=` (store: its own; admin: all, plus `stats` and `companies`), `GET/PATCH /shipments/:id`, `POST /shipments/:id/link`, `/stop-link`, `/cancel`. Delivery companies: `GET/POST /delivery-companies`, `PATCH/DELETE /delivery-companies/:id` (a store's own, or shared by the admin with every store).
+- New env (optional): `DELIVERY_LINK_BASE`, the site that serves `/d/<code>` (default `GIFT_LINK_BASE`, then `PUBLIC_URL`).
+
 ## 1.30.0 — 2026-12-13
 For dashboard 1.30.0 and app 2.22.0. No database changes; older apps keep working.
 - **Uploaded photos are kept by phones and browsers** (`Cache-Control: public, max-age=31536000, immutable` on `/uploads`). Every upload has a new unique name and is never changed, so the app and dashboard don't download the same full-size photo again. Photos themselves are stored exactly as uploaded (the server never shrinks or re-saves them).

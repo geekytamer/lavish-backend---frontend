@@ -22,6 +22,10 @@ const TEXT = {
     footer: 'Lavish Look · Omani fashion brands',
     notFoundTitle: 'Gift not found',
     notFound: 'This gift link is not available. Please check the link in your WhatsApp message.',
+    driver: 'Driver',
+    code: 'Delivery code: give it to the driver at the door',
+    liveMap: 'See the driver on the map',
+    receivedBy: (n) => `Received by ${n}`,
   },
   ar: {
     dir: 'rtl',
@@ -40,6 +44,10 @@ const TEXT = {
     footer: 'لافيش لوك · أزياء عُمانية',
     notFoundTitle: 'الهدية غير موجودة',
     notFound: 'رابط الهدية غير متاح. يرجى التحقق من الرابط في رسالة واتساب.',
+    driver: 'السائق',
+    code: 'رمز التسليم: أعطه للسائق عند الباب',
+    liveMap: 'شوف السائق على الخريطة',
+    receivedBy: (n) => `استلمها ${n}`,
   },
 };
 
@@ -72,6 +80,10 @@ const STYLE = `
   .btn { display:block; text-align:center; text-decoration:none; font-weight:700; letter-spacing:.04em; border-radius:2px; padding:15px 18px; margin-top:14px; }
   .primary { background:var(--ink); color:var(--ivory); }
   .ghost { background:transparent; color:var(--ink); border:1px solid var(--ink); }
+  .del + .del { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+  .del small { color:var(--muted); display:block; margin-top:4px; }
+  .code { font-size:26px; font-weight:700; letter-spacing:6px; direction:ltr; display:inline-block; margin-top:6px; }
+  .del a { color:var(--ink); font-weight:600; }
   footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; letter-spacing:.04em; }
 `;
 
@@ -109,6 +121,20 @@ function renderGiftPage(gift, { lang } = {}) {
       <div><b>${h(i.name)}</b>${i.storeName ? `<small>${h(i.storeName)}</small><br/>` : ''}${details ? `<small>${details}</small>` : ''}</div>
     </div>`;
   }).join('');
+  // 1.34.0: each store's parcel with its driver, time, live map and code.
+  const deliveries = (gift.deliveries || []).map((d) => {
+    const lines = [];
+    if (d.driverName) lines.push(`${h(t.driver)}: ${h(d.driverName)}`);
+    const eta = l === 'ar' ? d.etaTextAr : d.etaText;
+    if (eta && d.status !== 'delivered') lines.push(h(eta));
+    if (d.status === 'delivered' && d.receivedBy) lines.push(h(t.receivedBy(d.receivedBy)));
+    const map = d.live ? `<small><a href="https://www.openstreetmap.org/?mlat=${Number(d.live.lat)}&mlon=${Number(d.live.lng)}#map=16/${Number(d.live.lat)}/${Number(d.live.lng)}" target="_blank" rel="noopener">${h(t.liveMap)}</a></small>` : '';
+    const code = d.code ? `<small>${h(t.code)}</small><span class="code">${h(d.code)}</span>` : '';
+    return `<div class="del">
+      <span class="status">${h(l === 'ar' ? d.labelAr : d.label)}</span>${d.storeName && gift.stores.length > 1 ? ` <small style="display:inline">${h(d.storeName)}</small>` : ''}
+      ${lines.map((x) => `<small>${x}</small>`).join('')}${map}${code}
+    </div>`;
+  }).join('');
   const body = `
     <section class="hero">
       <div class="box">🎁</div>
@@ -118,7 +144,7 @@ function renderGiftPage(gift, { lang } = {}) {
     ${gift.message ? `<section class="card"><div class="note" dir="auto">${h(gift.message)}</div></section>` : ''}
     <section class="card">
       <div class="label">${h(t.status)}</div>
-      <span class="status">${h(l === 'ar' ? gift.statusLabelAr : gift.statusLabel)}</span>
+      ${deliveries || `<span class="status">${h(l === 'ar' ? gift.statusLabelAr : gift.statusLabel)}</span>`}
     </section>
     <section class="card">
       <div class="label">${h(t.pieces)}</div>

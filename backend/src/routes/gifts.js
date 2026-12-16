@@ -11,6 +11,7 @@ const { normalizePhone, giftLink } = require('../lib/gift');
 const { createLimiter } = require('../lib/rateLimit');
 const { clientIp } = require('../lib/adGuard');
 const v = require('../lib/validate');
+const shipments = require('../lib/shipments');
 
 const router = express.Router();
 const lookupLimiter = createLimiter({ windowMs: 60000, max: 60 });
@@ -51,6 +52,15 @@ function serializeGift(db, order, req) {
     statusLabelAr: step.ar,
     sentAt: order.paid_at || order.created_at,
     stores: [...new Set(items.map((i) => i.vendor_name).filter(Boolean))],
+    // 1.34.0: each store's parcel as the receiver follows it (no prices, no links).
+    deliveries: shipments.forOrder(db, order.id)
+      .filter((s) => s.status !== 'cancelled')
+      .map((s) => ({
+        ...shipments.serialize(db, s, { view: 'gift', req }),
+        storeName: items.find((i) => i.vendor_id === s.vendor_id)?.vendor_name || null,
+        etaText: shipments.etaText(s, 'en') || null,
+        etaTextAr: shipments.etaText(s, 'ar') || null,
+      })),
     items: items.map((i) => ({
       productId: i.product_id,
       name: i.product_name || '',
