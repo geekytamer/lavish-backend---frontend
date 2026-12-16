@@ -24,7 +24,7 @@ const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
 const whatsapp = require('./whatsapp');
-const { normalizePhone, giftLink } = require('../lib/gift');
+const { normalizePhone, giftLink, waitingForChoice } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
 const { statement, periodBounds, omanDay } = require('../lib/payouts');
@@ -138,6 +138,29 @@ async function orderPaid(db, orderId) {
     });
   }
 
+  create(db, {
+    audience: 'admin', type: 'new_order', dedupeKey: `new-order:${order.id}:admin`,
+    title: { en: `New order #${ref}`, ar: `طلب جديد #${ref}` },
+    body: {
+      en: `${omr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join(', ')}`,
+      ar: `${omrAr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join('، ')}`,
+    },
+    data: { orderId: order.id },
+  });
+
+  await giftPaid(db, order).catch(logError('Gift message'));
+
+  // A gift whose receiver picks size and colour: stores hear once they have
+  // picked (1.33.0, giftChosen), so nobody prepares the wrong size.
+  if (waitingForChoice(order)) return;
+  await tellStores(db, order, items);
+}
+
+/** Every store in a paid order: "New order" in the dashboard and by email. */
+async function tellStores(db, order, items) {
+  const ref = shortId(order.id);
+  const vendorIds = [...new Set(items.map((i) => i.vendor_id))];
+  const vendors = Object.fromEntries(vendorIds.map((vId) => [vId, db.get('SELECT id, name, email FROM vendors WHERE id = ?', [vId]) || { id: vId, name: vId }]));
   vendorIds.forEach((vId) => {
     const mine = items.filter((i) => i.vendor_id === vId);
     const count = mine.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
@@ -162,18 +185,6 @@ async function orderPaid(db, orderId) {
     }
   });
 
-  create(db, {
-    audience: 'admin', type: 'new_order', dedupeKey: `new-order:${order.id}:admin`,
-    title: { en: `New order #${ref}`, ar: `طلب جديد #${ref}` },
-    body: {
-      en: `${omr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join(', ')}`,
-      ar: `${omrAr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join('، ')}`,
-    },
-    data: { orderId: order.id },
-  });
-
-  await giftPaid(db, order).catch(logError('Gift message'));
-
   // Customers get no email (owner, 2026-12-12): only the phone app.
   if (!texts.isOn(db, 'store_new_order', 'email')) return;
   let how = {};
@@ -189,6 +200,23 @@ async function orderPaid(db, orderId) {
     await email.sendSaleNotification({
       vendorEmail: vendors[vId].email, orderId: order.id, items: items.filter((i) => i.vendor_id === vId), texts: mail,
       fulfillment: how[vId] === 'pickup' ? 'pickup' : 'delivery',
+    });
+  }
+}
+
+/** The gift's receiver picked size and colour: now the stores can prepare it. */
+async function giftChosen(db, orderId) {
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order || order.payment_status !== 'paid') return;
+  await tellStores(db, order, orderItemsWithNames(db, orderId));
+  const buyerId = customerUserId(db, order);
+  if (buyerId) {
+    const name = order.gift_recipient_name || '';
+    create(db, {
+      audience: 'customer', userId: buyerId, type: 'gift_chosen', dedupeKey: `gift-chosen:${order.id}`,
+      title: { en: `${name} chose the size 🎁`, ar: 'تم اختيار المقاس للهدية 🎁' },
+      body: { en: 'The store is preparing your gift now.', ar: 'المتجر يجهّز هديتك الآن.' },
+      data: { orderId: order.id },
     });
   }
 }
@@ -490,6 +518,7 @@ module.exports = {
   serialize,
   customerUserId,
   orderPaid,
+  giftChosen,
   giftPaid,
   customersWithPhone,
   orderStepChanged,

@@ -25,6 +25,7 @@ const userRoutes = require('./routes/users');
 const notificationRoutes = require('./routes/notifications');
 const giftRoutes = require('./routes/gifts');
 const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
+const { clientIp } = require('./lib/adGuard');
 const whatsapp = require('./services/whatsapp');
 const notify = require('./services/notify');
 const push = require('./services/push');
@@ -142,7 +143,31 @@ function createApp() {
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.set('Cache-Control', 'no-store');
     if (!order) return res.status(404).send(renderGiftNotFound(lang));
-    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang }));
+    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang, chosen: req.query.chosen === '1' }));
+  });
+  // 1.33.0: the receiver picks size and colour on that page (plain form, no script needed).
+  app.post('/gift/:token/choose', express.urlencoded({ extended: false, limit: '20kb' }), async (req, res, next) => {
+    try {
+      const lang = /^ar\b/i.test(String(req.query.lang || req.get('accept-language') || '')) ? 'ar' : undefined;
+      res.set('Content-Type', 'text/html; charset=utf-8');
+      res.set('Cache-Control', 'no-store');
+      if (!giftRoutes.chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).send('Too many requests');
+      const order = giftRoutes.findGift(db, req.params.token);
+      if (!order) return res.status(404).send(renderGiftNotFound(lang));
+      const ids = new Set(Object.keys(req.body || {}).map((k) => k.replace(/^(size|color)_/, '')));
+      const picks = [...ids].map((id) => ({ id, size: req.body[`size_${id}`], color: req.body[`color_${id}`] }));
+      try {
+        await giftRoutes.chooseGift(db, order, picks);
+      } catch (e) {
+        if (!(e instanceof giftRoutes.ChoiceError)) throw e;
+        const fresh = giftRoutes.findGift(db, req.params.token) || order;
+        return res.status(400).send(renderGiftPage(giftRoutes.serializeGift(db, fresh, req), { lang, error: e.message, errorCode: e.code }));
+      }
+      const back = `/gift/${encodeURIComponent(req.params.token)}?chosen=1${lang === 'ar' ? '&lang=ar' : ''}`;
+      res.redirect(303, back);
+    } catch (e) {
+      next(e);
+    }
   });
 
   // Simple landing/fallback so deep link redirects have a page to land on

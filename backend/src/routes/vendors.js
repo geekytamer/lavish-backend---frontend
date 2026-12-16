@@ -333,7 +333,7 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
     `SELECT oi.*,
             o.customer_email, o.customer_phone, o.shipping_address, o.created_at,
             o.status as order_status, o.payment_status, o.total as order_total,
-            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices,
+            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices, o.gift_recipient_chooses, o.gift_chosen_at,
             p.name as product_name, p.sku as product_sku, p.description as product_description, p.image_url as product_image_url
        FROM order_items oi
        JOIN orders o ON oi.order_id = o.id

@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.33.0 (2026-12-16)
+Works with backend 1.33.0 (older backends: nothing changes).
+- **Gift orders where the receiver picks size and colour:** Orders list shows "Waiting for receiver" and the order says "Don't prepare it yet: you'll get a notification". After they choose, the size and colour appear on the items as usual.
+
 ## 1.30.0 (2026-12-13)
 Works with backend 1.28.0 or newer (1.30.0 lets phones keep photos instead of downloading them again).
 - **Full HD pictures everywhere.** Every picture you crop (banners, store covers, categories, Store Home page banners, phone widget banner) now keeps all its pixels: it is never made smaller unless it is bigger than 2560 px on its long side (that is above Full HD, 1920 px). Before, a very big crop could be refused by the server for being over 5MB; now it is scaled to 2560 px instead.

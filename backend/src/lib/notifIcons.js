@@ -13,6 +13,7 @@ const TYPES = {
   "order_refunded": "cross",
   "gift_received": "gift",
   "gift_sent": "gift",
+  "gift_chosen": "gift",
   "gift_share": "gift",
   "store_new_products": "sparkle",
   "payout_due": "coin",
