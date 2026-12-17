@@ -6,6 +6,7 @@
 //   store discount = its share of a STORE coupon (a Lavish-wide coupon is paid by Lavish)
 //   commission   = (sales - store discount) x commission % (frozen when the order was placed)
 //   store gets   = sales - store discount - commission + its delivery fee + its tax (1.12.0)
+//                  - Lavish services (delivery/packing by Lavish, per order, 1.35.0)
 // Lavish keeps the commission and an older app's flat delivery fee, minus any
 // Lavish-wide discount. Commission is only taken on sales, never on delivery or tax.
 //
@@ -39,7 +40,8 @@ function lineMoney(line, fallbackRate) {
   const commission = round3((base * rate) / 100);
   const delivery = round3(line.delivery_share);
   const tax = round3(line.tax_share);
-  return { sales, discount, rate, commission, delivery, tax, net: round3(base - commission + delivery + tax) };
+  const services = round3(line.service_fee);
+  return { sales, discount, rate, commission, delivery, tax, services, net: round3(base - commission - services + delivery + tax) };
 }
 
 function ymd(date) {
@@ -100,7 +102,7 @@ function earnedLines(db, { vendorId, from, to, before, unpaidOnly } = {}) {
   if (unpaidOnly) where.push('oi.payout_id IS NULL');
   return db.all(
     `SELECT oi.id, oi.order_id, oi.vendor_id, oi.product_id, oi.quantity, oi.line_total, oi.discount_share,
-            oi.commission_rate, oi.payout_id, oi.status, oi.delivery_share, oi.tax_share, ${WHEN_SQL} AS paid_at, p.name AS product_name
+            oi.commission_rate, oi.payout_id, oi.status, oi.delivery_share, oi.tax_share, oi.service_fee, ${WHEN_SQL} AS paid_at, p.name AS product_name
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        LEFT JOIN products p ON p.id = oi.product_id
@@ -111,7 +113,7 @@ function earnedLines(db, { vendorId, from, to, before, unpaidOnly } = {}) {
 }
 
 function sumLines(lines, rateFor) {
-  const out = { orders: new Set(), items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, net: 0, paid: 0, due: 0 };
+  const out = { orders: new Set(), items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, services: 0, net: 0, paid: 0, due: 0 };
   lines.forEach((line) => {
     const m = lineMoney(line, rateFor(line.vendor_id));
     out.orders.add(line.order_id);
@@ -121,6 +123,7 @@ function sumLines(lines, rateFor) {
     out.commission += m.commission;
     out.delivery += m.delivery;
     out.tax += m.tax;
+    out.services += m.services;
     out.net += m.net;
     if (line.payout_id) out.paid += m.net; else out.due += m.net;
   });
@@ -132,6 +135,7 @@ function sumLines(lines, rateFor) {
     commission: round3(out.commission),
     delivery: round3(out.delivery),
     tax: round3(out.tax),
+    services: round3(out.services),
     net: round3(out.net),
     paid: round3(out.paid),
     due: round3(out.due),
@@ -172,9 +176,9 @@ function statement(db, { period = 'week', date, vendorId } = {}) {
     .filter((v) => vendorId || v.sales > 0 || v.olderDue > 0);
 
   const totals = vendors.reduce((t, v) => {
-    ['orders', 'items', 'sales', 'discount', 'commission', 'delivery', 'tax', 'net', 'paid', 'due', 'olderDue'].forEach((k) => { t[k] = round3((t[k] || 0) + v[k]); });
+    ['orders', 'items', 'sales', 'discount', 'commission', 'delivery', 'tax', 'services', 'net', 'paid', 'due', 'olderDue'].forEach((k) => { t[k] = round3((t[k] || 0) + v[k]); });
     return t;
-  }, { orders: 0, items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, net: 0, paid: 0, due: 0, olderDue: 0 });
+  }, { orders: 0, items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, services: 0, net: 0, paid: 0, due: 0, olderDue: 0 });
   totals.orders = new Set(inPeriod.map((l) => l.order_id)).size;
 
   return { period: bounds, vendors, totals };
@@ -200,20 +204,20 @@ function vendorStatement(db, { vendorId, period = 'week', date } = {}) {
       const m = lineMoney(l, rateFor(l.vendor_id));
       let o = byOrder.get(l.order_id);
       if (!o) {
-        o = { orderId: l.order_id, date: l.paid_at, older: isOlder, items: [], sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, net: 0, paidOut: 0, due: 0, payoutIds: new Set() };
+        o = { orderId: l.order_id, date: l.paid_at, older: isOlder, items: [], sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, services: 0, net: 0, paidOut: 0, due: 0, payoutIds: new Set() };
         byOrder.set(l.order_id, o);
       }
       o.items.push({
         id: l.id, productId: l.product_id, name: l.product_name || null, quantity: Number(l.quantity) || 0,
-        sales: m.sales, discount: m.discount, rate: m.rate, commission: m.commission, delivery: m.delivery, tax: m.tax, net: m.net, payoutId: l.payout_id || null,
+        sales: m.sales, discount: m.discount, rate: m.rate, commission: m.commission, delivery: m.delivery, tax: m.tax, services: m.services, net: m.net, payoutId: l.payout_id || null,
       });
-      o.sales += m.sales; o.discount += m.discount; o.commission += m.commission; o.delivery += m.delivery; o.tax += m.tax; o.net += m.net;
+      o.sales += m.sales; o.discount += m.discount; o.commission += m.commission; o.delivery += m.delivery; o.tax += m.tax; o.services += m.services; o.net += m.net;
       if (l.payout_id) { o.paidOut += m.net; o.payoutIds.add(l.payout_id); } else o.due += m.net;
     });
     return [...byOrder.values()].map((o) => ({
       ...o,
       sales: round3(o.sales), discount: round3(o.discount), commission: round3(o.commission),
-      delivery: round3(o.delivery), tax: round3(o.tax), net: round3(o.net),
+      delivery: round3(o.delivery), tax: round3(o.tax), services: round3(o.services), net: round3(o.net),
       paidOut: round3(o.paidOut), due: round3(o.due), payoutIds: [...o.payoutIds],
       status: o.due > 0 ? (o.paidOut > 0 ? 'part_paid' : 'to_pay') : 'paid_out',
     }));
@@ -271,6 +275,7 @@ function orderSplit(db, order, items, { forVendorId } = {}) {
       commission: sum('commission'),
       delivery: sum('delivery'),
       tax: sum('tax'),
+      services: sum('services'),
       net: sum('net'),
       payoutStatus: !paid ? 'not_paid_yet' : allPaidOut ? 'paid_out' : 'to_pay',
       payoutIds,
@@ -284,14 +289,18 @@ function orderSplit(db, order, items, { forVendorId } = {}) {
   // Delivery fees and tax that belong to stores are in their `net` already.
   const shipping = round3(Math.max(0, (Number(order.shipping_fee) || 0) - vendors.reduce((s, v) => s + v.delivery, 0)));
   const tax = round3(Math.max(0, (Number(order.tax_amount) || 0) - vendors.reduce((s, v) => s + v.tax, 0)));
+  const services = round3(vendors.reduce((s, v) => s + v.services, 0));
+  const giftFee = round3(order.gift_fee);
   return {
     vendors,
     lavish: {
       commission,
       shipping,
       tax,
+      services,
+      giftFee,
       discount: lavishDiscount,
-      keeps: round3(commission + shipping + tax - lavishDiscount),
+      keeps: round3(commission + shipping + tax + services + giftFee - lavishDiscount),
     },
     storesGet: round3(vendors.reduce((s, v) => s + v.net, 0)),
   };

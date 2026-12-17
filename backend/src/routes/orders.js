@@ -10,6 +10,8 @@ const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts')
 const { parseGift, giftOf } = require('../lib/gift');
 const coupons = require('../lib/coupons');
 const plans = require('../lib/plans');
+const prices = require('../lib/prices');
+const subs = require('../lib/subscriptions');
 
 const router = express.Router();
 
@@ -60,7 +62,7 @@ function spread(lines, amount, key) {
 }
 
 // Internal money fields (commission, payout link) are only for admins/stores.
-function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, delivery_share: _ds, tax_share: _ts, ...item }) {
+function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, delivery_share: _ds, tax_share: _ts, service_fee: _sf, ...item }) {
   return item;
 }
 
@@ -231,7 +233,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // to that store's lines (a Lavish-wide coupon is paid by Lavish).
   const rateFor = currentRates(db);
   Object.entries(vendorReceipts).forEach(([vId, receipt]) => {
-    receipt.items.forEach((it) => { it.commissionRate = rateFor(vId); it.discountShare = 0; it.deliveryShare = 0; it.taxShare = 0; });
+    receipt.items.forEach((it) => { it.commissionRate = rateFor(vId); it.discountShare = 0; it.deliveryShare = 0; it.taxShare = 0; it.serviceFee = 0; });
   });
   if (couponLines && couponLines.length && discountAmount > 0) {
     allocateDiscount(couponLines, discountAmount);
@@ -241,6 +243,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // turned it on for (no more fixed 5%). A store's own delivery fee and its
   // tax go to that store; an older app's single flat fee stays with Lavish.
   const fulfillment = {};
+  const allPrices = prices.loadPrices(db);
   const vendorRows = Object.fromEntries(db.all(
     `SELECT * FROM vendors WHERE id IN (${Object.keys(vendorReceipts).map(() => '?').join(',')})`,
     Object.keys(vendorReceipts),
@@ -269,11 +272,17 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     const tax = round3(Math.max(0, receipt.subtotal - storeDiscount) * taxRate / 100);
     if (fee > 0) spread(receipt.items, fee, 'deliveryShare');
     if (tax > 0) spread(receipt.items, tax, 'taxShare');
+    // 1.35.0: Lavish services the store has (delivery only on delivery
+    // orders). Their price is taken from the store's weekly payment.
+    const lavish = subs.activeServices(store).filter((s) => s !== 'delivery' || mode === 'delivery');
+    const serviceFee = prices.round3(lavish.reduce((sum, s) => sum + (allPrices.services[s] || 0), 0));
+    if (serviceFee > 0) spread(receipt.items, serviceFee, 'serviceFee');
     receipt.fulfillment = mode;
     receipt.deliveryFee = fee;
     receipt.taxAmount = tax;
     fulfillment[vId] = {
       mode, fee, tax, taxRate,
+      ...(lavish.length ? { lavish } : {}),
       ...(mode === 'pickup' ? { pickupAddress: store.pickup_address || null, pickupHours: store.pickup_hours || null } : {}),
     };
   }
@@ -284,7 +293,9 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   const shippingFee = perStore
     ? round3(Object.values(fulfillment).reduce((s, f) => s + f.fee, 0))
     : SHIPPING_FEES[shippingOption];
-  const total = round3(discountedSubtotal + taxAmount + shippingFee);
+  // 1.35.0: the gift service fee (admin page "Prices"); Lavish keeps it.
+  const giftFee = gift ? allPrices.giftFee : 0;
+  const total = round3(discountedSubtotal + taxAmount + shippingFee + giftFee);
 
   const user = req.user;
   const email = (customerEmail && String(customerEmail).trim()) || user?.email || '';
@@ -297,22 +308,22 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         `INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at,
                              coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
                              is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
-                             gift_hide_prices, gift_lang, gift_token, fulfillment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             gift_hide_prices, gift_lang, gift_token, fulfillment, gift_fee)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
           now, appliedCoupon, discountAmount, shippingFee, taxAmount, perStore ? 'per_store' : shippingOption, user?.id || null,
           gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
           gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null,
-          JSON.stringify(fulfillment)],
+          JSON.stringify(fulfillment), giftFee],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
           exec(
             `INSERT INTO order_items (order_id, product_id, quantity, color, size, line_total, status, vendor_id,
-                                      commission_rate, discount_share, note, delivery_share, tax_share)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                      commission_rate, discount_share, note, delivery_share, tax_share, service_fee)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [orderId, it.productId, it.quantity, it.color || null, it.size || null, it.lineTotal, 'pending', it.vendorId,
-              it.commissionRate, it.discountShare || 0, it.note || null, it.deliveryShare || 0, it.taxShare || 0],
+              it.commissionRate, it.discountShare || 0, it.note || null, it.deliveryShare || 0, it.taxShare || 0, it.serviceFee || 0],
           );
         });
       });
@@ -340,6 +351,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       taxAmount,
       shippingFee,
       shippingAmount: shippingFee,
+      giftFee,
       shippingOption: perStore ? 'per_store' : shippingOption,
       fulfillment,
       couponCode: appliedCoupon,
@@ -361,7 +373,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         fulfillment: r.fulfillment,
         deliveryFee: r.deliveryFee,
         taxAmount: r.taxAmount,
-        items: r.items.map(({ commissionRate: _r, discountShare: _s, deliveryShare: _ds, taxShare: _ts, ...it }) => it),
+        items: r.items.map(({ commissionRate: _r, discountShare: _s, deliveryShare: _ds, taxShare: _ts, serviceFee: _sf, ...it }) => it),
       }])),
     },
   });
@@ -446,7 +458,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     const split = orderSplit(db, orderRow, items, { forVendorId: user.vendorId });
     // A store only sees its own part: never the customer's full total or other stores.
     // A gift's private link stays with the buyer.
-    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, fulfillment: _f, ...own } = orderRow;
+    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, fulfillment: _f, gift_fee: _gf, ...own } = orderRow;
     const mine = fulfillmentOf(orderRow)[user.vendorId];
     return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items, vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
   }

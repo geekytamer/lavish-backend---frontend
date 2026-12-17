@@ -68,10 +68,10 @@ router.post('/settle', requireAuth(['admin']), v.handle(async (req, res) => {
     db.transaction((exec) => {
       exec(
         `INSERT INTO payouts (id, vendor_id, amount, status, created_at, paid_at, period_type, period_start, period_end,
-                              sales, commission, items_count, reference, note)
-         VALUES (?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                              sales, commission, items_count, reference, note, services)
+         VALUES (?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, body.vendorId, total.due, now, now, bounds.type, bounds.start, bounds.end,
-          total.sales, total.commission, total.items, reference || null, note || null],
+          total.sales, total.commission, total.items, reference || null, note || null, total.services || 0],
       );
       lines.forEach((l) => {
         const changed = exec('UPDATE order_items SET payout_id = ? WHERE id = ? AND payout_id IS NULL', [id, l.id]);
