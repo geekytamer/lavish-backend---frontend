@@ -1,5 +1,17 @@
 # Dashboard changelog
 
+## 1.35.0 (2026-12-17)
+Needs backend 1.35.0 (Subscriptions, Prices and My subscription use its new endpoints; the rest works with 1.32.0). Built on 1.32.0 (store plans); numbered above open PRs #39 (1.33.0) and #40 (1.34.0).
+- **Simpler store Home** (owner: "the dashboard is heavy"): a to-do list, the newest orders, three numbers for the last 30 days (sales, orders, visits), the money still to be paid ("Lavish pays every week") and the store's package. The charts, visitor funnel, most viewed and top products, orders by status, running low, customers and reviews box moved to **Analytics**.
+- **Simpler admin Home:** 4 numbers, the sales chart, "Needs attention" (now also "store paid and waits for you to turn it on") and recent orders. Orders-by-status, products, top stores, newest accounts and low stock are gone from Home (they are in Statistics, Products and Users).
+- **Grouped, shorter menus.** Admin: Overview (Home, Statistics), Sales (Orders, Payouts, Discount codes), Stores (Stores, Subscriptions, Prices, Products, Reviews), App (Home page, App content & ads, Phone widget, Messages), People (Users). Store: My store (Home, Orders, Products, My payments), Grow (Discount codes, Reviews, Analytics), Settings (Store profile, Store Home page, My subscription). Invoices open from each order; the old Invoices, admin Analytics and Store plans pages still work by their address (Store plans opens from Prices, "Edit packages").
+- **Order number is small** (owner): order windows are titled "Order details" / "Invoice" with "No. 8F3A2B1C" in small print. Order lists and the admin Home show it small; the printed invoice shows it small at the top corner.
+- **New admin page "Subscriptions":** every store with its package, paid-until date, Lavish services and open requests (filters: asked or paid, ends this month). "Manage" opens the store: package, paid until, every app feature (marked when it differs from the package), Delivery by Lavish and Packing & wrapping by Lavish, requests with **Turn on** once paid, and payment history. **Record a payment** for money received another way (bank transfer), with "Turn it on now".
+- **New admin page "Prices":** gift service fee (customers pay it at checkout), monthly price of Basic, Plus and Pro, Lavish services per order (taken from the store's weekly payment), monthly price of single extra features, and the commission %.
+- **New store page "My subscription":** the store's package and paid-until date, the three packages with what each includes and its price (1, 3, 6 or 12 months), **pay by card** (Thawani) to choose or renew, ask for Delivery or Packing by Lavish, add one feature alone, and its history. After paying, the store sees "Paid · Lavish will turn it on".
+- Orders show "Lavish delivers" / "Lavish packs"; money split, payouts and the store's payment statement show "Lavish services" when there are any, and the gift service fee.
+- Everything new is in English and Arabic.
+
 ## 1.32.0 (2026-12-15)
 Needs backend 1.32.0.
 - **New admin page "Store plans"** (menu, under Merchants): Basic, Plus and Pro. For each plan: name in English and Arabic, most products a store can add, and switches for discount codes, Store Home page designer, delete bad reviews, Analytics page, show stock count, old price / sale, customer notes and "New in" alerts to followers. Also which plan new stores get. Saving changes every store on that plan.

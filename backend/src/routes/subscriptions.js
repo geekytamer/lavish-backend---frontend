@@ -46,6 +46,9 @@ async function startCardPayment(db, pay) {
     success_url: `${baseUrl()}/api/subscriptions/thawani/return?payment=${encodeURIComponent(pay.id)}&result=success`,
     cancel_url: `${baseUrl()}/api/subscriptions/thawani/return?payment=${encodeURIComponent(pay.id)}&result=cancel`,
     metadata: { storePaymentId: pay.id, vendorId: pay.vendor_id },
+  }).catch((e) => {
+    console.error('[subscriptions] Thawani unreachable', e?.message || e);
+    return { status: 599, raw: '' };
   });
   const sessionId = response.body?.data?.session_id || '';
   if (response.status >= 400 || !sessionId) {

@@ -32,6 +32,7 @@ export function invoiceTotals(order, isAdmin) {
   if (Number(order.discount_amount)) lines.push([t('Discount') + (order.coupon_code ? ` (${order.coupon_code})` : ''), -Number(order.discount_amount)]);
   if (Number(order.tax_amount)) lines.push([t("Tax"), Number(order.tax_amount)]);
   if (order.shipping_fee != null) lines.push([t("Delivery"), Number(order.shipping_fee) || 0]);
+  if (Number(order.gift_fee)) lines.push([t("Gift service"), Number(order.gift_fee)]);
   return { lines, total: Number(order.total) || 0 };
 }
 
@@ -68,7 +69,7 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
   @media print{body{padding:0}}
 </style></head><body>
 <div class="head"><div><div class="brand">${llMarkSvg(30)} Lavish <span>Look</span></div><div class="muted">${esc(storeName || 'lavishlook.app')}</div></div>
-<div style="text-align:end"><h2>${t('Invoice')}</h2><div>${esc(invoiceNumber(order.id))}</div><div class="muted">${t('Order')} ${esc(order.id)}</div>
+<div style="text-align:end"><h2>${t('Invoice')}</h2><div class="muted" style="font-size:11px">${t('No.')} ${esc(invoiceNumber(order.id))} · ${t('Order no.')} ${esc(shortId(order.id))}</div>
 <div class="muted">${esc(formatDateTime(order.created_at))}</div><div style="margin-top:6px"><span class="status ${order.payment_status === 'paid' ? 'paid' : ''}">${esc(paymentLabel(order.payment_status))}</span></div></div></div>
 <div class="grid"><div><div class="label">${t('Bill to')}</div>${esc(order.customer_email || '—')}<br>${esc(order.customer_phone || '')}</div>
 <div><div class="label">${t('Ship to')}</div>${esc(order.shipping_address || '—')}</div></div>
