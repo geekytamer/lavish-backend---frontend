@@ -316,6 +316,7 @@ function PayDialog({ row, period, onClose, onDone }) {
           <div><span className="muted">{t("Sales")}</span><span>{formatCurrency(row.sales)}</span></div>
           {row.discount ? <div><span className="muted">{t("Store coupon discount")}</span><span>{formatCurrency(-row.discount)}</span></div> : null}
           <div><span className="muted">{t("Commission (")}{row.commissionRate}%)</span><span>{formatCurrency(-row.commission)}</span></div>
+          {row.services ? <div><span className="muted">{t("Lavish services (delivery, packing)")}</span><span>{formatCurrency(-row.services)}</span></div> : null}
           {row.paid ? <div><span className="muted">{t("Already paid")}</span><span>{formatCurrency(-row.paid)}</span></div> : null}
           {includeOlder && row.olderDue ? <div><span className="muted">{t("Older unpaid sales")}</span><span>{formatCurrency(row.olderDue)}</span></div> : null}
           <div className="grand"><span>{t("Pay now")}</span><span>{formatCurrency(amount)}</span></div>
@@ -447,6 +448,7 @@ function StatementDialog({ row, period, isAdmin, onClose, onPay }) {
             <div><span className="muted">{t("Sales")}</span><span>{formatCurrency(tt.sales)}</span></div>
             {tt.discount ? <div><span className="muted">{t("Store coupon discount")}</span><span>{formatCurrency(-tt.discount)}</span></div> : null}
             <div><span className="muted">{t("Lavish commission")} ({d.vendor.commissionRate}%)</span><span>{formatCurrency(-tt.commission)}</span></div>
+            {tt.services ? <div><span className="muted">{t("Lavish services (delivery, packing)")}</span><span>{formatCurrency(-tt.services)}</span></div> : null}
             <div><span className="muted">{t("Store gets")}</span><span>{formatCurrency(tt.net)}</span></div>
             {tt.paid ? <div><span className="muted">{t("Already paid")}</span><span>{formatCurrency(-tt.paid)}</span></div> : null}
             {tt.olderDue ? <div><span className="muted">{t("Older unpaid sales")}</span><span>{formatCurrency(tt.olderDue)}</span></div> : null}

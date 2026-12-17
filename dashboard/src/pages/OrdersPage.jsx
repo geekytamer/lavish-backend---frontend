@@ -135,7 +135,7 @@ export function OrdersPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{t("Order")}</th>
+                  <th>{t("No.")}</th>
                   <th>{t("Customer")}</th>
                   <th>{t("Items")}</th>
                   <th className="num">{isAdmin ? t("Total") : t("Your amount")}</th>
@@ -147,7 +147,7 @@ export function OrdersPage() {
               <tbody>
                 {filtered.map((o) => (
                   <tr key={o.id} className="clickable" onClick={() => setOpenId(o.id)}>
-                    <td className="mono font-bold nowrap">#{shortId(o.id)}{o.gift ? <span title={t("Gift")}> 🎁</span> : null}</td>
+                    <td className="nowrap"><span className="order-no">{shortId(o.id)}</span>{o.gift ? <span title={t("Gift")}> 🎁</span> : null}</td>
                     <td>
                       <div className="truncate" style={{ maxWidth: 220 }}>{o.customer_email || '—'}</div>
                       {o.customer_phone ? <div className="muted xs">{o.customer_phone}</div> : null}

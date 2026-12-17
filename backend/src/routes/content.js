@@ -1,4 +1,5 @@
 const express = require('express');
+const prices = require('../lib/prices');
 const { v4: uuid } = require('uuid');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
@@ -358,6 +359,8 @@ router.get('/home', (req, res) => {
     // 1.15.0: the home page built from blocks in the dashboard "Home page".
     homeBlocks: home.resolveBlocks(db, req, layout.blocks, { promos }),
     homeOptions: layout.options,
+    // 1.35.0: what the customer pays to send an order as a gift (admin "Prices").
+    giftFee: prices.giftFee(db),
   });
 });
 

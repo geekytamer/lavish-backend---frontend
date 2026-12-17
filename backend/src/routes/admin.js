@@ -6,6 +6,7 @@ const notify = require('../services/notify');
 const v = require('../lib/validate');
 const messageTexts = require('../lib/messageTexts');
 const plans = require('../lib/plans');
+const prices = require('../lib/prices');
 
 const router = express.Router();
 
@@ -72,6 +73,26 @@ router.patch('/settings', v.handle(async (req, res) => {
     setSetting(db, 'commission_rate', rate);
   }
   res.json({ commissionRate: defaultCommissionRate(db) });
+}));
+
+// 1.35.0: every price in one place (dashboard page "Prices"). The
+// commission (%) is its own setting and is edited here too.
+function pricesOut(db) {
+  return { ...prices.loadPrices(db), commissionRate: defaultCommissionRate(db) };
+}
+
+router.get('/prices', v.handle(async (req, res) => {
+  res.json(pricesOut(req.app.locals.db));
+}));
+
+router.put('/prices', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const body = req.body || {};
+  if (body.commissionRate != null && body.commissionRate !== '') {
+    setSetting(db, 'commission_rate', v.number('commissionRate', body.commissionRate, { min: 0, max: 100 }));
+  }
+  prices.savePrices(db, body);
+  res.json(pricesOut(db));
 }));
 
 // Message texts (1.17.0): the words of the notifications, phone pushes and
