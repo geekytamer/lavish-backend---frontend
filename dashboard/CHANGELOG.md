@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.36.0 (2026-12-20)
+Needs backend 1.36.0. Built on 1.35.0 (PR #41).
+- **Loyalty cards** (owner, 2026-12-20). New admin page **Loyalty cards** (menu Sales): the **Lavish card** for the whole app (on/off, paid orders needed, % off the next order, optional highest discount; Lavish pays it), the rules for store cards (numbers new stores start with, highest % a store may choose), and every store's card in one table (on/off, orders, %, rewards used, discount given) that the admin can change.
+- **Loyalty card is a package feature** with its own monthly price: it shows in Prices ("one feature on its own"), the plans, Subscriptions → Manage and My subscription. On in Plus and Pro by default, off in Basic.
+- New store page **Loyalty card** (menu Grow): turn it on, choose orders and % (up to the admin's limit), see customers with their stamps, rewards ready/used and the discount given. Stores without the feature see how to add it.
+
 ## 1.35.0 (2026-12-17)
 Needs backend 1.35.0 (Subscriptions, Prices and My subscription use its new endpoints; the rest works with 1.32.0). Built on 1.32.0 (store plans); numbered above open PRs #39 (1.33.0) and #40 (1.34.0).
 - **Simpler store Home** (owner: "the dashboard is heavy"): a to-do list, the newest orders, three numbers for the last 30 days (sales, orders, visits), the money still to be paid ("Lavish pays every week") and the store's package. The charts, visitor funnel, most viewed and top products, orders by status, running low, customers and reviews box moved to **Analytics**.

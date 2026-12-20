@@ -699,6 +699,16 @@ function ensureColumns() {
       applied_at TEXT
     )`,
     "CREATE INDEX IF NOT EXISTS idx_store_payments_vendor ON store_payments(vendor_id, created_at)",
+    // 1.36.0: loyalty cards. A store's card (on/off, orders needed, % off,
+    // counting from), and the reward an order used.
+    "ALTER TABLE vendors ADD COLUMN loyalty_on INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN loyalty_orders INTEGER",
+    "ALTER TABLE vendors ADD COLUMN loyalty_percent REAL",
+    "ALTER TABLE vendors ADD COLUMN loyalty_since TEXT",
+    "ALTER TABLE orders ADD COLUMN loyalty_kind TEXT",
+    "ALTER TABLE orders ADD COLUMN loyalty_vendor_id TEXT",
+    "ALTER TABLE orders ADD COLUMN loyalty_discount REAL DEFAULT 0",
+    "CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)",
   ];
   statements.forEach((sql) => {
     try {

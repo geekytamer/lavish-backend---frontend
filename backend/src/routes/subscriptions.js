@@ -31,6 +31,7 @@ const ITEM_NAMES = {
   follower_alerts: ['"New in" alerts to followers', 'تنبيهات "جديد" للمتابعين'],
   delete_reviews: ['Delete bad reviews', 'حذف التقييمات السيئة'],
   analytics: ['Analytics page', 'صفحة التحليلات'],
+  loyalty_cards: ['Loyalty card', 'بطاقة الولاء'],
 };
 const itemName = (item, lang = 0) => (ITEM_NAMES[item] || [item, item])[lang];
 

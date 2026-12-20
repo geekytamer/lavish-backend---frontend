@@ -19,11 +19,13 @@ const FEATURES = [
   'old_price', // the store may show an old (crossed out) price
   'customer_notes', // customers may add a note to a product
   'follower_alerts', // followers get a "New in" alert when the store adds products
+  'loyalty_cards', // 1.36.0: the store gives customers a loyalty (stamp) card
 ];
 
 // What a store without a plan has (= how it worked before 1.32.0). The two
 // admin switches were off unless the admin turned them on for that store.
-const NO_PLAN_FEATURES = Object.fromEntries(FEATURES.map((f) => [f, !['page_builder', 'delete_reviews'].includes(f)]));
+// Loyalty cards (1.36.0) are new, so a store without a plan does not have them.
+const NO_PLAN_FEATURES = Object.fromEntries(FEATURES.map((f) => [f, !['page_builder', 'delete_reviews', 'loyalty_cards'].includes(f)]));
 
 const DEFAULT_PLANS = {
   defaultPlan: 'basic',
@@ -32,14 +34,14 @@ const DEFAULT_PLANS = {
       id: 'basic', name: 'Basic', nameAr: 'أساسي', maxProducts: 50,
       features: {
         promo_codes: false, page_builder: false, delete_reviews: false, analytics: true,
-        show_stock: true, old_price: true, customer_notes: true, follower_alerts: false,
+        show_stock: true, old_price: true, customer_notes: true, follower_alerts: false, loyalty_cards: false,
       },
     },
     {
       id: 'plus', name: 'Plus', nameAr: 'بلس', maxProducts: 200,
       features: {
         promo_codes: true, page_builder: false, delete_reviews: false, analytics: true,
-        show_stock: true, old_price: true, customer_notes: true, follower_alerts: true,
+        show_stock: true, old_price: true, customer_notes: true, follower_alerts: true, loyalty_cards: true,
       },
     },
     {

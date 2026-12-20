@@ -32,6 +32,9 @@ const PlansPage = adminPage(() => import('./pages/PlansPage.jsx'), 'PlansPage');
 const SubscriptionsPage = adminPage(() => import('./pages/SubscriptionsPage.jsx'), 'SubscriptionsPage');
 const PricesPage = adminPage(() => import('./pages/PricesPage.jsx'), 'PricesPage');
 const MySubscriptionPage = page(() => import('./pages/MySubscriptionPage.jsx'), 'MySubscriptionPage');
+// 1.36.0: loyalty cards (store page + admin page).
+const LoyaltyPage = page(() => import('./pages/LoyaltyPage.jsx'), 'LoyaltyPage');
+const AdminLoyaltyPage = adminPage(() => import('./pages/LoyaltyPage.jsx'), 'AdminLoyaltyPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
@@ -74,6 +77,7 @@ export default function App() {
                 <Route path="/store-page" element={<StorePagePage />} />
                 <Route path="/delivery-companies" element={<DeliveryCompaniesPage />} />
                 <Route path="/subscription" element={<MySubscriptionPage />} />
+                <Route path="/loyalty" element={<LoyaltyPage />} />
               </Route>
               ) : null}
 
@@ -90,6 +94,7 @@ export default function App() {
                 <Route path="/plans" element={<PlansPage />} />
                 <Route path="/subscriptions" element={<SubscriptionsPage />} />
                 <Route path="/prices" element={<PricesPage />} />
+                <Route path="/loyalty" element={<AdminLoyaltyPage />} />
                 <Route path="/users" element={<UsersPage />} />
               </Route>
               ) : null}
