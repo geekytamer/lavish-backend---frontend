@@ -2,6 +2,14 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.33.0 — 2026-12-16
+For dashboard 1.33.0 and app 2.28.0. New database columns are added by themselves; older apps keep working.
+- **The gift's receiver picks size and colour.** `POST /orders` takes `gift.recipientChooses: true`; lines may leave `size`/`color` empty. Only kept when a line really has an open size or colour (`orders.gift_recipient_chooses`, `gift_chosen_at`).
+- Gift page (`/gift/<token>`, web, no app needed) and `GET /api/gifts/:token` show `needsChoice` and per piece `choose: { sizes: [{name, available}], colors: [{name, hex}] }`, never prices when hidden. The receiver confirms with a simple form, or `POST /api/gifts/:token/choose` `{ items: [{ id, size, color }] }` (sold-out sizes refused, saved once, 20 tries a minute).
+- **Stores wait:** no "New order" notification or email to the store until the receiver confirms; then the store is told and the buyer gets "Sara chose the size 🎁" (`gift_chosen`). A store can't move the order (except cancel) while it waits (`400 GIFT_WAITING_FOR_CHOICE`). `order.gift` has `recipientChooses`, `chosenAt`, `waitingForChoice`.
+- **"You received a gift" reaches the receiver even later.** New `PATCH /api/auth/me` `{ name, phone }` for customers. When a customer's phone signs up for push (`POST /notifications/devices`) or their mobile changes, paid gifts to that mobile from the last 30 days (not delivered or cancelled) send "You received a gift" once (`catchUpGifts`). A gift to the buyer's own number now notifies them too (they were skipped before).
+- Version note: numbered above open PRs #36 (1.31.0) and #38 (1.32.0); renumber if merged in another order.
+
 ## 1.32.0 — 2026-12-15
 For dashboard 1.32.0 and app 2.26.0. Adds columns (vendors.plan, vendors.feature_overrides; coupons.starts_at, product_ids, audience, max_uses, once_per_customer, created_by, created_at), made automatically at start. Older apps keep working. Numbered above open PR #36 (1.31.0).
 - **Store plans (subscriptions).** Three plans, Basic, Plus and Pro (`GET/PUT /admin/plans`, setting `store_plans`), each with features and a product limit. Features: `promo_codes`, `page_builder`, `delete_reviews`, `analytics`, `show_stock`, `old_price`, `customer_notes`, `follower_alerts`. A store gets `plan` and optional exceptions (`PATCH /vendors/:id` with `plan` and `features: {key: true|false|null}`, admin only). Admin and the store itself see `plan`, `planName`, `features`, `featureOverrides`, `maxProducts`.

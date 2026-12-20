@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.33.0 (2026-12-16)
+Works with backend 1.33.0 (older backends: nothing changes).
+- **Gift orders where the receiver picks size and colour:** Orders list shows "Waiting for receiver" and the order says "Don't prepare it yet: you'll get a notification". After they choose, the size and colour appear on the items as usual.
+
 ## 1.32.0 (2026-12-15)
 Needs backend 1.32.0.
 - **New admin page "Store plans"** (menu, under Merchants): Basic, Plus and Pro. For each plan: name in English and Arabic, most products a store can add, and switches for discount codes, Store Home page designer, delete bad reviews, Analytics page, show stock count, old price / sale, customer notes and "New in" alerts to followers. Also which plan new stores get. Saving changes every store on that plan.

@@ -47,6 +47,8 @@ function parseGift(input, user) {
     message,
     senderName,
     hidePrices: input.hidePrices !== false,
+    // 1.33.0: the receiver picks size and colour from the gift link.
+    recipientChooses: input.recipientChooses === true,
     lang: input.lang === 'ar' ? 'ar' : 'en',
     token: crypto.randomBytes(16).toString('base64url'),
   };
@@ -58,6 +60,38 @@ function giftLink(token) {
   return `${base}/gift/${encodeURIComponent(token)}`;
 }
 
+/** A gift whose receiver has not picked size and colour yet (stores wait). */
+function waitingForChoice(order) {
+  return Boolean(order && order.is_gift && order.gift_recipient_chooses && !order.gift_chosen_at);
+}
+
+function listOf(json) {
+  try {
+    const value = JSON.parse(json || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
+/**
+ * What the receiver can still pick for one order line, from its product row
+ * (sizes, colors, color_swatches, sold_out_sizes). Only what the buyer left
+ * open: `sizes` when the line has no size, `colors` when it has no colour.
+ */
+function openChoices(line, product) {
+  if (!product) return null;
+  const sizes = listOf(product.sizes).map(String).filter(Boolean);
+  const soldOut = new Set(listOf(product.sold_out_sizes).map(String));
+  const names = listOf(product.colors).map(String).filter(Boolean);
+  const hex = Object.fromEntries(listOf(product.color_swatches)
+    .filter((s) => s && s.name).map((s) => [String(s.name), s.hex || null]));
+  const out = {};
+  if (!line.size && sizes.length) out.sizes = sizes.map((s) => ({ name: s, available: !soldOut.has(s) }));
+  if (!line.color && names.length) out.colors = names.map((n) => ({ name: n, hex: hex[n] || null }));
+  return out.sizes || out.colors ? out : null;
+}
+
 /** Gift fields of an order row for its owner, admin or store (never the token to stores). */
 function giftOf(order, { withToken = true } = {}) {
   if (!order || !order.is_gift) return null;
@@ -67,10 +101,15 @@ function giftOf(order, { withToken = true } = {}) {
     senderName: order.gift_sender_name || null,
     message: order.gift_message || null,
     hidePrices: Boolean(order.gift_hide_prices),
+    recipientChooses: Boolean(order.gift_recipient_chooses),
+    chosenAt: order.gift_chosen_at || null,
+    waitingForChoice: waitingForChoice(order),
     whatsappStatus: order.gift_whatsapp_status || null,
     notifiedAt: order.gift_notified_at || null,
     ...(withToken && order.gift_token ? { token: order.gift_token, link: giftLink(order.gift_token) } : {}),
   };
 }
 
-module.exports = { normalizePhone, parseGift, giftLink, giftOf, MAX_MESSAGE, MAX_NAME };
+module.exports = {
+  normalizePhone, parseGift, giftLink, giftOf, waitingForChoice, openChoices, MAX_MESSAGE, MAX_NAME,
+};

@@ -604,6 +604,9 @@ function ensureColumns() {
     "ALTER TABLE coupons ADD COLUMN once_per_customer INTEGER DEFAULT 0",
     "ALTER TABLE coupons ADD COLUMN created_by TEXT",
     "ALTER TABLE coupons ADD COLUMN created_at TEXT",
+    // 1.33.0: the gift's receiver picks size and colour from the gift link.
+    "ALTER TABLE orders ADD COLUMN gift_recipient_chooses INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN gift_chosen_at TEXT",
   ];
   statements.forEach((sql) => {
     try {
