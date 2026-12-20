@@ -33,6 +33,8 @@ const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'Analytics
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
 const UsersPage = adminPage(() => import('./pages/UsersPage.jsx'), 'UsersPage');
 const StorePagePage = page(() => import('./pages/StorePagePage.jsx'), 'StorePagePage');
+const DeliveriesPage = page(() => import('./pages/DeliveriesPage.jsx'), 'DeliveriesPage');
+const DeliveryCompaniesPage = page(() => import('./pages/DeliveryCompaniesPage.jsx'), 'DeliveryCompaniesPage');
 const NotificationsPage = page(() => import('./pages/NotificationsPage.jsx'), 'NotificationsPage');
 
 function Home() {
@@ -54,6 +56,7 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
+              <Route path="/deliveries" element={<DeliveriesPage />} />
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/payouts" element={<PayoutsPage />} />
@@ -65,6 +68,7 @@ export default function App() {
               <Route element={<RequireRole roles={['vendor']} />}>
                 <Route path="/vendor/profile" element={<VendorProfilePage />} />
                 <Route path="/store-page" element={<StorePagePage />} />
+                <Route path="/delivery-companies" element={<DeliveryCompaniesPage />} />
               </Route>
               ) : null}
 

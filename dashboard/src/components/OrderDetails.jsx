@@ -8,6 +8,7 @@ import { formatCurrency, formatDateTime, shortId } from '../lib/formatters.jsx';
 import { invoiceNumber, invoiceTotals, paymentLabel, printInvoice } from '../lib/invoice.js';
 import { telHref } from '../lib/validation.js';
 import { t } from '../i18n/index.js';
+import { DeliveryPanel } from './DeliveryPanel.jsx';
 
 /** Order / invoice detail modal shared by the Orders and Invoices pages. */
 export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerExtra, storeName }) {
@@ -105,6 +106,7 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
           {!isAdmin ? <p className="muted xs">{t("Your part of the order only. Discounts on the whole order are handled by Lavish Look.")}</p> : null}
         </div>
 
+        {asInvoice ? null : <DeliveryPanel order={order} isAdmin={isAdmin} storeName={storeName} />}
         <OrderTimeline orderId={order.id} isAdmin={isAdmin} />
         <MoneySplit orderId={order.id} isAdmin={isAdmin} paid={order.payment_status === 'paid'} />
       </div>
