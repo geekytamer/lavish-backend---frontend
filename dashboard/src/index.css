@@ -3050,7 +3050,8 @@ a.card { color: inherit; text-decoration: none; display: block; }
 .pchat-head { font-weight: 700; }
 .pchat-sub { font-size: 12px; opacity: 0.8; }
 .pchat-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pchat-bubble .problem-photos { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); min-width: 160px; margin-top: 2px; }
+.pchat-bubble .problem-photos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.pchat-bubble .problem-photo { width: 84px; }
 .pchat-bubble .muted { color: inherit; opacity: 0.7; }
 .pchat-time { font-size: 11px; color: var(--muted); padding: 0 6px; }
 .pchat-line { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; font-size: 12px; text-align: center; padding: 4px 12px; border-radius: 999px; background: var(--panel); border: 1px dashed var(--border); }
