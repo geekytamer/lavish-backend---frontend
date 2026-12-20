@@ -8,6 +8,8 @@ const { overallStatus, label } = require('../lib/orderStatus');
 const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
 const { parseGift, giftOf } = require('../lib/gift');
+const coupons = require('../lib/coupons');
+const plans = require('../lib/plans');
 
 const router = express.Router();
 
@@ -179,7 +181,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     if ((product.stock_quantity || 0) < qty) {
       // The number left is told only when the store shows it (owner, 2026-12-12).
       return res.status(400).json({
-        error: product.show_stock
+        error: product.show_stock && plans.requestAccess(req, product.vendor_id)?.features.show_stock !== false
           ? `Insufficient stock for product: ${product.name}. Available: ${product.stock_quantity || 0}`
           : `Not enough pieces of ${product.name} left`,
       });
@@ -194,31 +196,34 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     vendorReceipts[product.vendor_id] = vendorReceipts[product.vendor_id] || { subtotal: 0, items: [] };
     vendorReceipts[product.vendor_id].subtotal += lineTotal;
     // The customer's request for the store ("length 56"), only where the store allows notes.
-    const note = product.allow_notes ? v.text('note', item.note, MAX_NOTE) : null;
+    const notesOn = product.allow_notes && plans.requestAccess(req, product.vendor_id)?.features.customer_notes !== false;
+    const note = notesOn ? v.text('note', item.note, MAX_NOTE) : null;
     vendorReceipts[product.vendor_id].items.push({
       productId: item.productId, color: item.color, size: item.size, note, quantity, vendorId: product.vendor_id, lineTotal,
     });
   });
   const subtotal = Object.values(vendorReceipts).reduce((sum, r) => sum + r.subtotal, 0);
 
-  // Coupons: must be active and unexpired; a store coupon only discounts that
-  // store's items. Invalid coupons are ignored (as before) rather than failing.
+  // Coupons (1.32.0 rules in lib/coupons): start and end time, one store or
+  // some products, returning customers, use limits. A code that does not
+  // apply is ignored (as before) rather than failing the order.
   let discountAmount = 0;
   let appliedCoupon = null;
-  let couponVendorId = null;
+  let couponLines = null;
   if (couponCode) {
-    const coupon = db.get('SELECT * FROM coupons WHERE code = ? AND active = 1', [String(couponCode).toUpperCase()]);
-    const expired = coupon?.expiry_date && new Date(coupon.expiry_date) < new Date();
-    if (coupon && !expired) {
-      const base = coupon.vendor_id ? (vendorReceipts[coupon.vendor_id]?.subtotal || 0) : subtotal;
-      if (base > 0 && subtotal >= (coupon.min_purchase || 0)) {
-        discountAmount = coupon.discount_type === 'percentage'
-          ? (base * coupon.discount_value) / 100
-          : coupon.discount_value;
-        discountAmount = round3(Math.max(0, Math.min(discountAmount, base)));
-        appliedCoupon = coupon.code;
-        couponVendorId = coupon.vendor_id || null;
-      }
+    const coupon = db.get('SELECT * FROM coupons WHERE code = ?', [String(couponCode).trim().toUpperCase()]);
+    const lines = Object.values(vendorReceipts).flatMap((r) => r.items);
+    const result = coupons.evaluate(db, coupon, {
+      lines,
+      subtotal,
+      userId: req.user?.role === 'customer' ? req.user.id : null,
+      email: customerEmail || null,
+    });
+    if (result.ok && result.discount > 0) {
+      discountAmount = result.discount;
+      appliedCoupon = coupon.code;
+      // A store's code is paid by the store, on the lines it covers.
+      if (result.vendorId) couponLines = result.lines;
     }
   }
 
@@ -228,8 +233,8 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   Object.entries(vendorReceipts).forEach(([vId, receipt]) => {
     receipt.items.forEach((it) => { it.commissionRate = rateFor(vId); it.discountShare = 0; it.deliveryShare = 0; it.taxShare = 0; });
   });
-  if (couponVendorId && discountAmount > 0 && vendorReceipts[couponVendorId]) {
-    allocateDiscount(vendorReceipts[couponVendorId].items, discountAmount);
+  if (couponLines && couponLines.length && discountAmount > 0) {
+    allocateDiscount(couponLines, discountAmount);
   }
 
   // Pickup or delivery and tax, per store. Tax only for stores the admin

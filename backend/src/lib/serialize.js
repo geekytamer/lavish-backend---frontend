@@ -1,5 +1,6 @@
 const { resolveUrl } = require('./url');
 const { ownsVendor } = require('../middleware/auth');
+const plans = require('./plans');
 
 // Delivery price per store when the store has not set one (OMR).
 const DEFAULT_DELIVERY_FEE = 1.5;
@@ -50,6 +51,20 @@ function serializeVendor(row, req, { full = false } = {}) {
   out.pageBuilder = !!row.page_builder_enabled;
   delete out.page_builder_enabled;
   delete out.page_layout;
+  // 1.32.0: plan and features (admin and the store itself).
+  delete out.feature_overrides;
+  delete out.plan;
+  if (full && req?.app?.locals?.db) {
+    const all = plans.loadPlans(req.app.locals.db);
+    const access = plans.storeAccess(req.app.locals.db, row, all);
+    const plan = all.plans.find((p) => p.id === access.plan);
+    out.plan = access.plan;
+    out.planName = plan ? plan.name : null;
+    out.planNameAr = plan ? plan.nameAr : null;
+    out.features = access.features;
+    out.featureOverrides = access.overrides;
+    out.maxProducts = access.maxProducts;
+  }
   if (!full) {
     delete out.status_reason;
     delete out.commission_rate; // business terms: admin and the store only
@@ -67,21 +82,25 @@ function serializeProduct(row, req) {
   // store switched the product to "Sold out" (older apps only read the count).
   const owner = ownsVendor(req, row.vendor_id);
   const stock = Number(row.stock_quantity) || 0;
+  // 1.32.0: customers only see what the store's plan includes (the store
+  // and admin still see the product's own switches).
+  const on = owner ? null : plans.requestAccess(req, row.vendor_id)?.features;
+  const allowed = (feature) => !on || on[feature] !== false;
   return {
     ...row,
     stock_quantity: soldOut && !owner ? 0 : stock,
     in_stock: !soldOut && stock > 0,
     sold_out: soldOut,
     sold_out_sizes: parseJson(row.sold_out_sizes, []),
-    allow_notes: !!row.allow_notes,
+    allow_notes: !!row.allow_notes && allowed('customer_notes'),
     // The store chose to show customers how many pieces are left (1.14.0).
-    show_stock: !!row.show_stock,
+    show_stock: !!row.show_stock && allowed('show_stock'),
     sold: Number(row.sold) || 0,
     // Average stars (0 = no reviews yet) and how many reviews (1.17.0).
     rating: Number(row.rating) || 0,
     review_count: Number(row.review_count) || 0,
     // Old price, only when it is above today's price (1.15.0).
-    compare_at_price: Number(row.compare_at_price) > Number(row.price) ? Number(row.compare_at_price) : null,
+    compare_at_price: allowed('old_price') && Number(row.compare_at_price) > Number(row.price) ? Number(row.compare_at_price) : null,
     sizes: parseJson(row.sizes, []),
     colors: parseJson(row.colors, []),
     color_swatches: parseJson(row.color_swatches, []),

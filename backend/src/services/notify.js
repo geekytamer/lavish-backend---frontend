@@ -20,6 +20,7 @@
 //
 // Every notification is stored in English and Arabic; the reader's language
 // is picked when it is listed or pushed.
+const plans = require('../lib/plans');
 const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
@@ -446,7 +447,10 @@ async function runFollowAlerts(db, now = new Date(), {
   const nowIso = now.toISOString();
   const sent = [];
   const vendors = db.all("SELECT id, name, followers_notified_at FROM vendors WHERE status IS NULL OR status = 'active'");
+  const planCache = plans.loadPlans(db);
   for (const vendor of vendors) {
+    // 1.32.0: "New in" alerts are part of the store's plan.
+    if (!plans.vendorAccess(db, vendor.id, planCache).features.follower_alerts) continue;
     const followers = db.all('SELECT user_id FROM store_follows WHERE vendor_id = ? AND alerts = 1', [vendor.id]).map((r) => r.user_id);
     // No one to tell (or first time we see the store): start counting from now,
     // so a later follower is never sent a pile of old products.

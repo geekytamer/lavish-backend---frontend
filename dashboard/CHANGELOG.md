@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.32.0 (2026-12-15)
+Needs backend 1.32.0.
+- **New admin page "Store plans"** (menu, under Merchants): Basic, Plus and Pro. For each plan: name in English and Arabic, most products a store can add, and switches for discount codes, Store Home page designer, delete bad reviews, Analytics page, show stock count, old price / sale, customer notes and "New in" alerts to followers. Also which plan new stores get. Saving changes every store on that plan.
+- **Merchants:** the "Store Home page" switch column is now a **Plan** column. Inviting a merchant has a Plan choice.
+- **Store profile, Edit, "Plan & features"** (admin): pick the plan, then switch any feature on or off for this store only (marked "This store only"). This replaces the separate "Store can delete reviews" and "Store can design its page" switches. Stores see "Your plan" with what is included.
+- **Discount codes for stores:** stores have a "Discount codes" page (when their plan includes it). The admin's "Coupons" page is now "Discount codes" too. Every code has a **start and end date and time** (with quick choices 24 hours, 3 days, 1 week, 1 month), can be for **only some products**, for **only returning customers**, with a **total use limit** and **once per customer**. The list shows when each code works, how many times it was used, and "Starts later" codes.
+- Stores without Analytics in their plan see a short note instead of an error.
+
 ## 1.31.0 (2026-12-14)
 Needs backend 1.31.0 for the new photo wall shapes (older servers keep 2 or 3 across). App 2.23.0 shows 4 across.
 - **Store Home page is simpler** (owner, 2026-12-14). Three steps at the top (add a block, choose its shape and products, save). Blocks are added by tapping pictures of them under your page, not from a menu. Each block opens as numbered steps: 1 shape, 2 products, 3 title (the title is now optional and folded away).

@@ -252,6 +252,7 @@ db.run = (sql) => db.exec(sql);
   `);
 
   ensureColumns();
+  require('./lib/plans').migrateOldSwitches({ get, run, all });
   fillArabicNames();
   ensureIndexes();
   seedIfNeeded();
@@ -593,6 +594,16 @@ function ensureColumns() {
     // 1.24.0: the store designs its own page in the app (admin turns it on per store).
     "ALTER TABLE vendors ADD COLUMN page_builder_enabled INTEGER DEFAULT 0",
     "ALTER TABLE vendors ADD COLUMN page_layout TEXT",
+    // 1.32.0: store plans (subscriptions) + discount code dates, products and limits.
+    "ALTER TABLE vendors ADD COLUMN plan TEXT",
+    "ALTER TABLE vendors ADD COLUMN feature_overrides TEXT",
+    "ALTER TABLE coupons ADD COLUMN starts_at TEXT",
+    "ALTER TABLE coupons ADD COLUMN product_ids TEXT",
+    "ALTER TABLE coupons ADD COLUMN audience TEXT DEFAULT 'everyone'",
+    "ALTER TABLE coupons ADD COLUMN max_uses INTEGER",
+    "ALTER TABLE coupons ADD COLUMN once_per_customer INTEGER DEFAULT 0",
+    "ALTER TABLE coupons ADD COLUMN created_by TEXT",
+    "ALTER TABLE coupons ADD COLUMN created_at TEXT",
   ];
   statements.forEach((sql) => {
     try {
