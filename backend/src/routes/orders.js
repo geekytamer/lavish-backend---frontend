@@ -524,12 +524,6 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     .map((s) => shipments.serialize(db, s, { view: 'customer', req }));
   res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id), shipments: customerShipments } });
 }));
-  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id), shipments: customerShipments } });
-    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items: withProblems(db, orderRow, items), vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
-  }
-  items = withProblems(db, orderRow, items.map(customerItem), { forCustomer: true });
-  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id) } });
-}));
 
 // A store moves its part of an order to the next step (an admin can move the
 // whole order). Optional `note`, e.g. "At the tailor" or "Driver: Ali, 9xxxxxxx".
