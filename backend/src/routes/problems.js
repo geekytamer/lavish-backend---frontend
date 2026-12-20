@@ -12,6 +12,9 @@
 //   POST /problems/:id/withdraw        customer closes it
 //   POST /problems/:id/decide          admin {outcome, amount, paidBy: store|lavish, note}
 //   POST /problems/:id/refund-sent     admin {reference}: the money went back to the customer
+//   POST /problems/:id/messages        1.39.0: a chat message {text, photos} from the customer,
+//                                      the store or Lavish (admin). `chat` on each problem lists
+//                                      every message and step, oldest first.
 const express = require('express');
 const { v4: uuid } = require('uuid');
 const { requireAuth } = require('../middleware/auth');
@@ -23,6 +26,7 @@ const notify = require('../services/notify');
 
 const router = express.Router();
 const reportLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
+const messageLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 60 });
 const round3 = P.round3;
 const OPEN_SQL = P.OPEN_STATUSES.map((s) => `'${s}'`).join(',');
 
@@ -36,6 +40,33 @@ function canSee(user, problem) {
   if (user.role === 'admin') return true;
   if (user.role === 'vendor') return problem.vendor_id === user.vendorId;
   return problem.user_id === user.id;
+}
+
+/** Who may write in the chat now: anyone while it is open; Lavish always. */
+function canMessage(user, problem) {
+  if (!user || !problem) return false;
+  if (user.role === 'admin') return true;
+  return P.OPEN_STATUSES.includes(problem.status);
+}
+
+/** Photos sent with a report or a message: only ones uploaded to our server. */
+function cleanPhotos(input) {
+  const list = Array.isArray(input) ? input : [];
+  if (list.length > P.MAX_PHOTOS) throw new v.ValidationError('photos', `At most ${P.MAX_PHOTOS} photos`);
+  const photos = list.map((p) => toRelative(String(p || ''))).filter((p) => /^\/uploads\/[\w.-]+$/.test(p));
+  if (photos.length !== list.length) throw new v.ValidationError('photos', 'Photos must be uploaded with the app first');
+  return photos;
+}
+
+function addMessage(db, problemId, { sender, userId, text, photos = [] }) {
+  const id = uuid();
+  const now = new Date().toISOString();
+  db.run(
+    'INSERT INTO problem_messages (id, problem_id, sender, user_id, text, photos, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, problemId, sender, userId || null, text || null, JSON.stringify(photos), now],
+  );
+  db.run('UPDATE order_problems SET updated_at = ? WHERE id = ?', [now, problemId]);
+  return id;
 }
 
 /** Problem plus the item, order and people, for lists and the detail page. */
@@ -72,8 +103,12 @@ function present(db, req, row) {
       phone: user?.phone || order.customer_phone || null,
     };
   }
-  const out = P.serialize(row, extra, { forCustomer: role === 'customer' });
+  const forCustomer = role === 'customer';
+  const out = P.serialize(row, extra, { forCustomer });
   out.photos = out.photos.map((p) => resolveUrl(req, p));
+  const messages = db.all('SELECT * FROM problem_messages WHERE problem_id = ? ORDER BY created_at ASC', [row.id]);
+  out.chat = P.chat(row, messages, { forCustomer }).map((m) => ({ ...m, photos: m.photos.map((p) => resolveUrl(req, p)) }));
+  out.canMessage = canMessage(req.user, row);
   return out;
 }
 
@@ -204,11 +239,8 @@ router.post('/', requireAuth(['customer']), v.handle(async (req, res) => {
   v.oneOf('wants', wants, P.WANTS);
   const details = v.text('details', body.details, 1000);
   if (reason === 'other' && !details) throw new v.ValidationError('details', 'Please tell us what happened.');
-  const photosIn = Array.isArray(body.photos) ? body.photos : [];
-  if (photosIn.length > P.MAX_PHOTOS) throw new v.ValidationError('photos', `At most ${P.MAX_PHOTOS} photos`);
   // Only photos uploaded to our own server (POST /upload) are kept.
-  const photos = photosIn.map((p) => toRelative(String(p || ''))).filter((p) => /^\/uploads\/[\w.-]+$/.test(p));
-  if (photos.length !== photosIn.length) throw new v.ValidationError('photos', 'Photos must be uploaded with the app first');
+  const photos = cleanPhotos(body.photos);
 
   const now = new Date();
   const id = uuid();
@@ -284,12 +316,9 @@ router.post('/:id/escalate', requireAuth(['customer']), v.handle(async (req, res
   }
   const note = v.text('message', (req.body || {}).message, 600);
   const now = new Date().toISOString();
-  db.run(
-    `UPDATE order_problems SET status = 'escalated', escalated_at = ?, updated_at = ?,
-            details = CASE WHEN ? IS NULL THEN details ELSE COALESCE(details, '') || char(10) || '— ' || ? END
-      WHERE id = ?`,
-    [now, now, note, note, row.id],
-  );
+  db.run("UPDATE order_problems SET status = 'escalated', escalated_at = ?, updated_at = ? WHERE id = ?", [now, now, row.id]);
+  // 1.39.0: what the customer wrote goes into the chat (it was added to the report before).
+  if (note) addMessage(db, row.id, { sender: 'customer', userId: req.user.id, text: note });
   const updated = loadProblem(db, row.id);
   notify.problemEscalated(db, updated);
   res.json({ problem: present(db, req, updated) });
@@ -342,6 +371,25 @@ router.post('/:id/refund-sent', requireAuth(['admin']), v.handle(async (req, res
   const updated = loadProblem(db, row.id);
   notify.problemRefundSent(db, updated);
   res.json({ problem: present(db, req, updated) });
+}));
+
+// 1.39.0: a chat message from the customer, the store or Lavish.
+router.post('/:id/messages', requireAuth(), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const row = loadProblem(db, req.params.id);
+  if (!row || !canSee(req.user, row)) return res.status(404).json({ error: 'Not found' });
+  if (!canMessage(req.user, row)) return res.status(400).json({ error: 'This problem is closed.' });
+  if (!messageLimiter.hit(req.user.id).allowed) return res.status(429).json({ error: 'Too many messages. Please try again later.' });
+  const body = req.body || {};
+  const text = v.text('text', body.text, P.MAX_MESSAGE);
+  const photos = cleanPhotos(body.photos);
+  if (!text && !photos.length) throw new v.ValidationError('text', 'Please write a message.');
+  const sender = { customer: 'customer', vendor: 'store', admin: 'lavish' }[req.user.role];
+  if (!sender) return res.status(403).json({ error: 'Forbidden' });
+  addMessage(db, row.id, { sender, userId: req.user.id, text, photos });
+  const updated = loadProblem(db, row.id);
+  notify.problemMessage(db, updated, { from: sender, text, photos: photos.length });
+  res.status(201).json({ problem: present(db, req, updated) });
 }));
 
 router.autoClose = autoClose;

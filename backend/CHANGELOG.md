@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.39.0 — 2026-12-20
+For dashboard 1.39.0 and app 2.36.0. Built on 1.37.0 (main); 1.38.0 is kept free for work done at the same time. Adds table `problem_messages`, made automatically at start. Older apps keep working.
+- **Each problem is a chat** (owner, 2026-12-20: "the customer's messages on one side, the store's on the other"). `POST /problems/:id/messages` `{text, photos}` from the customer, the store or the admin (shown as Lavish). Text up to 1000 letters, up to 4 photos uploaded to `/upload` first, 60 messages an hour. The customer and the store can write while the problem is open; Lavish can always write.
+- Every problem now has `chat` (oldest first) and `canMessage`. `chat` holds the typed messages and the steps saved on the problem, so older problems read the same way: `{id, from: customer|store|lavish|system, kind, text, photos, at}` with `kind` `report` (+ `reason`, `wants`), `answer` (+ `action`, `amount`), `message`, `escalated`, `decision` (+ `outcome`, `amount`, `paidBy` for store and admin), `accepted`, `auto`, `closed_by_store`, `withdrawn`, `refund_sent` (+ `amount`, `reference` for store and admin).
+- What the customer writes when asking Lavish to help is now a chat message (it was added to the report text before).
+- Notifications (words editable in Messages): new `problem_message` (customer phone, when the store or Lavish writes) and `store_problem_message` (store bell, when the customer or Lavish writes). Admins get "New message" while Lavish is deciding.
+
 ## 1.37.0 — 2026-12-20
 For dashboard 1.37.0 and app 2.33.0. Built on 1.35.0 (PR #41); 1.36.0 is kept free for the loyalty cards built at the same time. Adds table `order_problems` and columns `order_items.refund_amount`, `payouts.refunds`, made automatically at start. Older apps keep working.
 - **Order problems (complaints, returns, refunds), per order item** (owner, 2026-12-20). `POST /problems` (customer, own paid order): `{orderId, itemId, reason, wants, details, photos}`. Reasons: `not_arrived`, `wrong_item`, `damaged`, `not_as_described`, `wrong_size`, `missing_parts`, `other`; wants: `refund`, `replacement`, `return`. Before delivery only `not_arrived` (or `other`); after delivery for `returnDays` days. One open problem per item. Up to 4 photos, which must be uploaded to `/upload` first (customers may now upload, 30 photos an hour).

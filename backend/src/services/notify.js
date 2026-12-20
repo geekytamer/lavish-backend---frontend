@@ -731,8 +731,61 @@ function problemRefundSent(db, problem) {
   });
 }
 
+/**
+ * 1.39.0: a chat message on a problem. Customer writes -> the store's bell;
+ * store writes -> the customer's phone; Lavish writes -> both. The admins'
+ * bell hears from customer and store only while Lavish is deciding.
+ */
+function problemMessage(db, problem, { from, text = '', photos = 0 }) {
+  const c = problemContext(db, problem);
+  const short = String(text || '').replace(/\s+/g, ' ').trim();
+  const preview = short.length > 120 ? `${short.slice(0, 117)}...` : short;
+  const words = {
+    en: preview || (photos ? 'Sent a photo.' : ''),
+    ar: preview || (photos ? 'أرسل صورة.' : ''),
+  };
+  const sender = {
+    customer: { en: 'The customer', ar: 'العميل' },
+    store: { en: c.store || 'The store', ar: c.store || 'المتجر' },
+    lavish: { en: 'Lavish', ar: 'لافيش' },
+  }[from] || { en: '', ar: '' };
+  const data = { orderId: problem.order_id, problemId: problem.id };
+  if (from !== 'customer') {
+    const userId = problem.user_id || customerUserId(db, c.order);
+    if (userId && texts.isOn(db, 'problem_message', 'app')) {
+      create(db, {
+        audience: 'customer', userId, type: 'problem_message',
+        ...texts.render(db, 'problem_message', {
+          en: { from: sender.en, order: c.ref, message: words.en },
+          ar: { from: sender.ar, order: c.ref, message: words.ar },
+        }),
+        data,
+      });
+    }
+  }
+  if (from !== 'store' && texts.isOn(db, 'store_problem_message', 'app')) {
+    create(db, {
+      audience: 'vendor', vendorId: problem.vendor_id, type: 'problem_message',
+      ...texts.render(db, 'store_problem_message', {
+        en: { from: sender.en, order: c.ref, product: c.product, message: words.en },
+        ar: { from: sender.ar, order: c.ref, product: c.product, message: words.ar },
+      }),
+      data,
+    });
+  }
+  if (from !== 'lavish' && problem.status === 'escalated') {
+    create(db, {
+      audience: 'admin', type: 'problem_message',
+      title: { en: `New message · ${c.store}`, ar: `رسالة جديدة · ${c.store}` },
+      body: { en: `${sender.en} · Order ${c.ref}: ${words.en}`, ar: `${sender.ar} · الطلب ${c.ref}: ${words.ar}` },
+      data,
+    });
+  }
+}
+
 module.exports = {
   REMINDER_SCHEDULES,
+  problemMessage,
   problemReported,
   problemAnswered,
   problemEscalated,

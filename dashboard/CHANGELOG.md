@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.39.0 (2026-12-20)
+Needs backend 1.39.0.
+- **Problems & refunds: each problem is a chat** (owner, 2026-12-20). The other side's messages are on one side and yours on the other: for a store, the customer on the left and the store on the right; for the admin, the customer on the left and the store and Lavish on the right. Lavish's messages have their own purple. The report, the store's answer, Lavish's decision and the refund are bubbles too, and small centred lines show steps like "The customer asked Lavish to help".
+- Write a message at the bottom (Enter sends, Shift+Enter makes a new line). New messages show up every 15 seconds while the problem is open. The answer, decision and refund forms stay under the chat, and the window stays open after you use them.
+- Everything is in English and Arabic.
+
 ## 1.37.0 (2026-12-20)
 Needs backend 1.37.0. Built on 1.35.0 (PR #41); 1.36.0 is kept free for the loyalty cards built at the same time.
 - **New page "Problems & refunds"** for stores (menu My store) and the admin (menu Sales). Each problem shows the item, the customer (name, phone, email), what happened, what they want, their words and photos, and every step with dates.

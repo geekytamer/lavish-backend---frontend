@@ -252,3 +252,51 @@ test('customers can upload problem photos', async () => {
   assert.match(body.file.path, /^\/uploads\//);
   fs.rmSync(path.join(__dirname, '..', 'uploads', body.file.filename), { force: true });
 });
+
+// 1.39.0: each problem reads as a chat between the customer, the store and Lavish.
+test('chat: messages from customer, store and Lavish, with the steps in order', async () => {
+  const { a } = await paidOrder('o-chat');
+  await deliver('o-chat', 'v-a');
+  const rep = await call('POST', '/problems', customer, { orderId: 'o-chat', itemId: a.id, reason: 'wrong_size', details: 'Too small' });
+  const id = rep.body.problem.id;
+  assert.deepStrictEqual(rep.body.problem.chat.map((m) => [m.from, m.kind]), [['customer', 'report']]);
+  assert.strictEqual(rep.body.problem.canMessage, true);
+
+  const s1 = await call('POST', `/problems/${id}/messages`, vendorA, { text: 'Which size do you need?' });
+  assert.strictEqual(s1.status, 201, JSON.stringify(s1.body));
+  assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'customer' AND user_id = 'u-c' AND type = 'problem_message'"));
+  const c1 = await call('POST', `/problems/${id}/messages`, customer, { text: 'Medium please', photos: ['/uploads/9-size.jpg'] });
+  assert.strictEqual(c1.status, 201);
+  assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'vendor' AND vendor_id = 'v-a' AND type = 'problem_message'"));
+  assert.ok(c1.body.problem.chat.at(-1).photos[0].endsWith('/uploads/9-size.jpg'));
+
+  // Empty, foreign photos and other stores are refused.
+  assert.strictEqual((await call('POST', `/problems/${id}/messages`, customer, { text: '  ' })).status, 400);
+  assert.strictEqual((await call('POST', `/problems/${id}/messages`, customer, { photos: ['https://x.example/a.png'] })).status, 400);
+  assert.strictEqual((await call('POST', `/problems/${id}/messages`, vendorB, { text: 'hi' })).status, 404);
+  assert.strictEqual((await call('POST', `/problems/${id}/messages`, stranger, { text: 'hi' })).status, 404);
+
+  await call('POST', `/problems/${id}/answer`, vendorA, { action: 'refund', amount: 2, message: 'We can give 2 OMR' });
+  const esc = await call('POST', `/problems/${id}/escalate`, customer, { message: 'I want a full refund' });
+  assert.strictEqual(esc.body.problem.details, 'Too small');
+  await call('POST', `/problems/${id}/messages`, vendorA, { text: 'She wore it' });
+  assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'admin' AND type = 'problem_message'"));
+  await call('POST', `/problems/${id}/messages`, admin, { text: 'Looking at the photos' });
+  const dec = await call('POST', `/problems/${id}/decide`, admin, { outcome: 'refund', amount: 4, paidBy: 'lavish', note: 'Half back' });
+
+  const kinds = dec.body.problem.chat.map((m) => `${m.from}:${m.kind}`);
+  assert.deepStrictEqual(kinds, [
+    'customer:report', 'store:message', 'customer:message', 'store:answer', 'system:escalated',
+    'customer:message', 'store:message', 'lavish:message', 'lavish:decision',
+  ]);
+  assert.strictEqual(dec.body.problem.chat.at(-1).paidBy, 'lavish');
+  // The customer doesn't see who pays; once closed only Lavish can write.
+  const mine = await call('GET', `/problems/${id}`, customer);
+  assert.strictEqual(mine.body.problem.chat.at(-1).paidBy, undefined);
+  assert.strictEqual(mine.body.problem.canMessage, false);
+  assert.strictEqual((await call('POST', `/problems/${id}/messages`, customer, { text: 'thanks' })).status, 400);
+  assert.strictEqual((await call('POST', `/problems/${id}/messages`, admin, { text: 'Sent today' })).status, 201);
+  await call('POST', `/problems/${id}/refund-sent`, admin, { reference: 'T-1' });
+  const last = (await call('GET', `/problems/${id}`, customer)).body.problem.chat.at(-1);
+  assert.deepStrictEqual([last.from, last.kind, last.amount, last.reference], ['lavish', 'refund_sent', 4, undefined]);
+});

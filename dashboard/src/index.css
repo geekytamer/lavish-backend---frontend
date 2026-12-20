@@ -3035,3 +3035,26 @@ a.card { color: inherit; text-decoration: none; display: block; }
 .problem-step.done::before { background: var(--success, #2e9d5b); }
 .problem-step p { margin: 0; }
 .problem-quote { background: var(--panel-2); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; font-size: 13px; }
+
+/* 1.39.0: each problem as a chat */
+.pchat-box { border: 1px solid var(--border); border-radius: 16px; background: var(--panel-2); overflow: hidden; display: flex; flex-direction: column; }
+.pchat { max-height: 440px; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+.pchat-row { display: flex; flex-direction: column; gap: 3px; max-width: 82%; align-self: flex-start; align-items: flex-start; }
+.pchat-row.mine { align-self: flex-end; align-items: flex-end; }
+.pchat-name { font-size: 11px; font-weight: 600; color: var(--muted); padding: 0 6px; }
+.pchat-bubble { display: grid; gap: 4px; padding: 9px 12px; border-radius: 16px; border-start-start-radius: 4px; background: var(--panel); border: 1px solid var(--border); font-size: 13.5px; line-height: 1.45; min-width: 0; }
+.pchat-row.mine .pchat-bubble { border-start-start-radius: 16px; border-start-end-radius: 4px; background: var(--brand); color: #fff; border-color: var(--brand); }
+.pchat-row.lavish .pchat-bubble { background: var(--brand-soft); color: var(--brand-ink); border-color: #dcc6f2; }
+.pchat-row.lavish .pchat-name { color: var(--brand-ink); }
+.pchat-row.mine.lavish .pchat-bubble { background: #3b1a55; color: #fff; border-color: #3b1a55; }
+.pchat-head { font-weight: 700; }
+.pchat-sub { font-size: 12px; opacity: 0.8; }
+.pchat-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pchat-bubble .problem-photos { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); min-width: 160px; margin-top: 2px; }
+.pchat-bubble .muted { color: inherit; opacity: 0.7; }
+.pchat-time { font-size: 11px; color: var(--muted); padding: 0 6px; }
+.pchat-line { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; font-size: 12px; text-align: center; padding: 4px 12px; border-radius: 999px; background: var(--panel); border: 1px dashed var(--border); }
+.pchat-compose { display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--border); background: var(--panel); }
+.pchat-compose .input { flex: 1; resize: none; min-height: 44px; }
+.pchat-compose .btn { flex: none; }
+.pchat-closed { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--panel); text-align: center; }

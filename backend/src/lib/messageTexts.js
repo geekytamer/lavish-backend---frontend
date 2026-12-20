@@ -188,6 +188,27 @@ const MESSAGES = [
     },
   },
   {
+    // 1.39.0: chat messages on a problem.
+    key: 'problem_message',
+    who: 'customer',
+    vars: ['from', 'order', 'message'],
+    title: { en: 'New message from {from}', ar: 'رسالة جديدة من {from}' },
+    body: {
+      en: 'Order {order}: {message}',
+      ar: 'الطلب {order}: {message}',
+    },
+  },
+  {
+    key: 'store_problem_message',
+    who: 'store',
+    vars: ['from', 'order', 'product', 'message'],
+    title: { en: 'New message from {from}', ar: 'رسالة جديدة من {from}' },
+    body: {
+      en: 'Order {order} · {product}: {message}',
+      ar: 'الطلب {order} · {product}: {message}',
+    },
+  },
+  {
     key: 'store_problem_decided',
     who: 'store',
     vars: ['order', 'product', 'outcome'],
