@@ -17,7 +17,7 @@ export const SERVICE_INFO = [
 ];
 
 // Features a store can also buy alone, outside a package (same list as the server).
-export const EXTRA_FEATURES = ['page_builder', 'promo_codes', 'follower_alerts', 'delete_reviews', 'analytics'];
+export const EXTRA_FEATURES = ['page_builder', 'promo_codes', 'follower_alerts', 'delete_reviews', 'analytics', 'loyalty_cards'];
 
 export const PLAN_LABELS = { basic: t("Basic"), plus: t("Plus"), pro: t("Pro") };
 

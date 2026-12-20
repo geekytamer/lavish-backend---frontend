@@ -2900,3 +2900,8 @@ a.card { color: inherit; text-decoration: none; display: block; }
 .card.home-money .eyebrow { color: #c7a2f0; }
 .card.home-money strong { font-size: 28px; font-weight: 800; }
 .card.home-money span { opacity: 0.8; }
+
+/* 1.36.0: loyalty card stamps */
+.loyalty-stamps { display: inline-flex; gap: 5px; align-items: center; }
+.loyalty-stamps i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand, #9255C8); display: block; }
+.loyalty-stamps i.on { background: var(--brand, #9255C8); }

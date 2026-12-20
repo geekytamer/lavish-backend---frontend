@@ -51,6 +51,14 @@ function serializeVendor(row, req, { full = false } = {}) {
   out.pageBuilder = !!row.page_builder_enabled;
   delete out.page_builder_enabled;
   delete out.page_layout;
+  // 1.36.0: the store's loyalty card as customers see it (null = none).
+  ['loyalty_on', 'loyalty_orders', 'loyalty_percent', 'loyalty_since'].forEach((k) => delete out[k]);
+  out.loyalty = null;
+  if (row.loyalty_on && req?.app?.locals?.db) {
+    // Required here to keep the module load order simple (loyalty needs plans).
+    const card = require('./loyalty').storeCard(req.app.locals.db, row);
+    if (card && card.on) out.loyalty = { orders: card.orders, percent: card.percent };
+  }
   // 1.32.0: plan and features (admin and the store itself).
   delete out.feature_overrides;
   delete out.plan;

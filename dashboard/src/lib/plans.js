@@ -1,6 +1,6 @@
 // 1.32.0: store plans shared by the Plans page, store editor and store profile.
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BellRing, NotebookPen, Package, PanelsTopLeft, Tag, TicketPercent, Trash2 } from 'lucide-react';
+import { BarChart3, BellRing, NotebookPen, Package, PanelsTopLeft, Stamp, Tag, TicketPercent, Trash2 } from 'lucide-react';
 import { useApiClient } from './api.js';
 import { getLang, t } from '../i18n/index.js';
 
@@ -13,10 +13,11 @@ export const FEATURE_INFO = [
   { key: 'old_price', icon: Tag, label: t("Old price / sale"), help: t("The store may show an old price crossed out, with the % off.") },
   { key: 'customer_notes', icon: NotebookPen, label: t("Customer notes"), help: t("Customers can add a note to a product, for example a length.") },
   { key: 'follower_alerts', icon: BellRing, label: t("\"New in\" alerts to followers"), help: t("Followers get a phone alert when the store adds new products.") },
+  { key: 'loyalty_cards', icon: Stamp, label: t("Loyalty card"), help: t("The store gives customers a stamp card: after a few paid orders, a discount on the next one.") },
 ];
 
 // A store with no plan keeps what it had before plans (both admin switches off).
-export const NO_PLAN_FEATURES = Object.fromEntries(FEATURE_INFO.map((f) => [f.key, !['page_builder', 'delete_reviews'].includes(f.key)]));
+export const NO_PLAN_FEATURES = Object.fromEntries(FEATURE_INFO.map((f) => [f.key, !['page_builder', 'delete_reviews', 'loyalty_cards'].includes(f.key)]));
 
 export function usePlans(enabled = true) {
   const api = useApiClient();

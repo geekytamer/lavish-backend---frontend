@@ -12,6 +12,7 @@ const coupons = require('../lib/coupons');
 const plans = require('../lib/plans');
 const prices = require('../lib/prices');
 const subs = require('../lib/subscriptions');
+const loyalty = require('../lib/loyalty');
 
 const router = express.Router();
 
@@ -239,6 +240,20 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     allocateDiscount(couponLines, discountAmount);
   }
 
+  // 1.36.0: a ready loyalty card (lib/loyalty). Not with a discount code: the
+  // reward is kept for the next order. A store card is paid by that store
+  // (on its lines); the Lavish card is paid by Lavish, like a Lavish code.
+  // The app can send `useLoyalty: false` to keep the reward for later.
+  let loyaltyReward = null;
+  if (discountAmount === 0 && req.user?.role === 'customer' && req.body?.useLoyalty !== false) {
+    const subtotals = Object.fromEntries(Object.entries(vendorReceipts).map(([vId, r]) => [vId, r.subtotal]));
+    loyaltyReward = loyalty.rewardFor(db, req.user.id, subtotals);
+    if (loyaltyReward) {
+      discountAmount = loyaltyReward.amount;
+      if (loyaltyReward.kind === 'store') allocateDiscount(vendorReceipts[loyaltyReward.vendorId].items, discountAmount);
+    }
+  }
+
   // Pickup or delivery and tax, per store. Tax only for stores the admin
   // turned it on for (no more fixed 5%). A store's own delivery fee and its
   // tax go to that store; an older app's single flat fee stays with Lavish.
@@ -308,13 +323,15 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         `INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at,
                              coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
                              is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
-                             gift_hide_prices, gift_lang, gift_token, fulfillment, gift_fee)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             gift_hide_prices, gift_lang, gift_token, fulfillment, gift_fee,
+                             loyalty_kind, loyalty_vendor_id, loyalty_discount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
           now, appliedCoupon, discountAmount, shippingFee, taxAmount, perStore ? 'per_store' : shippingOption, user?.id || null,
           gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
           gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null,
-          JSON.stringify(fulfillment), giftFee],
+          JSON.stringify(fulfillment), giftFee,
+          loyaltyReward?.kind || null, loyaltyReward?.vendorId || null, loyaltyReward?.amount || 0],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
@@ -355,6 +372,9 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       shippingOption: perStore ? 'per_store' : shippingOption,
       fulfillment,
       couponCode: appliedCoupon,
+      loyaltyReward: loyaltyReward
+        ? { kind: loyaltyReward.kind, vendorId: loyaltyReward.vendorId, percent: loyaltyReward.percent, amount: loyaltyReward.amount }
+        : null,
       gift: gift ? giftOf({
         is_gift: 1,
         gift_recipient_name: gift.recipientName,

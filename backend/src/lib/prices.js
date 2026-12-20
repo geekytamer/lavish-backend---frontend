@@ -14,14 +14,14 @@ const { getSetting, setSetting } = require('./settings');
 // dashboards use the same list.
 const SERVICES = ['delivery', 'packing'];
 // Features a store may buy on their own (monthly), outside a package.
-const EXTRA_FEATURES = ['page_builder', 'promo_codes', 'follower_alerts', 'delete_reviews', 'analytics'];
+const EXTRA_FEATURES = ['page_builder', 'promo_codes', 'follower_alerts', 'delete_reviews', 'analytics', 'loyalty_cards'];
 const PLAN_IDS = ['basic', 'plus', 'pro'];
 
 const DEFAULT_PRICES = {
   giftFee: 0,
   plans: { basic: 0, plus: 0, pro: 0 },
   services: { delivery: 0, packing: 0 },
-  extras: { page_builder: 0, promo_codes: 0, follower_alerts: 0, delete_reviews: 0, analytics: 0 },
+  extras: { page_builder: 0, promo_codes: 0, follower_alerts: 0, delete_reviews: 0, analytics: 0, loyalty_cards: 0 },
 };
 
 const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;

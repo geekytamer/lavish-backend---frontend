@@ -25,6 +25,7 @@ const userRoutes = require('./routes/users');
 const notificationRoutes = require('./routes/notifications');
 const giftRoutes = require('./routes/gifts');
 const subscriptionRoutes = require('./routes/subscriptions');
+const loyaltyRoutes = require('./routes/loyalty');
 const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
 const whatsapp = require('./services/whatsapp');
 const notify = require('./services/notify');
@@ -128,6 +129,7 @@ function createApp() {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/gifts', giftRoutes);
   app.use('/api/subscriptions', subscriptionRoutes);
+  app.use('/api/loyalty', loyaltyRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {

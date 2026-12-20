@@ -15,6 +15,7 @@ import {
   MessageSquare,
   Package,
   Smartphone,
+  Stamp,
   Receipt,
   Store,
   MessageCircle,
@@ -40,6 +41,7 @@ const adminNav = [
   { to: '/orders', label: t("Orders"), icon: Receipt },
   { to: '/payouts', label: t("Payouts"), icon: Wallet },
   { to: '/coupons', label: t("Discount codes"), icon: Tag },
+  { to: '/loyalty', label: t("Loyalty cards"), icon: Stamp },
   { section: t("Stores") },
   { to: '/vendors', label: t("Stores"), icon: Store },
   { to: '/subscriptions', label: t("Subscriptions"), icon: Crown },
@@ -63,6 +65,7 @@ const vendorNav = [
   { to: '/payouts', label: t("My payments"), icon: Wallet },
   { section: t("Grow") },
   { to: '/coupons', label: t("Discount codes"), icon: Tag },
+  { to: '/loyalty', label: t("Loyalty card"), icon: Stamp },
   { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
   { to: '/analytics', label: t("Analytics"), icon: Activity },
   { section: t("Settings") },
@@ -76,6 +79,7 @@ const titles = {
   '/': t("Home"),
   '/subscriptions': t("Store subscriptions"),
   '/prices': t("Prices"),
+  '/loyalty': t("Loyalty cards"),
   '/subscription': t("My subscription"),
   '/orders': t("Orders"),
   '/invoices': t("Invoices"),
@@ -111,7 +115,7 @@ export default function Layout() {
   }
 
   const path = location.pathname;
-  const title = path.endsWith('/store-page') ? t("Store Home page") : path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
+  const title = path === '/loyalty' && !isAdmin ? t("Loyalty card") : path.endsWith('/store-page') ? t("Store Home page") : path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
 
   useEffect(() => {
     document.title = t("{0} · Lavish Look {1}", { 0: title, 1: isAdmin ? t("Admin") : t("Merchant") });
