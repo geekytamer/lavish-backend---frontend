@@ -15,6 +15,16 @@ const { PRODUCT_COLUMNS } = require('../lib/catalog');
 const follows = require('../lib/follows');
 const { withBannerUrls } = require('../lib/homeBlocks');
 const storePage = require('../lib/storePage');
+const plans = require('../lib/plans');
+
+// 1.32.0: the admin chooses a store's plan and its own exceptions.
+function planInput(db, body, existing) {
+  try {
+    return plans.pickPlanInput(db, body, existing);
+  } catch (err) {
+    throw new v.ValidationError(err.field || 'plan', err.message);
+  }
+}
 
 const router = express.Router();
 const resend = new Resend(config.resendApiKey);
@@ -75,13 +85,8 @@ function pickFulfillment(body, existing, { admin }) {
     if (Object.prototype.hasOwnProperty.call(body, 'taxRate')) {
       out.tax_rate = v.isBlank(body.taxRate) ? null : v.number('taxRate', body.taxRate, { min: 0, max: 50 });
     }
-    if (Object.prototype.hasOwnProperty.call(body, 'canDeleteReviews')) {
-      out.can_delete_reviews = bool01('canDeleteReviews', body.canDeleteReviews);
-    }
-    // 1.24.0: may this store design its own page in the app?
-    if (Object.prototype.hasOwnProperty.call(body, 'pageBuilder')) {
-      out.page_builder_enabled = bool01('pageBuilder', body.pageBuilder);
-    }
+    // canDeleteReviews (1.14.0) and pageBuilder (1.24.0) are now part of the
+    // store's plan: see planInput (1.32.0).
   }
   return out;
 }
@@ -130,6 +135,10 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
   if (body.contact_email !== undefined) profileBody.email = body.contact_email;
   const profile = pickProfileFields(profileBody);
   const fulfillment = pickFulfillment(body, null, { admin: true });
+  // A new store gets the plan chosen in the form, or the default plan.
+  const planBody = Object.prototype.hasOwnProperty.call(body, 'plan')
+    ? body : { ...body, plan: plans.loadPlans(req.app.locals.db).defaultPlan || null };
+  const planFields = planInput(req.app.locals.db, planBody, null);
 
   const db = req.app.locals.db;
   if (db.get('SELECT id FROM users WHERE lower(email) = ?', [loginEmail])) {
@@ -153,8 +162,8 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
         profile.contact_number ?? null, profile.phone ?? null, profile.email ?? null, profile.location_text ?? null,
         profile.latitude ?? null, profile.longitude ?? null, profile.instagram ?? null],
     );
-    Object.entries(fulfillment).forEach(([column, value]) => {
-      exec(`UPDATE vendors SET ${column} = ? WHERE id = ?`, [value, vendorId]); // columns from FULFILLMENT_FIELDS
+    Object.entries({ ...fulfillment, ...planFields }).forEach(([column, value]) => {
+      exec(`UPDATE vendors SET ${column} = ? WHERE id = ?`, [value, vendorId]); // columns from FULFILLMENT_FIELDS / plans
     });
     exec(
       'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -181,6 +190,7 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
     console.error('Failed to send vendor email:', emailErr?.message || emailErr);
   }
 
+  plans.syncVendor(db, vendorId);
   const created = db.get('SELECT * FROM vendors WHERE id = ?', [vendorId]);
   res.status(201).json({ vendor: serializeVendor(created, req, { full: true }), message: 'Vendor created and credentials sent.' });
 }));
@@ -271,6 +281,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   const ratingVal = isVendor || rating == null ? null : v.number('rating', rating, { min: 0, max: 5 });
   const profile = pickProfileFields(body);
   Object.assign(profile, pickFulfillment(body, existing, { admin: !isVendor }));
+  if (!isVendor) Object.assign(profile, planInput(db, body, existing));
 
   const sets = [
     'name = COALESCE(?, name)', 'description = COALESCE(?, description)', 'rating = COALESCE(?, rating)',
@@ -288,6 +299,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   });
   params.push(req.params.id);
   db.run(`UPDATE vendors SET ${sets.join(', ')} WHERE id = ?`, params);
+  plans.syncVendor(db, req.params.id);
   const updated = db.get('SELECT * FROM vendors WHERE id = ?', [req.params.id]);
   res.json({ vendor: serializeVendor(updated, req, { full: true }) });
 }));
@@ -333,7 +345,7 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
     `SELECT oi.*,
             o.customer_email, o.customer_phone, o.shipping_address, o.created_at,
             o.status as order_status, o.payment_status, o.total as order_total,
-            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices,
+            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices, o.gift_recipient_chooses, o.gift_chosen_at,
             p.name as product_name, p.sku as product_sku, p.description as product_description, p.image_url as product_image_url
        FROM order_items oi
        JOIN orders o ON oi.order_id = o.id

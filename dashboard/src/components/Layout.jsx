@@ -3,10 +3,12 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  BadgeDollarSign,
   BarChart3,
-  FileText,
+  Crown,
   LayoutDashboard,
   LayoutTemplate,
+  LifeBuoy,
   PanelsTopLeft,
   LogOut,
   Megaphone,
@@ -14,10 +16,13 @@ import {
   MessageSquare,
   Package,
   Smartphone,
+  Stamp,
   Receipt,
   Store,
   MessageCircle,
   Tag,
+  Truck,
+  Building2,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -28,56 +33,77 @@ import { LanguageToggle } from './LanguageToggle.jsx';
 import { NotificationBell } from './NotificationBell.jsx';
 import { LLMark } from './LLMark.jsx';
 
+// 1.35.0 (owner: "the dashboard is heavy"): fewer, grouped items. Invoices
+// open from each order; Analytics (admin) lives in Statistics; Store plans
+// are edited from Prices. Those pages still work by their address.
 const adminNav = [
   { section: t("Overview") },
-  { to: '/', label: t("Dashboard"), icon: LayoutDashboard, end: true },
+  { to: '/', label: t("Home"), icon: LayoutDashboard, end: true },
   { to: '/statistics', label: t("Statistics"), icon: BarChart3 },
-  { to: '/analytics', label: t("Analytics"), icon: Activity },
   { section: t("Sales") },
   { to: '/orders', label: t("Orders"), icon: Receipt },
-  { to: '/invoices', label: t("Invoices"), icon: FileText },
+  { to: '/deliveries', label: t("Deliveries"), icon: Truck },
   { to: '/payouts', label: t("Payouts"), icon: Wallet },
-  { to: '/coupons', label: t("Coupons"), icon: Tag },
-  { section: t("Marketplace") },
-  { to: '/vendors', label: t("Merchants"), icon: Store },
+  { to: '/problems', label: t("Problems & refunds"), icon: LifeBuoy },
+  { to: '/coupons', label: t("Discount codes"), icon: Tag },
+  { to: '/loyalty', label: t("Loyalty cards"), icon: Stamp },
+  { section: t("Stores") },
+  { to: '/vendors', label: t("Stores"), icon: Store },
+  { to: '/subscriptions', label: t("Subscriptions"), icon: Crown },
+  { to: '/prices', label: t("Prices"), icon: BadgeDollarSign },
   { to: '/products', label: t("Products"), icon: Package },
   { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
+  { section: t("App") },
   { to: '/home-page', label: t("Home page"), icon: LayoutTemplate },
-  { to: '/phone-widget', label: t("Phone widget"), icon: Smartphone },
   { to: '/content', label: t("App content & ads"), icon: Megaphone },
+  { to: '/phone-widget', label: t("Phone widget"), icon: Smartphone },
   { to: '/messages', label: t("Messages"), icon: MessageCircle },
   { section: t("People") },
   { to: '/users', label: t("Users"), icon: Users },
 ];
 
 const vendorNav = [
-  { section: t("Overview") },
-  { to: '/', label: t("Dashboard"), icon: LayoutDashboard, end: true },
-  { to: '/analytics', label: t("Analytics"), icon: Activity },
-  { section: t("Store") },
-  { to: '/products', label: t("Products"), icon: Package },
+  { section: t("My store") },
+  { to: '/', label: t("Home"), icon: LayoutDashboard, end: true },
   { to: '/orders', label: t("Orders"), icon: Receipt },
-  { to: '/invoices', label: t("Invoices"), icon: FileText },
+  { to: '/deliveries', label: t("Deliveries"), icon: Truck },
+  { to: '/products', label: t("Products"), icon: Package },
   { to: '/payouts', label: t("My payments"), icon: Wallet },
+  { to: '/problems', label: t("Problems & refunds"), icon: LifeBuoy },
+  { section: t("Grow") },
+  { to: '/coupons', label: t("Discount codes"), icon: Tag },
+  { to: '/loyalty', label: t("Loyalty card"), icon: Stamp },
   { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
+  { to: '/analytics', label: t("Analytics"), icon: Activity },
+  { section: t("Settings") },
   { to: '/vendor/profile', label: t("Store profile"), icon: Store },
   { to: '/store-page', label: t("Store Home page"), icon: PanelsTopLeft },
+  { to: '/delivery-companies', label: t("Delivery companies"), icon: Building2 },
+  { to: '/subscription', label: t("My subscription"), icon: Crown },
 ];
 
 const titles = {
   '/statistics': t("Statistics"),
-  '/': t("Dashboard"),
+  '/': t("Home"),
+  '/subscriptions': t("Store subscriptions"),
+  '/prices': t("Prices"),
+  '/loyalty': t("Loyalty cards"),
+  '/subscription': t("My subscription"),
   '/orders': t("Orders"),
   '/invoices': t("Invoices"),
-  '/vendors': t("Merchants"),
+  '/deliveries': t("Deliveries"),
+  '/delivery-companies': t("Delivery companies"),
+  '/vendors': t("Stores"),
   '/products': t("Products"),
   '/payouts': t("Payouts"),
   '/content': t("App content & ads"),
   '/home-page': t("Home page"),
   '/phone-widget': t("Phone widget"),
   '/messages': t("Messages"),
-  '/coupons': t("Coupons"),
+  '/coupons': t("Discount codes"),
+  '/plans': t("Store plans"),
   '/reviews': t("Reviews"),
+  '/problems': t("Problems & refunds"),
   '/users': t("Users"),
   '/analytics': t("Analytics"),
   '/vendor/profile': t("Store profile"),
@@ -100,7 +126,7 @@ export default function Layout() {
   }
 
   const path = location.pathname;
-  const title = path.endsWith('/store-page') ? t("Store Home page") : path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
+  const title = path === '/loyalty' && !isAdmin ? t("Loyalty card") : path.endsWith('/store-page') ? t("Store Home page") : path.startsWith('/vendors/') ? t("Merchant profile") : titles[path] || t("Dashboard");
 
   useEffect(() => {
     document.title = t("{0} · Lavish Look {1}", { 0: title, 1: isAdmin ? t("Admin") : t("Merchant") });

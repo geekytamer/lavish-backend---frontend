@@ -24,7 +24,15 @@ const analyticsRoutes = require('./routes/analytics');
 const userRoutes = require('./routes/users');
 const notificationRoutes = require('./routes/notifications');
 const giftRoutes = require('./routes/gifts');
+const shipmentRoutes = require('./routes/shipments');
+const driverRoutes = require('./routes/driver');
+const { renderDriverPage } = require('./lib/driverPage');
+const shipments = require('./lib/shipments');
+const subscriptionRoutes = require('./routes/subscriptions');
+const loyaltyRoutes = require('./routes/loyalty');
+const problemRoutes = require('./routes/problems');
 const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
+const { clientIp } = require('./lib/adGuard');
 const whatsapp = require('./services/whatsapp');
 const notify = require('./services/notify');
 const push = require('./services/push');
@@ -126,6 +134,12 @@ function createApp() {
   app.use('/api/users', userRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/gifts', giftRoutes);
+  app.use('/api/shipments', shipmentRoutes);
+  app.use('/api/delivery-companies', shipmentRoutes.companies);
+  app.use('/api/driver', driverRoutes);
+  app.use('/api/subscriptions', subscriptionRoutes);
+  app.use('/api/loyalty', loyaltyRoutes);
+  app.use('/api/problems', problemRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {
@@ -142,7 +156,49 @@ function createApp() {
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.set('Cache-Control', 'no-store');
     if (!order) return res.status(404).send(renderGiftNotFound(lang));
-    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang }));
+    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang, chosen: req.query.chosen === '1' }));
+  });
+  // 1.33.0: the receiver picks size and colour on that page (plain form, no script needed).
+  app.post('/gift/:token/choose', express.urlencoded({ extended: false, limit: '20kb' }), async (req, res, next) => {
+    try {
+      const lang = /^ar\b/i.test(String(req.query.lang || req.get('accept-language') || '')) ? 'ar' : undefined;
+      res.set('Content-Type', 'text/html; charset=utf-8');
+      res.set('Cache-Control', 'no-store');
+      if (!giftRoutes.chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).send('Too many requests');
+      const order = giftRoutes.findGift(db, req.params.token);
+      if (!order) return res.status(404).send(renderGiftNotFound(lang));
+      const ids = new Set(Object.keys(req.body || {}).map((k) => k.replace(/^(size|color)_/, '')));
+      const picks = [...ids].map((id) => ({ id, size: req.body[`size_${id}`], color: req.body[`color_${id}`] }));
+      try {
+        await giftRoutes.chooseGift(db, order, picks);
+      } catch (e) {
+        if (!(e instanceof giftRoutes.ChoiceError)) throw e;
+        const fresh = giftRoutes.findGift(db, req.params.token) || order;
+        return res.status(400).send(renderGiftPage(giftRoutes.serializeGift(db, fresh, req), { lang, error: e.message, errorCode: e.code }));
+      }
+      const back = `/gift/${encodeURIComponent(req.params.token)}?chosen=1${lang === 'ar' ? '&lang=ar' : ''}`;
+      res.redirect(303, back);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // 1.34.0: the driver's delivery page (from the store's link or QR slip).
+  // The page itself loads its parcel from /api/driver/<code>; this only
+  // serves the page, so a wrong code shows the same page with an error.
+  app.get('/d/:token', (req, res) => {
+    const lang = /^ar\b/i.test(String(req.query.lang || req.get('accept-language') || '')) ? 'ar' : 'en';
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    // This page may use the phone's location (live tracking) and camera (photo).
+    res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+    res.set('Content-Security-Policy', [
+      "default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:", "connect-src 'self'", 'frame-src https://www.openstreetmap.org',
+      "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+    ].join('; '));
+    res.send(renderDriverPage({ lang }));
   });
 
   // Simple landing/fallback so deep link redirects have a page to land on
@@ -194,6 +250,13 @@ async function start() {
     setTimeout(check, 15000);
     setInterval(check, config.reminderCheckMinutes * 60000).unref();
   }
+  // 1.34.0: live delivery locations stop by themselves (6 h, or 10 min silent).
+  setInterval(() => {
+    try { shipments.stopOldLiveSharing(db); } catch (e) { console.error('Live sharing cleanup failed', e?.message || e); }
+  }, 5 * 60000).unref();
+  // 1.37.0: problems the customer left alone after the store answered close by themselves.
+  const closeProblems = () => { try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); } };
+  setInterval(closeProblems, 60 * 60000).unref();
   // 1.21.0: tell followers about stores' new products (one alert per batch).
   if (config.followAlertCheckMinutes > 0) {
     const alerts = () => notify.runFollowAlerts(db).catch((e) => console.error('Follow alerts failed', e?.message || e));

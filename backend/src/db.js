@@ -251,7 +251,67 @@ db.run = (sql) => db.exec(sql);
     );
   `);
 
+  // --- 1.34.0: delivery tracking with a driver link ---
+  // One shipment per store per order (its parcel). `token` is the driver's
+  // secret link; stopping or renewing the link changes it.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS shipments (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      vendor_id TEXT NOT NULL,
+      token TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'ready',
+      company_id TEXT,
+      company_name TEXT,
+      driver_name TEXT,
+      driver_phone TEXT,
+      eta_from TEXT,
+      eta_to TEXT,
+      fail_reason TEXT,
+      customer_note TEXT,
+      live_on INTEGER DEFAULT 0,
+      last_lat REAL,
+      last_lng REAL,
+      last_at TEXT,
+      photos TEXT,
+      received_by TEXT,
+      need_code INTEGER DEFAULT 0,
+      code TEXT,
+      code_tries INTEGER DEFAULT 0,
+      code_locked_until TEXT,
+      picked_up_at TEXT,
+      delivered_at TEXT,
+      ends_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS shipment_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      shipment_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      note TEXT,
+      by_role TEXT,
+      by_name TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+  // Delivery companies: a store's own (vendor_id set) or shared by the admin
+  // with every store (vendor_id NULL).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS delivery_companies (
+      id TEXT PRIMARY KEY,
+      vendor_id TEXT,
+      name TEXT NOT NULL,
+      phone TEXT,
+      whatsapp TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
   ensureColumns();
+  require('./lib/plans').migrateOldSwitches({ get, run, all });
   fillArabicNames();
   ensureIndexes();
   seedIfNeeded();
@@ -276,6 +336,10 @@ function ensureIndexes() {
     'CREATE INDEX IF NOT EXISTS idx_orders_gift_phone ON orders(gift_recipient_phone) WHERE is_gift = 1',
     'CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id)',
     'CREATE INDEX IF NOT EXISTS idx_status_history_order ON order_status_history(order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_shipments_order ON shipments(order_id)',
+    'CREATE INDEX IF NOT EXISTS idx_shipments_vendor ON shipments(vendor_id, status)',
+    'CREATE INDEX IF NOT EXISTS idx_shipment_events_shipment ON shipment_events(shipment_id)',
+    'CREATE INDEX IF NOT EXISTS idx_delivery_companies_vendor ON delivery_companies(vendor_id)',
   ];
   statements.forEach((sql) => {
     try {
@@ -593,6 +657,95 @@ function ensureColumns() {
     // 1.24.0: the store designs its own page in the app (admin turns it on per store).
     "ALTER TABLE vendors ADD COLUMN page_builder_enabled INTEGER DEFAULT 0",
     "ALTER TABLE vendors ADD COLUMN page_layout TEXT",
+    // 1.32.0: store plans (subscriptions) + discount code dates, products and limits.
+    "ALTER TABLE vendors ADD COLUMN plan TEXT",
+    "ALTER TABLE vendors ADD COLUMN feature_overrides TEXT",
+    "ALTER TABLE coupons ADD COLUMN starts_at TEXT",
+    "ALTER TABLE coupons ADD COLUMN product_ids TEXT",
+    "ALTER TABLE coupons ADD COLUMN audience TEXT DEFAULT 'everyone'",
+    "ALTER TABLE coupons ADD COLUMN max_uses INTEGER",
+    "ALTER TABLE coupons ADD COLUMN once_per_customer INTEGER DEFAULT 0",
+    "ALTER TABLE coupons ADD COLUMN created_by TEXT",
+    "ALTER TABLE coupons ADD COLUMN created_at TEXT",
+    // 1.33.0: the gift's receiver picks size and colour from the gift link.
+    "ALTER TABLE orders ADD COLUMN gift_recipient_chooses INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN gift_chosen_at TEXT",
+    // 1.34.0: delivery tracking. Delivery code asked at the door (store's
+    // default for new links); the delivery spot on a map when the app sends it.
+    "ALTER TABLE vendors ADD COLUMN delivery_code_on INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN delivery_lat REAL",
+    "ALTER TABLE orders ADD COLUMN delivery_lng REAL",
+    // 1.35.0: store subscriptions (paid until), Lavish services, gift fee, service fees.
+    "ALTER TABLE vendors ADD COLUMN plan_until TEXT",
+    "ALTER TABLE vendors ADD COLUMN services TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_fee REAL DEFAULT 0",
+    "ALTER TABLE order_items ADD COLUMN service_fee REAL DEFAULT 0",
+    "ALTER TABLE payouts ADD COLUMN services REAL DEFAULT 0",
+    `CREATE TABLE IF NOT EXISTS store_payments (
+      id TEXT PRIMARY KEY,
+      vendor_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      item TEXT NOT NULL,
+      months INTEGER DEFAULT 1,
+      amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      method TEXT,
+      session_id TEXT,
+      reference TEXT,
+      note TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL,
+      paid_at TEXT,
+      applied_at TEXT
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_store_payments_vendor ON store_payments(vendor_id, created_at)",
+    // 1.36.0: loyalty cards. A store's card (on/off, orders needed, % off,
+    // counting from), and the reward an order used.
+    "ALTER TABLE vendors ADD COLUMN loyalty_on INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN loyalty_orders INTEGER",
+    "ALTER TABLE vendors ADD COLUMN loyalty_percent REAL",
+    "ALTER TABLE vendors ADD COLUMN loyalty_since TEXT",
+    "ALTER TABLE orders ADD COLUMN loyalty_kind TEXT",
+    "ALTER TABLE orders ADD COLUMN loyalty_vendor_id TEXT",
+    "ALTER TABLE orders ADD COLUMN loyalty_discount REAL DEFAULT 0",
+    "CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id)",
+    // 1.37.0: order problems (complaints, returns, refunds per order item).
+    `CREATE TABLE IF NOT EXISTS order_problems (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      item_id INTEGER NOT NULL,
+      vendor_id TEXT NOT NULL,
+      user_id TEXT,
+      reason TEXT NOT NULL,
+      wants TEXT NOT NULL DEFAULT 'refund',
+      details TEXT,
+      photos TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      store_due_at TEXT,
+      store_action TEXT,
+      store_amount REAL,
+      store_message TEXT,
+      store_answered_at TEXT,
+      escalated_at TEXT,
+      outcome TEXT,
+      decided_by TEXT,
+      admin_note TEXT,
+      refund_amount REAL DEFAULT 0,
+      refund_status TEXT,
+      refund_reference TEXT,
+      refund_sent_at TEXT,
+      refund_paid_by TEXT,
+      refund_on_line INTEGER DEFAULT 0,
+      deduct_payout_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT,
+      closed_at TEXT
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_order_problems_vendor ON order_problems(vendor_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_order_problems_order ON order_problems(order_id)",
+    "CREATE INDEX IF NOT EXISTS idx_order_problems_user ON order_problems(user_id)",
+    "ALTER TABLE order_items ADD COLUMN refund_amount REAL DEFAULT 0",
+    "ALTER TABLE payouts ADD COLUMN refunds REAL DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {

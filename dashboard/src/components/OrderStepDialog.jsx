@@ -40,8 +40,8 @@ export function OrderStepDialog({ order, onClose }) {
   return (
     <Modal
       open
-      title={t('Update order #{0}', { 0: shortId(order.id) })}
-      subtitle={t('Now: {0}', { 0: stepLabel(current) })}
+      title={t("Update order")}
+      subtitle={`${t('Now: {0}', { 0: stepLabel(current) })} · ${t("No. {0}", { 0: shortId(order.id) })}`}
       onClose={onClose}
       footer={
         <>

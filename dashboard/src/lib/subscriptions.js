@@ -1,0 +1,56 @@
+// 1.35.0: store subscriptions, shared by the admin pages (Subscriptions,
+// Prices) and the store's "My subscription".
+import { Gift, Truck } from 'lucide-react';
+import { FEATURE_INFO } from './plans.js';
+import { formatCurrencyStr } from './formatters.jsx';
+import { t } from '../i18n/index.js';
+
+export const SERVICE_INFO = [
+  {
+    key: 'delivery', icon: Truck, label: t("Delivery by Lavish"),
+    help: t("Lavish collects the order from the store and delivers it to the customer."),
+  },
+  {
+    key: 'packing', icon: Gift, label: t("Packing & wrapping by Lavish"),
+    help: t("Lavish bags and wraps the store's orders."),
+  },
+];
+
+// Features a store can also buy alone, outside a package (same list as the server).
+export const EXTRA_FEATURES = ['page_builder', 'promo_codes', 'follower_alerts', 'delete_reviews', 'analytics', 'loyalty_cards'];
+
+export const PLAN_LABELS = { basic: t("Basic"), plus: t("Plus"), pro: t("Pro") };
+
+/** Readable name of what a payment is for. */
+export function itemLabel(kind, item, plans) {
+  if (kind === 'plan') {
+    const p = (plans || []).find((x) => x.id === item);
+    return t("{0} package", { 0: p ? p.name : PLAN_LABELS[item] || item });
+  }
+  if (kind === 'service') return SERVICE_INFO.find((s) => s.key === item)?.label || item;
+  return FEATURE_INFO.find((f) => f.key === item)?.label || item;
+}
+
+export const STATUS_PILL = {
+  pending: ['amber', t("Waiting for payment")],
+  paid: ['success', t("Paid · turn on")],
+  applied: ['brand', t("On")],
+  cancelled: ['subtle', t("Cancelled")],
+};
+
+export const METHOD_LABEL = {
+  card: t("Card"),
+  manual: t("Recorded by Lavish"),
+  free: t("Per order, from weekly payment"),
+};
+
+export function priceText(amount, kind) {
+  if (kind === 'service') return t("{0} per order", { 0: formatCurrencyStr(amount) });
+  return t("{0} a month", { 0: formatCurrencyStr(amount) });
+}
+
+export const isEndingSoon = (until) => {
+  if (!until) return false;
+  const days = (new Date(until) - Date.now()) / 86400000;
+  return days <= 31;
+};

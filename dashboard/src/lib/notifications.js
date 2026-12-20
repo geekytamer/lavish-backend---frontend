@@ -91,7 +91,8 @@ export function useNotificationActions() {
   const markAll = useMutation({ mutationFn: () => api.post('/notifications/read-all'), onSuccess: refresh });
   const open = (n) => {
     if (!n.read) markRead.mutate(n.id);
-    if (n.data?.orderId) navigate(`/orders?open=${encodeURIComponent(n.data.orderId)}`);
+    if (n.data?.problemId) navigate(`/problems?id=${encodeURIComponent(n.data.problemId)}`);
+    else if (n.data?.orderId) navigate(`/orders?open=${encodeURIComponent(n.data.orderId)}`);
     else if (n.type?.startsWith('payout')) navigate(n.data?.period ? `/payouts?period=${n.data.period}&date=${n.data.date || ''}` : '/payouts');
   };
   return { open, markAll, markRead };

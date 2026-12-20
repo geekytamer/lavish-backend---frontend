@@ -1,5 +1,62 @@
 # Dashboard changelog
 
+## 1.37.0 (2026-12-20)
+Needs backend 1.37.0. Built on 1.35.0 (PR #41); 1.36.0 is kept free for the loyalty cards built at the same time.
+- **New page "Problems & refunds"** for stores (menu My store) and the admin (menu Sales). Each problem shows the item, the customer (name, phone, email), what happened, what they want, their words and photos, and every step with dates.
+- **Store:** numbers for "Needs your answer", "Late", "Waiting for the customer", "Closed". Open a problem and answer: **Refund** (amount, up to what the customer paid; the full amount closes it at once), **Send a replacement**, or **Say no** (with a reason the customer sees). It says when the answer is due and that the item's money is held until the problem is closed.
+- **Admin:** numbers for "Needs Lavish's decision", "Stores late to answer", "Waiting for the store", "Refunds to send". Tabs Active, Needs Lavish, Refunds to send, Closed, All, and a search. **Lavish decides** at any step: refund (amount, and who pays: the store or Lavish), replacement or decline, with a note to both. **Send the refund:** refund in the Thawani merchant portal, then "Mark refund as sent" (the customer is told). **Rules** button: report days after delivery, store answer days, refund days, customer reply days.
+- **Payouts:** "To pay" leaves out items with an open problem ("held (problems)") and takes off refunds on items paid before; the Pay window and the store statement show both. Order windows list "Problems reported" with a link to each.
+- Notifications about problems open the problem. Everything is in English and Arabic.
+
+## 1.36.0 (2026-12-20)
+Needs backend 1.36.0. Built on 1.35.0 (PR #41).
+- **Loyalty cards** (owner, 2026-12-20). New admin page **Loyalty cards** (menu Sales): the **Lavish card** for the whole app (on/off, paid orders needed, % off the next order, optional highest discount; Lavish pays it), the rules for store cards (numbers new stores start with, highest % a store may choose), and every store's card in one table (on/off, orders, %, rewards used, discount given) that the admin can change.
+- **Loyalty card is a package feature** with its own monthly price: it shows in Prices ("one feature on its own"), the plans, Subscriptions → Manage and My subscription. On in Plus and Pro by default, off in Basic.
+- New store page **Loyalty card** (menu Grow): turn it on, choose orders and % (up to the admin's limit), see customers with their stamps, rewards ready/used and the discount given. Stores without the feature see how to add it.
+
+## 1.35.0 (2026-12-17)
+Needs backend 1.35.0 (Subscriptions, Prices and My subscription use its new endpoints; the rest works with 1.32.0). Built on 1.32.0 (store plans); numbered above open PRs #39 (1.33.0) and #40 (1.34.0).
+- **Simpler store Home** (owner: "the dashboard is heavy"): a to-do list, the newest orders, three numbers for the last 30 days (sales, orders, visits), the money still to be paid ("Lavish pays every week") and the store's package. The charts, visitor funnel, most viewed and top products, orders by status, running low, customers and reviews box moved to **Analytics**.
+- **Simpler admin Home:** 4 numbers, the sales chart, "Needs attention" (now also "store paid and waits for you to turn it on") and recent orders. Orders-by-status, products, top stores, newest accounts and low stock are gone from Home (they are in Statistics, Products and Users).
+- **Grouped, shorter menus.** Admin: Overview (Home, Statistics), Sales (Orders, Payouts, Discount codes), Stores (Stores, Subscriptions, Prices, Products, Reviews), App (Home page, App content & ads, Phone widget, Messages), People (Users). Store: My store (Home, Orders, Products, My payments), Grow (Discount codes, Reviews, Analytics), Settings (Store profile, Store Home page, My subscription). Invoices open from each order; the old Invoices, admin Analytics and Store plans pages still work by their address (Store plans opens from Prices, "Edit packages").
+- **Order number is small** (owner): order windows are titled "Order details" / "Invoice" with "No. 8F3A2B1C" in small print. Order lists and the admin Home show it small; the printed invoice shows it small at the top corner.
+- **New admin page "Subscriptions":** every store with its package, paid-until date, Lavish services and open requests (filters: asked or paid, ends this month). "Manage" opens the store: package, paid until, every app feature (marked when it differs from the package), Delivery by Lavish and Packing & wrapping by Lavish, requests with **Turn on** once paid, and payment history. **Record a payment** for money received another way (bank transfer), with "Turn it on now".
+- **New admin page "Prices":** gift service fee (customers pay it at checkout), monthly price of Basic, Plus and Pro, Lavish services per order (taken from the store's weekly payment), monthly price of single extra features, and the commission %.
+- **New store page "My subscription":** the store's package and paid-until date, the three packages with what each includes and its price (1, 3, 6 or 12 months), **pay by card** (Thawani) to choose or renew, ask for Delivery or Packing by Lavish, add one feature alone, and its history. After paying, the store sees "Paid · Lavish will turn it on".
+- Orders show "Lavish delivers" / "Lavish packs"; money split, payouts and the store's payment statement show "Lavish services" when there are any, and the gift service fee.
+- Everything new is in English and Arabic.
+
+## 1.34.0 (2026-12-16)
+Needs backend 1.34.0.
+- **Delivery inside each order.** Open an order: a new **Delivery** box. When the parcel is ready press **"Ready · make delivery link"**, pick who takes it (one of your delivery companies, your own driver, or another company), and the private driver link is made and copied. Send it with **Send by WhatsApp**, or **Print slip** (a small label for the parcel with a QR code the driver scans).
+- The box then shows the step (Ready, Picked up, On the way, Delivered, Couldn't deliver), the driver and phone, the expected time, the customer's note to the driver, the driver's **live location on a map** while it is shared, the **delivery photos**, and the history. Buttons: **New link** (the old one stops), **Stop link**, **Stop delivery**, and **Update the step myself** for drivers who don't use the link.
+- Optional **delivery code** switch: the customer gets 4 numbers in the app and gives them to the driver at the door. Your last choice is remembered.
+- **New page "Deliveries"** (stores and admin): every parcel on its way, late ones first, with filters (On the way, Late, Couldn't deliver, Delivered, All) and search. The admin also sees numbers (on the way, late, delivered today, average time), a live map of drivers sharing their location, and the **shared delivery companies** every store can pick, with how many each delivered and how often on time.
+- **New store page "Delivery companies"**: save the offices and drivers you use, with phone and WhatsApp.
+- **Messages:** words for the 3 new notifications (driver on the way, couldn't deliver, delivery update to the store).
+- Maps use OpenStreetMap (free, no key). The map and QR code load only when needed.
+
+## 1.33.0 (2026-12-16)
+Works with backend 1.33.0 (older backends: nothing changes).
+- **Gift orders where the receiver picks size and colour:** Orders list shows "Waiting for receiver" and the order says "Don't prepare it yet: you'll get a notification". After they choose, the size and colour appear on the items as usual.
+
+## 1.32.0 (2026-12-15)
+Needs backend 1.32.0.
+- **New admin page "Store plans"** (menu, under Merchants): Basic, Plus and Pro. For each plan: name in English and Arabic, most products a store can add, and switches for discount codes, Store Home page designer, delete bad reviews, Analytics page, show stock count, old price / sale, customer notes and "New in" alerts to followers. Also which plan new stores get. Saving changes every store on that plan.
+- **Merchants:** the "Store Home page" switch column is now a **Plan** column. Inviting a merchant has a Plan choice.
+- **Store profile, Edit, "Plan & features"** (admin): pick the plan, then switch any feature on or off for this store only (marked "This store only"). This replaces the separate "Store can delete reviews" and "Store can design its page" switches. Stores see "Your plan" with what is included.
+- **Discount codes for stores:** stores have a "Discount codes" page (when their plan includes it). The admin's "Coupons" page is now "Discount codes" too. Every code has a **start and end date and time** (with quick choices 24 hours, 3 days, 1 week, 1 month), can be for **only some products**, for **only returning customers**, with a **total use limit** and **once per customer**. The list shows when each code works, how many times it was used, and "Starts later" codes.
+- Stores without Analytics in their plan see a short note instead of an error.
+
+## 1.31.0 (2026-12-14)
+Needs backend 1.31.0 for the new photo wall shapes (older servers keep 2 or 3 across). App 2.23.0 shows 4 across.
+- **Store Home page is simpler** (owner, 2026-12-14). Three steps at the top (add a block, choose its shape and products, save). Blocks are added by tapping pictures of them under your page, not from a menu. Each block opens as numbered steps: 1 shape, 2 products, 3 title (the title is now optional and folded away).
+- **Products are always picked from their photos.** No typing a product name or ID anywhere: "I choose them" shows every product of your store as photo tiles; tap to pick (a number shows the order), tap again to take it out. A filter box appears when you have many products. New product blocks start on "I choose them".
+- **Banners:** tap the product a banner opens from the same photo tiles (the old drop-down list is gone), then tap one of its photos or upload a picture. The row shape is one choice with pictures: 1 wide, 2 side by side, 3 with the big one on the left or on the right.
+- **Photo wall shapes:** 2×2, 3×2, 2×3, 3×3, 4×2, 4×3, 3×4, 4×4, or any other mix (2, 3 or 4 across × 1 to 10 rows, up to 30 photos). The shape decides how many photos the wall shows.
+- **Phone preview:** tap a block in the preview to open it.
+- The same photo tiles are used in the admin Home page and Phone widget product pickers.
+
 ## 1.30.0 (2026-12-13)
 Works with backend 1.28.0 or newer (1.30.0 lets phones keep photos instead of downloading them again).
 - **Full HD pictures everywhere.** Every picture you crop (banners, store covers, categories, Store Home page banners, phone widget banner) now keeps all its pixels: it is never made smaller unless it is bigger than 2560 px on its long side (that is above Full HD, 1920 px). Before, a very big crop could be refused by the server for being over 5MB; now it is scaled to 2560 px instead.

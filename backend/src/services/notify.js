@@ -20,11 +20,12 @@
 //
 // Every notification is stored in English and Arabic; the reader's language
 // is picked when it is listed or pushed.
+const plans = require('../lib/plans');
 const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
 const whatsapp = require('./whatsapp');
-const { normalizePhone, giftLink } = require('../lib/gift');
+const { normalizePhone, giftLink, waitingForChoice } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
 const { statement, periodBounds, omanDay } = require('../lib/payouts');
@@ -138,6 +139,29 @@ async function orderPaid(db, orderId) {
     });
   }
 
+  create(db, {
+    audience: 'admin', type: 'new_order', dedupeKey: `new-order:${order.id}:admin`,
+    title: { en: `New order #${ref}`, ar: `طلب جديد #${ref}` },
+    body: {
+      en: `${omr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join(', ')}`,
+      ar: `${omrAr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join('، ')}`,
+    },
+    data: { orderId: order.id },
+  });
+
+  await giftPaid(db, order).catch(logError('Gift message'));
+
+  // A gift whose receiver picks size and colour: stores hear once they have
+  // picked (1.33.0, giftChosen), so nobody prepares the wrong size.
+  if (waitingForChoice(order)) return;
+  await tellStores(db, order, items);
+}
+
+/** Every store in a paid order: "New order" in the dashboard and by email. */
+async function tellStores(db, order, items) {
+  const ref = shortId(order.id);
+  const vendorIds = [...new Set(items.map((i) => i.vendor_id))];
+  const vendors = Object.fromEntries(vendorIds.map((vId) => [vId, db.get('SELECT id, name, email FROM vendors WHERE id = ?', [vId]) || { id: vId, name: vId }]));
   vendorIds.forEach((vId) => {
     const mine = items.filter((i) => i.vendor_id === vId);
     const count = mine.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
@@ -162,18 +186,6 @@ async function orderPaid(db, orderId) {
     }
   });
 
-  create(db, {
-    audience: 'admin', type: 'new_order', dedupeKey: `new-order:${order.id}:admin`,
-    title: { en: `New order #${ref}`, ar: `طلب جديد #${ref}` },
-    body: {
-      en: `${omr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join(', ')}`,
-      ar: `${omrAr(order.total)} · ${vendorIds.map((v) => vendors[v].name).join('، ')}`,
-    },
-    data: { orderId: order.id },
-  });
-
-  await giftPaid(db, order).catch(logError('Gift message'));
-
   // Customers get no email (owner, 2026-12-12): only the phone app.
   if (!texts.isOn(db, 'store_new_order', 'email')) return;
   let how = {};
@@ -193,6 +205,23 @@ async function orderPaid(db, orderId) {
   }
 }
 
+/** The gift's receiver picked size and colour: now the stores can prepare it. */
+async function giftChosen(db, orderId) {
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order || order.payment_status !== 'paid') return;
+  await tellStores(db, order, orderItemsWithNames(db, orderId));
+  const buyerId = customerUserId(db, order);
+  if (buyerId) {
+    const name = order.gift_recipient_name || '';
+    create(db, {
+      audience: 'customer', userId: buyerId, type: 'gift_chosen', dedupeKey: `gift-chosen:${order.id}`,
+      title: { en: `${name} chose the size 🎁`, ar: 'تم اختيار المقاس للهدية 🎁' },
+      body: { en: 'The store is preparing your gift now.', ar: 'المتجر يجهّز هديتك الآن.' },
+      data: { orderId: order.id },
+    });
+  }
+}
+
 /** App accounts (customers) whose saved mobile is this number. */
 function customersWithPhone(db, phone) {
   if (!phone) return [];
@@ -200,6 +229,42 @@ function customersWithPhone(db, phone) {
   return db.all("SELECT id, phone FROM users WHERE role = 'customer' AND phone IS NOT NULL AND phone != ''")
     .filter((u) => u.phone.replace(/\D/g, '').endsWith(last) && normalizePhone(u.phone) === phone)
     .map((u) => u.id);
+}
+
+/** "You received a gift" on one account's phones (once per gift and account). */
+function tellGiftReceiver(db, order, userId, received = null) {
+  if (!texts.isOn(db, 'gift_received', 'app')) return null;
+  const sender = order.gift_sender_name || '';
+  const note = order.gift_message ? ` “${order.gift_message}”` : '';
+  const words = received || texts.render(db, 'gift_received', {
+    en: { sender: sender || 'Someone', gift_message: note },
+    ar: { sender: sender || 'شخص عزيز', gift_message: note },
+  });
+  return create(db, {
+    audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
+    ...words,
+    data: { giftToken: order.gift_token },
+  });
+}
+
+/**
+ * 1.33.0: gifts sent to this account's mobile before the person had the app,
+ * had signed in, or had added that number. Called when a phone signs up for
+ * push and when the account's mobile changes. Only paid gifts from the last
+ * 30 days that are not delivered or cancelled; each is told once.
+ */
+function catchUpGifts(db, userId) {
+  const user = db.get("SELECT phone FROM users WHERE id = ? AND role = 'customer'", [userId]);
+  const phone = normalizePhone(user?.phone);
+  if (!phone) return 0;
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const orders = db.all(
+    `SELECT * FROM orders WHERE is_gift = 1 AND payment_status = 'paid' AND gift_recipient_phone = ?
+        AND COALESCE(status, '') NOT IN ('delivered', 'completed', 'cancelled', 'refunded')
+        AND COALESCE(paid_at, created_at) >= ?`,
+    [phone, since],
+  );
+  return orders.filter((o) => tellGiftReceiver(db, o, userId)).length;
 }
 
 /**
@@ -223,13 +288,10 @@ async function giftPaid(db, order) {
     ar: { sender: sender || 'شخص عزيز', gift_message: note },
   });
 
+  // Everyone signed in to the app with that mobile, the buyer too when they
+  // sent it to their own number (1.33.0: before, the buyer was left out).
   customersWithPhone(db, order.gift_recipient_phone)
-    .filter((userId) => userId !== order.user_id && texts.isOn(db, 'gift_received', 'app'))
-    .forEach((userId) => create(db, {
-      audience: 'customer', userId, type: 'gift_received', dedupeKey: `gift-received:${order.id}:${userId}`,
-      ...received,
-      data: { giftToken: order.gift_token },
-    }));
+    .forEach((userId) => tellGiftReceiver(db, order, userId, received));
 
   // WhatsApp is off for now (owner, 2026-12-12): the buyer shares the link.
   const result = !texts.isOn(db, 'gift_received', 'whatsapp') ? { status: 'off' } : await whatsapp.sendGift({
@@ -280,6 +342,56 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
     });
   }
   // No email to the customer (owner, 2026-12-12): the phone app only.
+}
+
+/**
+ * 1.34.0: a delivery step from the driver link (or the store). Picked up and
+ * Delivered reuse the order step messages (when the order lines moved); On
+ * the way and Couldn't deliver have their own. The store's bell hears about
+ * what the driver did.
+ */
+async function deliveryStep(db, { order, shipment, step, linesChanged, who }) {
+  if (!order || order.payment_status !== 'paid') return;
+  const { label: stepLabel, etaText, reasonLabel } = require('../lib/shipments');
+  if (linesChanged && (step === 'picked_up' || step === 'delivered')) {
+    await orderStepChanged(db, { order, vendorId: shipment.vendor_id, status: step === 'delivered' ? 'delivered' : 'shipped', note: null });
+  }
+  const ref = shortId(order.id);
+  const vendorCount = db.get('SELECT COUNT(DISTINCT vendor_id) AS n FROM order_items WHERE order_id = ?', [order.id])?.n || 1;
+  const store = vendorCount > 1 ? (db.get('SELECT name FROM vendors WHERE id = ?', [shipment.vendor_id])?.name || '') : '';
+  const userId = customerUserId(db, order);
+  const key = step === 'on_the_way' ? 'delivery_on_way' : step === 'failed' ? 'delivery_failed' : null;
+  if (key && userId && texts.isOn(db, key, 'app')) {
+    const reason = (shipment.fail_reason || 'other').split(':')[0];
+    const vals = (lang) => ({
+      order: `#${ref}`,
+      store,
+      from_store: store ? (lang === 'ar' ? ` من ${store}` : ` from ${store}`) : '',
+      driver: shipment.driver_name || (lang === 'ar' ? 'السائق' : 'The driver'),
+      eta: etaText(shipment, lang),
+      reason: reasonLabel(reason, lang),
+    });
+    const msg = texts.render(db, key, { en: vals('en'), ar: vals('ar') });
+    create(db, {
+      audience: 'customer', userId, type: key, title: msg.title, body: msg.body,
+      data: { orderId: order.id, vendorId: shipment.vendor_id, shipmentId: shipment.id, status: step },
+    });
+  }
+  if (who === 'driver' && ['picked_up', 'delivered', 'failed'].includes(step) && texts.isOn(db, 'store_delivery_update', 'app')) {
+    const note = step === 'failed'
+      ? { en: reasonLabel((shipment.fail_reason || 'other').split(':')[0], 'en'), ar: reasonLabel((shipment.fail_reason || 'other').split(':')[0], 'ar') }
+      : step === 'delivered' && shipment.received_by
+        ? { en: `Received by ${shipment.received_by}`, ar: `استلمها ${shipment.received_by}` }
+        : { en: etaText(shipment, 'en'), ar: etaText(shipment, 'ar') };
+    const vals = (lang) => ({
+      order: `#${ref}`, step: stepLabel(step, lang), driver: shipment.driver_name || shipment.company_name || (lang === 'ar' ? 'السائق' : 'Driver'), note: note[lang] || '',
+    });
+    const msg = texts.render(db, 'store_delivery_update', { en: vals('en'), ar: vals('ar') });
+    create(db, {
+      audience: 'vendor', vendorId: shipment.vendor_id, type: 'store_delivery_update', title: msg.title, body: msg.body,
+      data: { orderId: order.id, shipmentId: shipment.id, status: step },
+    });
+  }
 }
 
 function vendorEmails(db, vendorId) {
@@ -446,7 +558,10 @@ async function runFollowAlerts(db, now = new Date(), {
   const nowIso = now.toISOString();
   const sent = [];
   const vendors = db.all("SELECT id, name, followers_notified_at FROM vendors WHERE status IS NULL OR status = 'active'");
+  const planCache = plans.loadPlans(db);
   for (const vendor of vendors) {
+    // 1.32.0: "New in" alerts are part of the store's plan.
+    if (!plans.vendorAccess(db, vendor.id, planCache).features.follower_alerts) continue;
     const followers = db.all('SELECT user_id FROM store_follows WHERE vendor_id = ? AND alerts = 1', [vendor.id]).map((r) => r.user_id);
     // No one to tell (or first time we see the store): start counting from now,
     // so a later follower is never sent a pile of old products.
@@ -483,16 +598,158 @@ async function runFollowAlerts(db, now = new Date(), {
   return sent;
 }
 
+// --- 1.37.0: order problems (complaints, returns, refunds) ---------------
+
+const REASON_WORDS = {
+  not_arrived: { en: "didn't arrive", ar: 'لم يصل' },
+  wrong_item: { en: 'wrong item', ar: 'قطعة خاطئة' },
+  damaged: { en: 'damaged', ar: 'تالف' },
+  not_as_described: { en: 'not as described', ar: 'ليس كما في الوصف' },
+  wrong_size: { en: 'wrong size or colour', ar: 'مقاس أو لون خاطئ' },
+  missing_parts: { en: 'something is missing', ar: 'ينقصه شيء' },
+  other: { en: 'other problem', ar: 'مشكلة أخرى' },
+};
+
+function problemContext(db, problem) {
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [problem.order_id]) || { id: problem.order_id };
+  const item = db.get(
+    'SELECT oi.*, p.name AS product_name FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.id = ?',
+    [problem.item_id],
+  ) || {};
+  const store = db.get('SELECT name FROM vendors WHERE id = ?', [problem.vendor_id])?.name || '';
+  return { order, item, store, ref: `#${shortId(order.id)}`, product: item.product_name || '' };
+}
+
+/** Words for how a problem ended, in both languages. */
+function outcomeWords(problem) {
+  const amount = Number(problem.refund_amount) || 0;
+  if (problem.outcome === 'refund') {
+    return { en: `${omr(amount)} will be refunded to you.`, ar: `سيتم رد ${omrAr(amount)} لك.` };
+  }
+  if (problem.outcome === 'replacement') {
+    return { en: 'The store will send you a replacement.', ar: 'سيرسل المتجر لك قطعة بديلة.' };
+  }
+  return { en: 'No refund or replacement this time.', ar: 'لا يوجد استرداد أو استبدال هذه المرة.' };
+}
+
+/** New problem: the store's bell (with the answer-by date) and the admins. */
+function problemReported(db, problem) {
+  const c = problemContext(db, problem);
+  const r = REASON_WORDS[problem.reason] || REASON_WORDS.other;
+  const due = String(problem.store_due_at || '').slice(0, 10);
+  if (texts.isOn(db, 'store_problem_new', 'app')) {
+    create(db, {
+      audience: 'vendor', vendorId: problem.vendor_id, type: 'problem_new', dedupeKey: `problem-new:${problem.id}`,
+      ...texts.render(db, 'store_problem_new', {
+        en: { order: c.ref, product: c.product, reason: r.en, due },
+        ar: { order: c.ref, product: c.product, reason: r.ar, due },
+      }),
+      data: { orderId: problem.order_id, problemId: problem.id },
+    });
+  }
+  create(db, {
+    audience: 'admin', type: 'problem_new', dedupeKey: `problem-new:${problem.id}:admin`,
+    title: { en: `Problem reported · ${c.store}`, ar: `بلاغ مشكلة · ${c.store}` },
+    body: { en: `Order ${c.ref} · ${c.product}: ${r.en}`, ar: `الطلب ${c.ref} · ${c.product}: ${r.ar}` },
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
+/** The store answered: tell the customer what it offers. */
+function problemAnswered(db, problem) {
+  const c = problemContext(db, problem);
+  const userId = problem.user_id || customerUserId(db, c.order);
+  if (!userId || !texts.isOn(db, 'problem_answered', 'app')) return;
+  const amount = Number(problem.store_amount) || 0;
+  const answer = problem.store_action === 'refund'
+    ? { en: `the store offers a refund of ${omr(amount)}.`, ar: `يعرض المتجر استرداد ${omrAr(amount)}.` }
+    : problem.store_action === 'replacement'
+      ? { en: 'the store will send you a replacement.', ar: 'سيرسل المتجر لك قطعة بديلة.' }
+      : { en: 'the store does not agree.', ar: 'المتجر لا يوافق.' };
+  create(db, {
+    audience: 'customer', userId, type: 'problem_answered',
+    ...texts.render(db, 'problem_answered', {
+      en: { order: c.ref, store: c.store, answer: answer.en },
+      ar: { order: c.ref, store: c.store, answer: answer.ar },
+    }),
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
+/** Customer asked Lavish to help: the admins' bell. */
+function problemEscalated(db, problem) {
+  const c = problemContext(db, problem);
+  create(db, {
+    audience: 'admin', type: 'problem_escalated', dedupeKey: `problem-escalated:${problem.id}`,
+    title: { en: `Customer asks Lavish to decide · ${c.store}`, ar: `العميل يطلب قرار لافيش · ${c.store}` },
+    body: { en: `Order ${c.ref} · ${c.product}`, ar: `الطلب ${c.ref} · ${c.product}` },
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
+/** Closed with an outcome: tell the customer (and the store when Lavish decided). */
+function problemResolved(db, problem) {
+  const c = problemContext(db, problem);
+  const words = outcomeWords(problem);
+  const userId = problem.user_id || customerUserId(db, c.order);
+  if (userId && texts.isOn(db, 'problem_resolved', 'app')) {
+    create(db, {
+      audience: 'customer', userId, type: 'problem_resolved', dedupeKey: `problem-resolved:${problem.id}`,
+      ...texts.render(db, 'problem_resolved', { en: { order: c.ref, outcome: words.en }, ar: { order: c.ref, outcome: words.ar } }),
+      data: { orderId: problem.order_id, problemId: problem.id },
+    });
+  }
+  if (problem.decided_by === 'admin' && texts.isOn(db, 'store_problem_decided', 'app')) {
+    const note = problem.admin_note ? ` ${problem.admin_note}` : '';
+    const fromStore = problem.outcome === 'refund' && (problem.refund_paid_by || 'store') === 'store';
+    const extra = fromStore
+      ? { en: ' It comes off your payment for this item.', ar: ' يُخصم من مستحقاتك عن هذه القطعة.' }
+      : { en: '', ar: '' };
+    create(db, {
+      audience: 'vendor', vendorId: problem.vendor_id, type: 'problem_decided', dedupeKey: `problem-decided:${problem.id}`,
+      ...texts.render(db, 'store_problem_decided', {
+        en: { order: c.ref, product: c.product, outcome: `${words.en.replace('to you', 'to the customer').replace('send you', 'send the customer')}${extra.en}${note}` },
+        ar: { order: c.ref, product: c.product, outcome: `${words.ar}${extra.ar}${note}` },
+      }),
+      data: { orderId: problem.order_id, problemId: problem.id },
+    });
+  }
+}
+
+/** The admin sent the money back. */
+function problemRefundSent(db, problem) {
+  const c = problemContext(db, problem);
+  const userId = problem.user_id || customerUserId(db, c.order);
+  if (!userId || !texts.isOn(db, 'problem_refund_sent', 'app')) return;
+  create(db, {
+    audience: 'customer', userId, type: 'problem_refund_sent', dedupeKey: `problem-refund-sent:${problem.id}`,
+    ...texts.render(db, 'problem_refund_sent', {
+      en: { order: c.ref, amount: omr(problem.refund_amount) },
+      ar: { order: c.ref, amount: omrAr(problem.refund_amount) },
+    }),
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
 module.exports = {
   REMINDER_SCHEDULES,
+  problemReported,
+  problemAnswered,
+  problemEscalated,
+  problemResolved,
+  problemRefundSent,
+  REASON_WORDS,
   runFollowAlerts,
   create,
   serialize,
   customerUserId,
   orderPaid,
+  giftChosen,
   giftPaid,
+  catchUpGifts,
   customersWithPhone,
   orderStepChanged,
+  deliveryStep,
   payoutReminders,
   payoutPaid,
   broadcast,

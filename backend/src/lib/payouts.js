@@ -6,6 +6,12 @@
 //   store discount = its share of a STORE coupon (a Lavish-wide coupon is paid by Lavish)
 //   commission   = (sales - store discount) x commission % (frozen when the order was placed)
 //   store gets   = sales - store discount - commission + its delivery fee + its tax (1.12.0)
+//                  - Lavish services (delivery/packing by Lavish, per order, 1.35.0)
+//                  - refunds agreed for the line (order problems, 1.37.0)
+// Commission is not taken on money given back: a refund lowers the sales the
+// commission is counted on. An item with an open problem is HELD (not paid
+// out) until the problem is closed; a refund on an item already paid out is
+// taken off the store's next payment (lib/problems.js).
 // Lavish keeps the commission and an older app's flat delivery fee, minus any
 // Lavish-wide discount. Commission is only taken on sales, never on delivery or tax.
 //
@@ -13,6 +19,7 @@
 // Periods follow Oman time (UTC+4); weeks start on Monday.
 
 const { defaultCommissionRate } = require('./settings');
+const problems = require('./problems');
 
 const OMAN_OFFSET_MS = 4 * 3600000;
 const EXCLUDED_LINE_STATUSES = ['cancelled', 'refunded'];
@@ -36,10 +43,17 @@ function lineMoney(line, fallbackRate) {
   const discount = round3(Math.min(Number(line.discount_share) || 0, sales));
   const rate = rateOf(line.commission_rate, fallbackRate);
   const base = round3(sales - discount);
-  const commission = round3((base * rate) / 100);
   const delivery = round3(line.delivery_share);
   const tax = round3(line.tax_share);
-  return { sales, discount, rate, commission, delivery, tax, net: round3(base - commission + delivery + tax) };
+  const services = round3(line.service_fee);
+  const refund = round3(line.refund_amount);
+  // A refund first gives back the goods (no commission on them), then delivery/tax.
+  const refundGoods = round3(Math.min(refund, base));
+  const commission = round3(((base - refundGoods) * rate) / 100);
+  return {
+    sales, discount, rate, commission, delivery, tax, services, refund,
+    net: round3(base - refund - commission - services + delivery + tax),
+  };
 }
 
 function ymd(date) {
@@ -100,7 +114,7 @@ function earnedLines(db, { vendorId, from, to, before, unpaidOnly } = {}) {
   if (unpaidOnly) where.push('oi.payout_id IS NULL');
   return db.all(
     `SELECT oi.id, oi.order_id, oi.vendor_id, oi.product_id, oi.quantity, oi.line_total, oi.discount_share,
-            oi.commission_rate, oi.payout_id, oi.status, oi.delivery_share, oi.tax_share, ${WHEN_SQL} AS paid_at, p.name AS product_name
+            oi.commission_rate, oi.payout_id, oi.status, oi.delivery_share, oi.tax_share, oi.service_fee, oi.refund_amount, ${WHEN_SQL} AS paid_at, p.name AS product_name
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
        LEFT JOIN products p ON p.id = oi.product_id
@@ -110,8 +124,8 @@ function earnedLines(db, { vendorId, from, to, before, unpaidOnly } = {}) {
   );
 }
 
-function sumLines(lines, rateFor) {
-  const out = { orders: new Set(), items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, net: 0, paid: 0, due: 0 };
+function sumLines(lines, rateFor, held = new Set()) {
+  const out = { orders: new Set(), items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, services: 0, refunds: 0, net: 0, paid: 0, due: 0, held: 0 };
   lines.forEach((line) => {
     const m = lineMoney(line, rateFor(line.vendor_id));
     out.orders.add(line.order_id);
@@ -121,8 +135,12 @@ function sumLines(lines, rateFor) {
     out.commission += m.commission;
     out.delivery += m.delivery;
     out.tax += m.tax;
+    out.services += m.services;
+    out.refunds += m.refund;
     out.net += m.net;
-    if (line.payout_id) out.paid += m.net; else out.due += m.net;
+    if (line.payout_id) out.paid += m.net;
+    else if (held.has(Number(line.id))) out.held += m.net;
+    else out.due += m.net;
   });
   return {
     orders: out.orders.size,
@@ -132,10 +150,21 @@ function sumLines(lines, rateFor) {
     commission: round3(out.commission),
     delivery: round3(out.delivery),
     tax: round3(out.tax),
+    services: round3(out.services),
+    refunds: round3(out.refunds),
     net: round3(out.net),
     paid: round3(out.paid),
     due: round3(out.due),
+    held: round3(out.held),
   };
+}
+
+/** Refunds to take off a store's next payment, as { total, list }. */
+function deductionsFor(db, vendorId) {
+  const list = problems.pendingDeductions(db, vendorId).map((d) => ({
+    problemId: d.id, orderId: d.order_id, itemId: Number(d.item_id), amount: round3(d.refund_amount),
+  }));
+  return { total: round3(list.reduce((s, d) => s + d.amount, 0)), list };
 }
 
 /**
@@ -145,6 +174,7 @@ function sumLines(lines, rateFor) {
 function statement(db, { period = 'week', date, vendorId } = {}) {
   const bounds = periodBounds(period, date);
   const rateFor = currentRates(db);
+  const held = problems.heldItemIds(db, vendorId);
   const inPeriod = earnedLines(db, { vendorId, from: bounds.from, to: bounds.to });
   const older = earnedLines(db, { vendorId, before: bounds.from, unpaidOnly: true });
 
@@ -157,8 +187,11 @@ function statement(db, { period = 'week', date, vendorId } = {}) {
 
   const vendors = vendorRows
     .map((v) => {
-      const s = sumLines(periodBy[v.id] || [], rateFor);
-      const olderDue = sumLines(olderBy[v.id] || [], rateFor).due;
+      const s = sumLines(periodBy[v.id] || [], rateFor, held);
+      const olderSum = sumLines(olderBy[v.id] || [], rateFor, held);
+      const olderDue = olderSum.due;
+      // Refunds on items already paid out come off the next payment.
+      const refundsToTakeOff = deductionsFor(db, v.id).total;
       return {
         vendorId: v.id,
         name: v.name,
@@ -166,15 +199,17 @@ function statement(db, { period = 'week', date, vendorId } = {}) {
         status: v.status || 'active',
         commissionRate: rateFor(v.id),
         ...s,
+        held: round3(s.held + olderSum.held),
         olderDue,
+        refundsToTakeOff,
       };
     })
-    .filter((v) => vendorId || v.sales > 0 || v.olderDue > 0);
+    .filter((v) => vendorId || v.sales > 0 || v.olderDue > 0 || v.held > 0 || v.refundsToTakeOff > 0);
 
   const totals = vendors.reduce((t, v) => {
-    ['orders', 'items', 'sales', 'discount', 'commission', 'delivery', 'tax', 'net', 'paid', 'due', 'olderDue'].forEach((k) => { t[k] = round3((t[k] || 0) + v[k]); });
+    ['orders', 'items', 'sales', 'discount', 'commission', 'delivery', 'tax', 'services', 'refunds', 'net', 'paid', 'due', 'held', 'olderDue', 'refundsToTakeOff'].forEach((k) => { t[k] = round3((t[k] || 0) + v[k]); });
     return t;
-  }, { orders: 0, items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, net: 0, paid: 0, due: 0, olderDue: 0 });
+  }, { orders: 0, items: 0, sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, services: 0, refunds: 0, net: 0, paid: 0, due: 0, held: 0, olderDue: 0, refundsToTakeOff: 0 });
   totals.orders = new Set(inPeriod.map((l) => l.order_id)).size;
 
   return { period: bounds, vendors, totals };
@@ -191,6 +226,7 @@ function vendorStatement(db, { vendorId, period = 'week', date } = {}) {
   const rateFor = currentRates(db);
   const vendor = db.get('SELECT id, name, logo_url FROM vendors WHERE id = ?', [vendorId]);
   if (!vendor) return null;
+  const held = problems.heldItemIds(db, vendorId);
   const inPeriod = earnedLines(db, { vendorId, from: bounds.from, to: bounds.to });
   const older = earnedLines(db, { vendorId, before: bounds.from, unpaidOnly: true });
 
@@ -200,42 +236,52 @@ function vendorStatement(db, { vendorId, period = 'week', date } = {}) {
       const m = lineMoney(l, rateFor(l.vendor_id));
       let o = byOrder.get(l.order_id);
       if (!o) {
-        o = { orderId: l.order_id, date: l.paid_at, older: isOlder, items: [], sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, net: 0, paidOut: 0, due: 0, payoutIds: new Set() };
+        o = { orderId: l.order_id, date: l.paid_at, older: isOlder, items: [], sales: 0, discount: 0, commission: 0, delivery: 0, tax: 0, services: 0, net: 0, paidOut: 0, due: 0, payoutIds: new Set() };
         byOrder.set(l.order_id, o);
       }
       o.items.push({
         id: l.id, productId: l.product_id, name: l.product_name || null, quantity: Number(l.quantity) || 0,
-        sales: m.sales, discount: m.discount, rate: m.rate, commission: m.commission, delivery: m.delivery, tax: m.tax, net: m.net, payoutId: l.payout_id || null,
+        sales: m.sales, discount: m.discount, rate: m.rate, commission: m.commission, delivery: m.delivery, tax: m.tax, services: m.services, refund: m.refund, net: m.net, payoutId: l.payout_id || null,
+        held: !l.payout_id && held.has(Number(l.id)),
       });
-      o.sales += m.sales; o.discount += m.discount; o.commission += m.commission; o.delivery += m.delivery; o.tax += m.tax; o.net += m.net;
-      if (l.payout_id) { o.paidOut += m.net; o.payoutIds.add(l.payout_id); } else o.due += m.net;
+      o.sales += m.sales; o.discount += m.discount; o.commission += m.commission; o.delivery += m.delivery; o.tax += m.tax; o.services += m.services; o.net += m.net;
+      if (l.payout_id) { o.paidOut += m.net; o.payoutIds.add(l.payout_id); } else if (held.has(Number(l.id))) o.held = (o.held || 0) + m.net; else o.due += m.net;
     });
     return [...byOrder.values()].map((o) => ({
       ...o,
       sales: round3(o.sales), discount: round3(o.discount), commission: round3(o.commission),
-      delivery: round3(o.delivery), tax: round3(o.tax), net: round3(o.net),
-      paidOut: round3(o.paidOut), due: round3(o.due), payoutIds: [...o.payoutIds],
-      status: o.due > 0 ? (o.paidOut > 0 ? 'part_paid' : 'to_pay') : 'paid_out',
+      delivery: round3(o.delivery), tax: round3(o.tax), services: round3(o.services), net: round3(o.net),
+      paidOut: round3(o.paidOut), due: round3(o.due), held: round3(o.held || 0), payoutIds: [...o.payoutIds],
+      status: o.held > 0 ? 'held' : o.due > 0 ? (o.paidOut > 0 ? 'part_paid' : 'to_pay') : 'paid_out',
     }));
   };
 
-  const periodSum = sumLines(inPeriod, rateFor);
-  const olderSum = sumLines(older, rateFor);
+  const periodSum = sumLines(inPeriod, rateFor, held);
+  const olderSum = sumLines(older, rateFor, held);
+  const deductions = deductionsFor(db, vendorId);
   return {
     vendor: { id: vendor.id, name: vendor.name, logoUrl: vendor.logo_url || null, commissionRate: rateFor(vendor.id) },
     period: bounds,
     orders: build(inPeriod, false),
     olderOrders: build(older, true),
-    totals: { ...periodSum, olderDue: olderSum.due, olderOrders: olderSum.orders },
+    refundsToTakeOff: deductions.list,
+    totals: { ...periodSum, held: round3(periodSum.held + olderSum.held), olderDue: olderSum.due, olderOrders: olderSum.orders, refundsToTakeOff: deductions.total },
   };
 }
 
 /** Unpaid earned lines for one store in a period (optionally plus older unpaid ones). */
+// Items with an open problem are held back. Refunds on items already paid out
+// are taken off (`deductions`); `total.due` is what to pay after them.
 function unpaidLinesFor(db, vendorId, bounds, includeOlder) {
-  const lines = earnedLines(db, { vendorId, to: bounds.to, from: includeOlder ? undefined : bounds.from, unpaidOnly: true });
+  const held = problems.heldItemIds(db, vendorId);
+  const lines = earnedLines(db, { vendorId, to: bounds.to, from: includeOlder ? undefined : bounds.from, unpaidOnly: true })
+    .filter((l) => !held.has(Number(l.id)));
   const rateFor = currentRates(db);
   const total = sumLines(lines, rateFor);
-  return { lines, total };
+  const deductions = deductionsFor(db, vendorId);
+  total.refundsTakenOff = deductions.total;
+  total.due = round3(total.due - deductions.total);
+  return { lines, total, deductions: deductions.list };
 }
 
 /**
@@ -255,6 +301,7 @@ function orderSplit(db, order, items, { forVendorId } = {}) {
     db.all(`SELECT id, name FROM vendors WHERE id IN (${Object.keys(byVendor).map(() => '?').join(',') || "''"})`, Object.keys(byVendor))
       .map((r) => [r.id, r.name]),
   );
+  const held = problems.heldItemIds(db, forVendorId);
   const vendors = Object.entries(byVendor).map(([vId, lines]) => {
     const active = lines.filter((l) => !EXCLUDED_LINE_STATUSES.includes(String(l.status || '')));
     const money = active.map((l) => lineMoney(l, rateFor(vId)));
@@ -271,8 +318,10 @@ function orderSplit(db, order, items, { forVendorId } = {}) {
       commission: sum('commission'),
       delivery: sum('delivery'),
       tax: sum('tax'),
+      services: sum('services'),
+      refunds: sum('refund'),
       net: sum('net'),
-      payoutStatus: !paid ? 'not_paid_yet' : allPaidOut ? 'paid_out' : 'to_pay',
+      payoutStatus: !paid ? 'not_paid_yet' : allPaidOut ? 'paid_out' : active.some((l) => !l.payout_id && held.has(Number(l.id))) ? 'held' : 'to_pay',
       payoutIds,
     };
   });
@@ -284,14 +333,23 @@ function orderSplit(db, order, items, { forVendorId } = {}) {
   // Delivery fees and tax that belong to stores are in their `net` already.
   const shipping = round3(Math.max(0, (Number(order.shipping_fee) || 0) - vendors.reduce((s, v) => s + v.delivery, 0)));
   const tax = round3(Math.max(0, (Number(order.tax_amount) || 0) - vendors.reduce((s, v) => s + v.tax, 0)));
+  const services = round3(vendors.reduce((s, v) => s + v.services, 0));
+  // Refunds Lavish chose to pay itself (not the store).
+  const lavishRefunds = round3(db.all(
+    "SELECT refund_amount FROM order_problems WHERE order_id = ? AND outcome = 'refund' AND refund_paid_by = 'lavish'", [order.id],
+  ).reduce((s, r) => s + (Number(r.refund_amount) || 0), 0));
+  const giftFee = round3(order.gift_fee);
   return {
     vendors,
     lavish: {
       commission,
       shipping,
       tax,
+      services,
+      giftFee,
       discount: lavishDiscount,
-      keeps: round3(commission + shipping + tax - lavishDiscount),
+      refunds: lavishRefunds,
+      keeps: round3(commission + shipping + tax + services + giftFee - lavishDiscount - lavishRefunds),
     },
     storesGet: round3(vendors.reduce((s, v) => s + v.net, 0)),
   };
@@ -315,6 +373,7 @@ module.exports = {
   EXCLUDED_LINE_STATUSES,
   allocateDiscount,
   currentRates,
+  deductionsFor,
   earnedLines,
   lineMoney,
   omanDay,

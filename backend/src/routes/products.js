@@ -1,4 +1,5 @@
 const express = require('express');
+const plans = require('../lib/plans');
 const crypto = require('crypto');
 const { v4: uuid } = require('uuid');
 const { requireAuth, optionalAuth, isAdmin, ownsVendor } = require('../middleware/auth');
@@ -145,6 +146,17 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
   const db = req.app.locals.db;
   if (!db.get('SELECT id FROM vendors WHERE id = ?', [resolvedVendorId])) {
     throw new v.ValidationError('vendorId', 'Store not found');
+  }
+  // 1.32.0: the store's plan may limit how many products it has.
+  if (req.user.role === 'vendor') {
+    const { maxProducts } = plans.vendorAccess(db, resolvedVendorId);
+    const count = db.get('SELECT COUNT(*) AS n FROM products WHERE vendor_id = ?', [resolvedVendorId]).n;
+    if (maxProducts && count >= maxProducts) {
+      return res.status(403).json({
+        error: `Your plan allows ${maxProducts} products. Ask Lavish Look for a bigger plan to add more.`,
+        code: 'PRODUCT_LIMIT', limit: maxProducts,
+      });
+    }
   }
   const cleanName = productName(name);
   const cleanPrice = v.number('price', price, { min: 0, max: 1000000 });

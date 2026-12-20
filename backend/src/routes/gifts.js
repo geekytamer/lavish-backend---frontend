@@ -4,16 +4,20 @@
 //
 //   GET /api/gifts/received   gifts to the signed-in customer's mobile number
 //   GET /api/gifts/:token     one gift by its private code (from the WhatsApp link)
+//   POST /api/gifts/:token/choose   the receiver picks size and colour (1.33.0)
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
-const { normalizePhone, giftLink } = require('../lib/gift');
+const { normalizePhone, giftLink, openChoices, waitingForChoice } = require('../lib/gift');
+const notify = require('../services/notify');
 const { createLimiter } = require('../lib/rateLimit');
 const { clientIp } = require('../lib/adGuard');
 const v = require('../lib/validate');
+const shipments = require('../lib/shipments');
 
 const router = express.Router();
 const lookupLimiter = createLimiter({ windowMs: 60000, max: 60 });
+const chooseLimiter = createLimiter({ windowMs: 60000, max: 20 });
 
 // Wording for the person receiving (not the store's "New order").
 const RECIPIENT_STEPS = {
@@ -28,8 +32,9 @@ const RECIPIENT_STEPS = {
 
 function serializeGift(db, order, req) {
   const items = db.all(
-    `SELECT oi.product_id, oi.quantity, oi.size, oi.color, oi.line_total, oi.vendor_id,
-            p.name AS product_name, p.image_url, v.name AS vendor_name
+    `SELECT oi.id, oi.product_id, oi.quantity, oi.size, oi.color, oi.line_total, oi.vendor_id,
+            p.name AS product_name, p.image_url, p.sizes, p.colors, p.color_swatches, p.sold_out_sizes,
+            v.name AS vendor_name
        FROM order_items oi
        LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN vendors v ON v.id = oi.vendor_id
@@ -38,6 +43,7 @@ function serializeGift(db, order, req) {
   );
   const hidePrices = Boolean(order.gift_hide_prices);
   const step = RECIPIENT_STEPS[order.status] || RECIPIENT_STEPS.paid;
+  const needsChoice = waitingForChoice(order);
   return {
     token: order.gift_token,
     link: giftLink(order.gift_token),
@@ -46,12 +52,25 @@ function serializeGift(db, order, req) {
     message: order.gift_message || null,
     lang: order.gift_lang || 'en',
     hidePrices,
+    // 1.33.0: the receiver picks size and colour on the gift page.
+    needsChoice,
+    chosenAt: order.gift_chosen_at || null,
     status: order.status,
     statusLabel: step.en,
     statusLabelAr: step.ar,
     sentAt: order.paid_at || order.created_at,
     stores: [...new Set(items.map((i) => i.vendor_name).filter(Boolean))],
+    // 1.34.0: each store's parcel as the receiver follows it (no prices, no links).
+    deliveries: shipments.forOrder(db, order.id)
+      .filter((s) => s.status !== 'cancelled')
+      .map((s) => ({
+        ...shipments.serialize(db, s, { view: 'gift', req }),
+        storeName: items.find((i) => i.vendor_id === s.vendor_id)?.vendor_name || null,
+        etaText: shipments.etaText(s, 'en') || null,
+        etaTextAr: shipments.etaText(s, 'ar') || null,
+      })),
     items: items.map((i) => ({
+      id: i.id,
       productId: i.product_id,
       name: i.product_name || '',
       imageUrl: i.image_url ? resolveUrl(req, i.image_url) : '',
@@ -60,6 +79,7 @@ function serializeGift(db, order, req) {
       color: i.color || null,
       storeName: i.vendor_name || null,
       ...(hidePrices ? {} : { price: i.line_total }),
+      ...(needsChoice && openChoices(i, i) ? { choose: openChoices(i, i) } : {}),
     })),
   };
 }
@@ -69,6 +89,60 @@ function findGift(db, token) {
   if (!token || typeof token !== 'string' || token.length > 64) return null;
   const order = db.get("SELECT * FROM orders WHERE gift_token = ? AND is_gift = 1 AND payment_status = 'paid'", [token]);
   return order || null;
+}
+
+class ChoiceError extends Error {
+  constructor(message, code = 'missing') {
+    super(message);
+    this.code = code; // missing | sold_out | done
+  }
+}
+
+/**
+ * The receiver's picks: [{ id, size, color }] by order line id. Every open
+ * size/colour must be picked from what the product offers (sizes not sold
+ * out). Saves once, then tells the stores. Returns the updated order row.
+ */
+async function chooseGift(db, order, picks) {
+  if (!waitingForChoice(order)) throw new ChoiceError('This gift is already chosen.', 'done');
+  if (!Array.isArray(picks)) throw new ChoiceError('items are required');
+  const lines = db.all(
+    `SELECT oi.id, oi.size, oi.color, p.name, p.sizes, p.colors, p.color_swatches, p.sold_out_sizes
+       FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?`,
+    [order.id],
+  );
+  const byId = Object.fromEntries(picks.filter((p) => p && p.id != null).map((p) => [String(p.id), p]));
+  const updates = [];
+  for (const line of lines) {
+    const open = openChoices(line, line);
+    if (!open) continue;
+    const pick = byId[String(line.id)] || {};
+    const update = { id: line.id, size: line.size || null, color: line.color || null };
+    if (open.sizes) {
+      const size = pick.size == null ? '' : String(pick.size);
+      const ok = open.sizes.find((s) => s.name === size);
+      if (!ok) throw new ChoiceError(`Please choose a size for ${line.name || 'each piece'}`);
+      if (!ok.available) throw new ChoiceError(`${line.name || 'This piece'} is sold out in size ${size}`, 'sold_out');
+      update.size = size;
+    }
+    if (open.colors) {
+      const color = pick.color == null ? '' : String(pick.color);
+      if (!open.colors.some((c) => c.name === color)) throw new ChoiceError(`Please choose a colour for ${line.name || 'each piece'}`);
+      update.color = color;
+    }
+    updates.push(update);
+  }
+  const now = new Date().toISOString();
+  let saved = false;
+  db.transaction((exec) => {
+    // Claim it once (two taps, or the app and the web page at the same time).
+    saved = exec('UPDATE orders SET gift_chosen_at = ? WHERE id = ? AND gift_chosen_at IS NULL', [now, order.id]) > 0;
+    if (!saved) return;
+    updates.forEach((u) => exec('UPDATE order_items SET size = ?, color = ? WHERE id = ?', [u.size, u.color, u.id]));
+  });
+  if (!saved) throw new ChoiceError('This gift is already chosen.', 'done');
+  await notify.giftChosen(db, order.id).catch((e) => console.error('Gift chosen notification failed', e?.message || e));
+  return db.get('SELECT * FROM orders WHERE id = ?', [order.id]);
 }
 
 router.get('/received', requireAuth(['customer']), v.handle(async (req, res) => {
@@ -91,6 +165,23 @@ router.get('/:token', v.handle(async (req, res) => {
   res.json({ gift: serializeGift(db, order, req) });
 }));
 
+router.post('/:token/choose', v.handle(async (req, res) => {
+  if (!chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).json({ error: 'Too many requests' });
+  const db = req.app.locals.db;
+  const order = findGift(db, req.params.token);
+  if (!order) return res.status(404).json({ error: 'Gift not found' });
+  try {
+    const updated = await chooseGift(db, order, req.body?.items);
+    res.json({ gift: serializeGift(db, updated, req) });
+  } catch (e) {
+    if (e instanceof ChoiceError) return res.status(400).json({ error: e.message, code: `GIFT_CHOICE_${e.code.toUpperCase()}` });
+    throw e;
+  }
+}));
+
 module.exports = router;
+module.exports.chooseGift = chooseGift;
+module.exports.ChoiceError = ChoiceError;
+module.exports.chooseLimiter = chooseLimiter;
 module.exports.serializeGift = serializeGift;
 module.exports.findGift = findGift;

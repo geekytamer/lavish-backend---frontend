@@ -8,6 +8,7 @@ const notify = require('../services/notify');
 const router = express.Router();
 const PAYOUT_STATUSES = ['pending', 'processing', 'paid', 'failed', 'cancelled'];
 const PERIODS = ['week', 'month'];
+const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 
 class PayoutError extends Error {
   constructor(status, message) {
@@ -59,8 +60,13 @@ router.post('/settle', requireAuth(['admin']), v.handle(async (req, res) => {
   if (!db.get('SELECT id FROM vendors WHERE id = ?', [body.vendorId])) throw new v.ValidationError('vendorId', 'Store not found');
 
   const bounds = periodBounds(period, date);
-  const { lines, total } = unpaidLinesFor(db, body.vendorId, bounds, Boolean(body.includeOlder));
-  if (!lines.length || total.due <= 0) return res.status(400).json({ error: 'Nothing to pay for this store in this period' });
+  const { lines, total, deductions } = unpaidLinesFor(db, body.vendorId, bounds, Boolean(body.includeOlder));
+  if (!lines.length || total.due <= 0) {
+    const why = deductions.length && lines.length
+      ? 'Refunds to take off are more than this payment. They will come off a later payment.'
+      : 'Nothing to pay for this store in this period';
+    return res.status(400).json({ error: why });
+  }
 
   const id = uuid();
   const now = new Date().toISOString();
@@ -68,11 +74,14 @@ router.post('/settle', requireAuth(['admin']), v.handle(async (req, res) => {
     db.transaction((exec) => {
       exec(
         `INSERT INTO payouts (id, vendor_id, amount, status, created_at, paid_at, period_type, period_start, period_end,
-                              sales, commission, items_count, reference, note)
-         VALUES (?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                              sales, commission, items_count, reference, note, services, refunds)
+         VALUES (?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, body.vendorId, total.due, now, now, bounds.type, bounds.start, bounds.end,
-          total.sales, total.commission, total.items, reference || null, note || null],
+          total.sales, total.commission, total.items, reference || null, note || null, total.services || 0,
+          round3((total.refunds || 0) + (total.refundsTakenOff || 0))],
       );
+      // Refunds on items paid out earlier are taken off this payment.
+      deductions.forEach((d) => exec('UPDATE order_problems SET deduct_payout_id = ? WHERE id = ? AND deduct_payout_id IS NULL', [id, d.problemId]));
       lines.forEach((l) => {
         const changed = exec('UPDATE order_items SET payout_id = ? WHERE id = ? AND payout_id IS NULL', [id, l.id]);
         if (changed !== 1) throw new PayoutError(409, 'Some of these sales were just paid by someone else. Refresh and try again.');
@@ -103,7 +112,9 @@ router.get('/:id/lines', requireAuth(['admin', 'vendor']), v.handle(async (req, 
     id: l.id, orderId: l.order_id, productId: l.product_id, productName: l.product_name, quantity: l.quantity,
     paidAt: l.paid_at, ...lineMoney(l, rateFor(l.vendor_id)),
   }));
-  res.json({ payout, lines });
+  const refundsTakenOff = db.all('SELECT id, order_id, item_id, refund_amount FROM order_problems WHERE deduct_payout_id = ?', [payout.id])
+    .map((d) => ({ problemId: d.id, orderId: d.order_id, itemId: Number(d.item_id), amount: round3(d.refund_amount) }));
+  res.json({ payout, lines, refundsTakenOff });
 }));
 
 // Admins see all payouts (optionally filtered); a vendor sees only its own.
@@ -140,7 +151,10 @@ router.patch('/:id', requireAuth(['admin']), v.handle(async (req, res) => {
   db.transaction((exec) => {
     exec('UPDATE payouts SET status = ?, paid_at = COALESCE(?, paid_at) WHERE id = ?', [status, paidAt, req.params.id]);
     // A cancelled/failed payout frees its sales so they show as "to pay" again.
-    if (status === 'cancelled' || status === 'failed') exec('UPDATE order_items SET payout_id = NULL WHERE payout_id = ?', [req.params.id]);
+    if (status === 'cancelled' || status === 'failed') {
+      exec('UPDATE order_items SET payout_id = NULL WHERE payout_id = ?', [req.params.id]);
+      exec('UPDATE order_problems SET deduct_payout_id = NULL WHERE deduct_payout_id = ?', [req.params.id]);
+    }
   });
   const payout = db.get('SELECT * FROM payouts WHERE id = ?', [req.params.id]);
   if (!payout) return res.status(404).json({ error: 'Not found' });

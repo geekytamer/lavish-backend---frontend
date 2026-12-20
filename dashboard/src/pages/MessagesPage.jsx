@@ -29,6 +29,9 @@ const NAMES = {
   store_new_order: t("New order (to the store)"),
   store_new_products: t("New products from a store the customer follows"),
   store_payout_paid: t("We paid you (to the store)"),
+  delivery_on_way: t("Driver is on the way (delivery link)"),
+  delivery_failed: t("Driver couldn't deliver (delivery link)"),
+  store_delivery_update: t("Delivery update from the driver (to the store)"),
 };
 
 // What each {word} becomes, with an example for the preview.
@@ -46,6 +49,11 @@ const WORDS = {
   gift: { help: t("gift note for the store, only for gifts"), en: '', ar: '' },
   period: { help: t("the dates paid for"), en: '2026-12-01 to 2026-12-07', ar: '2026-12-01 إلى 2026-12-07' },
   reference: { help: t("bank reference, when typed"), en: ' Reference: BM-88217.', ar: ' المرجع: BM-88217.' },
+  driver: { help: t("driver or delivery company name"), en: 'Salim', ar: 'Salim' },
+  eta: { help: t("expected arrival time, when the driver set one"), en: ' Expected today, 2:00 pm–4:00 pm.', ar: ' الوصول المتوقع: اليوم، 2:00–4:00 م' },
+  reason: { help: t("why the driver couldn't deliver"), en: 'No answer on the phone', ar: 'لم يتم الرد على الهاتف' },
+  step: { help: t("the delivery step"), en: 'Picked up', ar: 'تم الاستلام' },
+  note: { help: t("extra words from the driver, when any"), en: '', ar: '' },
 };
 
 // The fields of each channel: [field, label, multi-line, max].

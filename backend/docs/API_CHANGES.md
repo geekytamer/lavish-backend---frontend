@@ -120,3 +120,19 @@ Schema: `analytics_daily(day, entity_type, entity_id, action, count)` and `vendo
 `GET /vendors/:id/stats?days=N` gains `days`, `from`, `period`, `previous`, `traffic`, `customers`, `mostViewed`,
 `salesByCategory`, `stockAlerts` and `rating` (see `backend/CHANGELOG.md` 1.4.0). "previous" is the N days just before
 the period. Traffic counts come from `analytics_daily`, so visits before 1.3.0 are not in the daily numbers.
+
+
+## 1.36.0 (2026-12-20): loyalty cards
+
+Rules in `src/lib/loyalty.js`. Two cards: the **Lavish card** (setting `loyalty.lavish`: `enabled`, `orders`, `percent`, `maxDiscount`, `since`) and **store cards** (plan feature `loyalty_cards`; `vendors.loyalty_on`, `loyalty_orders`, `loyalty_percent`, `loyalty_since`). One stamp per paid order (cancelled/refunded don't count, only orders after `since`). One reward per order, the bigger one; none when a coupon applies. Orders store `loyalty_kind` (`lavish`|`store`), `loyalty_vendor_id`, `loyalty_discount`; a store reward is put on that store's lines as `discount_share` (store pays), a Lavish reward is not (Lavish pays). An unpaid order with a reward holds it for 30 minutes.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /loyalty/me` | customer | `{ lavish: card|null, stores: [card + vendorName, logoUrl] }` |
+| `GET /loyalty/stores/:vendorId` | anyone (stamps when signed in) | `{ card: {orders, percent, stamps, ready}|null }` |
+| `POST /loyalty/preview` | customer | body `{items:[{productId, quantity}], couponCode?}` → `{ reward: {kind, vendorId, vendorName, percent, amount}|null }` |
+| `GET/PUT /loyalty/store` | vendor | the store's card, stats and customers; PUT `{on, orders, percent}` (403 `FEATURE_NOT_IN_PLAN` without the feature; % ≤ admin's `maxPercent`) |
+| `GET/PUT /loyalty/admin` | admin | settings `{lavish, store:{defaultOrders, defaultPercent, maxPercent}}`, Lavish stats, every store |
+| `PUT /loyalty/admin/stores/:id` | admin | `{on, orders, percent}` for any store |
+
+Also: `vendor.loyalty` (`{orders, percent}` or null) on store responses; `POST /orders` returns `order.loyaltyReward` and accepts `useLoyalty: false`.

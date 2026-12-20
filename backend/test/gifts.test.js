@@ -46,6 +46,8 @@ before(async () => {
   db.run("INSERT INTO users (id, email, password_hash, role, vendor_id, created_at) VALUES ('u-va', 'a@t.dev', 'x', 'vendor', 'v-a', ?)", [now]);
   db.run("INSERT INTO vendors (id, name, description, tags, status) VALUES ('v-a', 'Store A', '', '[]', 'active')");
   db.run("INSERT INTO products (id, vendor_id, name, price, sizes, colors, stock_quantity) VALUES ('p-a', 'v-a', 'Abaya', 10, '[]', '[]', 50)");
+  db.run(`INSERT INTO products (id, vendor_id, name, price, sizes, colors, color_swatches, sold_out_sizes, stock_quantity)
+          VALUES ('p-dress', 'v-a', 'Silk Dress', 25, '["S","M","L"]', '["Rose","Navy"]', '[{"name":"Rose","hex":"#E8A0B4"}]', '["L"]', 10)`);
   server = createApp().listen(0);
   await new Promise((r) => server.once('listening', r));
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -167,4 +169,108 @@ test('WhatsApp template: clean values, gift code on the button', () => {
   const [body, button] = payload.template.components;
   assert.deepStrictEqual(body.parameters.map((p) => p.text), ['Sara', 'someone special', 'line 1 line 2']);
   assert.strictEqual(button.parameters[0].text, 'abc');
+});
+
+// 1.33.0: the receiver picks size and colour from the gift link.
+test('receiver picks: stores wait, the page asks, the pick is checked and saved once', async () => {
+  const created = await call('POST', '/orders', buyer, {
+    id: 'g-pick', items: [{ productId: 'p-dress', quantity: 1 }], shippingAddress: 'Al Khuwair, Muscat',
+    gift: { recipientName: 'Sara', recipientPhone: '9123 4567', recipientChooses: true },
+  });
+  assert.strictEqual(created.status, 201);
+  assert.strictEqual(created.body.order.gift.recipientChooses, true);
+  const { token } = created.body.order.gift;
+
+  // Nothing to choose (no sizes/colours, or already picked): a normal gift.
+  const plain = await call('POST', '/orders', buyer, order('g-pick-plain', { recipientName: 'Sara', recipientPhone: '91234567', recipientChooses: true }));
+  assert.strictEqual(plain.body.order.gift.recipientChooses, false);
+
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-pick'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-pick');
+  const storeNotes = () => db.all("SELECT * FROM notifications WHERE audience = 'vendor' AND dedupe_key LIKE 'new-order:g-pick:%'");
+  assert.strictEqual(storeNotes().length, 0, 'the store is not told yet');
+  const blocked = await call('PATCH', '/orders/g-pick/status', vendorA, { status: 'processing' });
+  assert.strictEqual(blocked.status, 400);
+  assert.strictEqual(blocked.body.code, 'GIFT_WAITING_FOR_CHOICE');
+  assert.strictEqual((await call('GET', '/orders/g-pick', vendorA)).body.order.gift.waitingForChoice, true);
+
+  const gift = (await call('GET', `/gifts/${token}`)).body.gift;
+  assert.strictEqual(gift.needsChoice, true);
+  assert.strictEqual(gift.items[0].price, undefined);
+  assert.deepStrictEqual(gift.items[0].choose.sizes, [
+    { name: 'S', available: true }, { name: 'M', available: true }, { name: 'L', available: false },
+  ]);
+  assert.deepStrictEqual(gift.items[0].choose.colors, [{ name: 'Rose', hex: '#E8A0B4' }, { name: 'Navy', hex: null }]);
+
+  const html = await (await fetch(`${origin}/gift/${token}`)).text();
+  assert.match(html, /Choose your size and colour/);
+  assert.match(html, /name="size_\d+" value="L" required disabled/);
+  assert.ok(!/25\.000|OMR/.test(html), 'no price on the page');
+
+  const id = gift.items[0].id;
+  const soldOut = await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'L', color: 'Rose' }] });
+  assert.strictEqual(soldOut.status, 400);
+  assert.strictEqual(soldOut.body.code, 'GIFT_CHOICE_SOLD_OUT');
+  const missing = await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'M' }] });
+  assert.strictEqual(missing.body.code, 'GIFT_CHOICE_MISSING');
+
+  // The web page form (no app needed).
+  const form = await fetch(`${origin}/gift/${token}/choose`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `size_${id}=M&color_${id}=Navy`,
+  });
+  assert.strictEqual(form.status, 303);
+  assert.match(form.headers.get('location'), /chosen=1/);
+  const line = db.get("SELECT size, color FROM order_items WHERE order_id = 'g-pick'");
+  assert.deepStrictEqual({ ...line }, { size: 'M', color: 'Navy' });
+  assert.strictEqual(storeNotes().length, 1, 'now the store is told');
+  const buyerNote = db.get("SELECT * FROM notifications WHERE dedupe_key = 'gift-chosen:g-pick'");
+  assert.ok(buyerNote);
+
+  const again = await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'S', color: 'Rose' }] });
+  assert.strictEqual(again.body.code, 'GIFT_CHOICE_DONE');
+  assert.strictEqual((await call('GET', `/gifts/${token}`)).body.gift.needsChoice, false);
+  assert.strictEqual((await call('PATCH', '/orders/g-pick/status', vendorA, { status: 'processing' })).status, 200);
+});
+
+// 1.33.0: "You received a gift" reaches whoever signs in with that mobile, even later.
+test('gift to your own number: you are told too', async () => {
+  await call('POST', '/orders', buyer, order('g-self', { recipientName: 'Me', recipientPhone: '+968 9000 0000' }));
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-self'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-self');
+  assert.ok(db.get("SELECT id FROM notifications WHERE dedupe_key = 'gift-received:g-self:u-buyer'"));
+});
+
+test('added the mobile later, or signed in later: told once', async () => {
+  await call('POST', '/orders', buyer, order('g-late', { recipientName: 'Huda', recipientPhone: '9555 1234' }));
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-late'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-late');
+  const key = "SELECT COUNT(*) AS n FROM notifications WHERE dedupe_key = 'gift-received:g-late:u-stranger'";
+  assert.strictEqual(db.get(key).n, 0);
+
+  const me = await call('PATCH', '/auth/me', stranger, { phone: '9555 1234', name: 'Huda' });
+  assert.strictEqual(me.status, 200);
+  assert.strictEqual(me.body.user.phone, '9555 1234');
+  assert.strictEqual(db.get(key).n, 1);
+  // Signing in on another phone later does not repeat it.
+  assert.strictEqual((await call('POST', '/notifications/devices', stranger, { token: 'tok-huda', platform: 'ios' })).status, 201);
+  assert.strictEqual(db.get(key).n, 1);
+  assert.strictEqual((await call('GET', '/gifts/received', stranger)).body.gifts.length, 1);
+
+  // A store login can't use it.
+  assert.strictEqual((await call('PATCH', '/auth/me', vendorA, { phone: '9555 1234' })).status, 403);
+  assert.strictEqual((await call('PATCH', '/auth/me', stranger, { phone: 'abc' })).status, 400);
+});
+
+test('signs in with that mobile already saved: told when the phone registers for push', async () => {
+  db.run("INSERT INTO users (id, email, password_hash, role, phone, created_at) VALUES ('u-noor', 'n@t.dev', 'x', 'customer', '+96897771234', ?)", [new Date().toISOString()]);
+  await call('POST', '/orders', buyer, order('g-noor', { recipientName: 'Noor', recipientPhone: '97771234' }));
+  db.run("DELETE FROM users WHERE id = 'u-noor'"); // not signed up yet when it is paid
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-noor'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-noor');
+  db.run("INSERT INTO users (id, email, password_hash, role, phone, created_at) VALUES ('u-noor', 'n@t.dev', 'x', 'customer', '9777 1234', ?)", [new Date().toISOString()]);
+  const noor = signToken({ id: 'u-noor', role: 'customer' });
+  await call('POST', '/notifications/devices', noor, { token: 'tok-noor', platform: 'android' });
+  assert.ok(db.get("SELECT id FROM notifications WHERE dedupe_key = 'gift-received:g-noor:u-noor'"));
 });

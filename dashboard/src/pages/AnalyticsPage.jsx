@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Heart, MousePointerClick, Search, Share2, ShoppingCart } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Heart, Lock, MousePointerClick, Search, Share2, ShoppingCart } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { StatCard } from '../components/StatCard.jsx';
 import { HBarList } from '../components/Charts.jsx';
 import { SearchBox } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
+import { StoreInsights } from '../components/StoreInsights.jsx';
 import { t } from '../i18n/index.js';
 
 const sum = (list, key) => list.reduce((acc, x) => acc + (Number(x[key]) || 0), 0);
@@ -36,8 +38,13 @@ export function AnalyticsPage() {
   const top = [...products].sort((a, b) => (b.clicks || 0) - (a.clicks || 0)).filter((p) => p.clicks > 0).slice(0, 6);
   const loading = analytics.isLoading;
 
+  const locked = analytics.isError && analytics.error?.code === 'FEATURE_NOT_IN_PLAN';
+
   return (
     <div className="stack gap-lg">
+      {/* 1.35.0: the store's sales charts and lists moved here from its Home. */}
+      {!isAdmin && !locked ? <StoreInsights /> : null}
+      {!isAdmin && !locked ? <h2 className="section-title" style={{ margin: '8px 0 0' }}>{t("Product taps, likes and shares")}</h2> : null}
       <div className="cards-4 grid">
         <StatCard label={t("Product taps")} value={totals.clicks} icon={MousePointerClick} tone="info" loading={loading} />
         <StatCard label={t("Added to cart")} value={totals.carts} hint={t("{0}% of taps", { 0: conversion })} icon={ShoppingCart} tone="accent" loading={loading} />
@@ -45,7 +52,15 @@ export function AnalyticsPage() {
         <StatCard label={t("Shares")} value={totals.shares} icon={Share2} tone="success" loading={loading} />
       </div>
 
-      {analytics.isError ? (
+      {analytics.isError && analytics.error?.code === 'FEATURE_NOT_IN_PLAN' ? (
+        <div className="locked-note">
+          <Lock size={20} className="muted" />
+          <div>
+            <div className="font-bold">{t("Analytics is not part of your plan")}</div>
+            <div className="muted small-text">{t("Ask Lavish Look to add the Analytics page to your plan.")} <Link to="/subscription">{t("My subscription")}</Link></div>
+          </div>
+        </div>
+      ) : analytics.isError ? (
         <div className="card"><ErrorState error={analytics.error} onRetry={() => analytics.refetch()} /></div>
       ) : (
         <div className="grid three-one">

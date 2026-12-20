@@ -150,7 +150,7 @@ export function PayoutsPage() {
                 </thead>
                 <tbody>
                   {rows.map((r) => {
-                    const owed = r.due + r.olderDue;
+                    const owed = r.due + r.olderDue - (r.refundsToTakeOff || 0);
                     return (
                       <tr key={r.vendorId}>
                         <td className="font-bold truncate">{r.name}</td>
@@ -164,6 +164,8 @@ export function PayoutsPage() {
                             {formatCurrency(r.due)}
                           </button>
                           {r.olderDue ? <div className="muted xs">+ {formatCurrency(r.olderDue)} {t("older")}</div> : null}
+                          {r.refundsToTakeOff ? <div className="muted xs">− {formatCurrency(r.refundsToTakeOff)} {t("refunds")}</div> : null}
+                          {r.held ? <div className="muted xs" title={t("Items with an open problem are paid once the problem is closed")}>{formatCurrency(r.held)} {t("held (problems)")}</div> : null}
                         </td>
                         <td className="actions row gap-xs">
                           <button type="button" className="btn small" onClick={() => setStatementFor(r)}>
@@ -283,7 +285,7 @@ function PayDialog({ row, period, onClose, onDone }) {
   const [includeOlder, setIncludeOlder] = useState(row.due <= 0 && row.olderDue > 0);
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
-  const amount = row.due + (includeOlder ? row.olderDue : 0);
+  const amount = row.due + (includeOlder ? row.olderDue : 0) - (row.refundsToTakeOff || 0);
 
   const settle = useMutation({
     mutationFn: () => api.post('/payouts/settle', {
@@ -316,8 +318,11 @@ function PayDialog({ row, period, onClose, onDone }) {
           <div><span className="muted">{t("Sales")}</span><span>{formatCurrency(row.sales)}</span></div>
           {row.discount ? <div><span className="muted">{t("Store coupon discount")}</span><span>{formatCurrency(-row.discount)}</span></div> : null}
           <div><span className="muted">{t("Commission (")}{row.commissionRate}%)</span><span>{formatCurrency(-row.commission)}</span></div>
+          {row.services ? <div><span className="muted">{t("Lavish services (delivery, packing)")}</span><span>{formatCurrency(-row.services)}</span></div> : null}
           {row.paid ? <div><span className="muted">{t("Already paid")}</span><span>{formatCurrency(-row.paid)}</span></div> : null}
           {includeOlder && row.olderDue ? <div><span className="muted">{t("Older unpaid sales")}</span><span>{formatCurrency(row.olderDue)}</span></div> : null}
+          {row.refundsToTakeOff ? <div><span className="muted">{t("Refunds to customers (items paid before)")}</span><span>{formatCurrency(-row.refundsToTakeOff)}</span></div> : null}
+          {row.held ? <div><span className="muted">{t("Held for open problems (paid later)")}</span><span>{formatCurrency(row.held)}</span></div> : null}
           <div className="grand"><span>{t("Pay now")}</span><span>{formatCurrency(amount)}</span></div>
         </div>
         {row.olderDue > 0 ? (
@@ -341,8 +346,8 @@ function PayDialog({ row, period, onClose, onDone }) {
 }
 
 const orderStatusPill = (s) => (
-  <span className={`pill ${s === 'paid_out' ? 'success' : 'amber'}`}>
-    {s === 'paid_out' ? t("Paid out") : s === 'part_paid' ? t("Part paid") : t("To pay")}
+  <span className={`pill ${s === 'paid_out' ? 'success' : s === 'held' ? 'info' : 'amber'}`}>
+    {s === 'paid_out' ? t("Paid out") : s === 'held' ? t("Held (problem)") : s === 'part_paid' ? t("Part paid") : t("To pay")}
   </span>
 );
 
@@ -394,7 +399,7 @@ function StatementDialog({ row, period, isAdmin, onClose, onPay }) {
   });
   const d = q.data;
   const tt = d?.totals || {};
-  const owed = (tt.due || 0) + (tt.olderDue || 0);
+  const owed = (tt.due || 0) + (tt.olderDue || 0) - (tt.refundsToTakeOff || 0);
   const label = periodName(period);
 
   const exportCsv = () => {
@@ -447,9 +452,13 @@ function StatementDialog({ row, period, isAdmin, onClose, onPay }) {
             <div><span className="muted">{t("Sales")}</span><span>{formatCurrency(tt.sales)}</span></div>
             {tt.discount ? <div><span className="muted">{t("Store coupon discount")}</span><span>{formatCurrency(-tt.discount)}</span></div> : null}
             <div><span className="muted">{t("Lavish commission")} ({d.vendor.commissionRate}%)</span><span>{formatCurrency(-tt.commission)}</span></div>
+            {tt.services ? <div><span className="muted">{t("Lavish services (delivery, packing)")}</span><span>{formatCurrency(-tt.services)}</span></div> : null}
+            {tt.refunds ? <div><span className="muted">{t("Refunds to customers")}</span><span>{formatCurrency(-tt.refunds)}</span></div> : null}
             <div><span className="muted">{t("Store gets")}</span><span>{formatCurrency(tt.net)}</span></div>
             {tt.paid ? <div><span className="muted">{t("Already paid")}</span><span>{formatCurrency(-tt.paid)}</span></div> : null}
             {tt.olderDue ? <div><span className="muted">{t("Older unpaid sales")}</span><span>{formatCurrency(tt.olderDue)}</span></div> : null}
+            {tt.refundsToTakeOff ? <div><span className="muted">{t("Refunds to customers (items paid before)")}</span><span>{formatCurrency(-tt.refundsToTakeOff)}</span></div> : null}
+            {tt.held ? <div><span className="muted">{t("Held for open problems (paid later)")}</span><span>{formatCurrency(tt.held)}</span></div> : null}
             <div className="grand"><span>{t("To pay")}</span><span>{formatCurrency(owed)}</span></div>
           </div>
         </div>

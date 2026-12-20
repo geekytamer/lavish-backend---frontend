@@ -108,6 +108,8 @@ function buildPayoutInvoice(db, payout, vendor = {}) {
     };
     total('Sales', money(payout.sales));
     total('Lavish Look commission', `- ${money(payout.commission)}`);
+    if (Number(payout.services) > 0) total('Lavish services (delivery, packing)', `- ${money(payout.services)}`);
+    if (Number(payout.refunds) > 0) total('Refunds to customers', `- ${money(payout.refunds)}`);
     total('Paid to you (OMR)', money(payout.amount), true);
 
     doc.font('Helvetica').fontSize(9).fillColor(MUTED)

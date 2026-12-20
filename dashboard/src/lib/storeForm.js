@@ -28,8 +28,12 @@ export function storeToForm(vendor = {}) {
     pickupHours: vendor.fulfillment?.pickupHours || '',
     taxEnabled: !!vendor.taxEnabled,
     taxRate: vendor.tax_rate ?? (vendor.taxEnabled ? vendor.taxRate : ''),
-    canDeleteReviews: !!vendor.canDeleteReviews,
-    pageBuilder: !!vendor.pageBuilder,
+    // 1.32.0: plan ('' = none) and the features this store has.
+    plan: vendor.plan || '',
+    planName: vendor.planName || null,
+    planNameAr: vendor.planNameAr || null,
+    maxProducts: vendor.maxProducts ?? null,
+    features: { ...(vendor.features || {}) },
   };
 }
 
@@ -88,8 +92,9 @@ export function storePayload(form, { isAdmin = false } = {}) {
   if (isAdmin) {
     body.taxEnabled = !!form.taxEnabled;
     body.taxRate = form.taxEnabled ? num(form.taxRate) : null;
-    body.canDeleteReviews = !!form.canDeleteReviews;
-    body.pageBuilder = !!form.pageBuilder;
+    // The server keeps only the switches that differ from the plan.
+    body.plan = form.plan || null;
+    body.features = { ...form.features };
   }
   return body;
 }

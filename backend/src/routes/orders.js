@@ -7,7 +7,14 @@ const notify = require('../services/notify');
 const { overallStatus, label } = require('../lib/orderStatus');
 const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
-const { parseGift, giftOf } = require('../lib/gift');
+const coupons = require('../lib/coupons');
+const plans = require('../lib/plans');
+const { parseGift, giftOf, waitingForChoice } = require('../lib/gift');
+const shipments = require('../lib/shipments');
+const prices = require('../lib/prices');
+const subs = require('../lib/subscriptions');
+const loyalty = require('../lib/loyalty');
+const problems = require('../lib/problems');
 
 const router = express.Router();
 
@@ -58,7 +65,7 @@ function spread(lines, amount, key) {
 }
 
 // Internal money fields (commission, payout link) are only for admins/stores.
-function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, delivery_share: _ds, tax_share: _ts, ...item }) {
+function customerItem({ commission_rate: _r, discount_share: _d, payout_id: _p, delivery_share: _ds, tax_share: _ts, service_fee: _sf, ...item }) {
   return item;
 }
 
@@ -125,6 +132,10 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     items = [], shippingAddress = '', customerEmail = '', customerPhone = '', id: clientOrderId, couponCode,
     shippingOption = 'standard',
   } = req.body || {};
+  // 1.34.0: the delivery spot on a map (optional), for the driver's page.
+  const spot = req.body?.deliveryLocation;
+  const deliveryLat = spot && typeof spot === 'object' ? v.number('deliveryLocation.lat', spot.lat, { min: -90, max: 90 }) : null;
+  const deliveryLng = spot && typeof spot === 'object' ? v.number('deliveryLocation.lng', spot.lng, { min: -180, max: 180 }) : null;
   if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'Items are required' });
   if (items.length > 50) return res.status(400).json({ error: 'Too many line items' });
   for (const item of items) {
@@ -155,7 +166,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // Only products that are actually for sale can be ordered.
   const productIds = [...new Set(items.map((i) => i.productId))];
   const rows = db.all(
-    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock FROM products
+    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock, sizes, colors FROM products
       WHERE id IN (${productIds.map(() => '?').join(',')}) AND ${PUBLIC_PRODUCT_SQL}`,
     productIds,
   );
@@ -171,6 +182,15 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     }
   }
 
+  // A gift whose receiver picks: only worth it when a line left a size or colour open.
+  if (gift?.recipientChooses) {
+    const open = (json) => { try { return (JSON.parse(json || '[]') || []).length > 0; } catch (_e) { return false; } };
+    gift.recipientChooses = items.some((i) => {
+      const p = productMap[i.productId];
+      return (!i.size && open(p.sizes)) || (!i.color && open(p.colors));
+    });
+  }
+
   // Total quantity per product across lines (same product, different size).
   const wanted = {};
   items.forEach((i) => { wanted[i.productId] = (wanted[i.productId] || 0) + Number(i.quantity || 1); });
@@ -179,7 +199,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     if ((product.stock_quantity || 0) < qty) {
       // The number left is told only when the store shows it (owner, 2026-12-12).
       return res.status(400).json({
-        error: product.show_stock
+        error: product.show_stock && plans.requestAccess(req, product.vendor_id)?.features.show_stock !== false
           ? `Insufficient stock for product: ${product.name}. Available: ${product.stock_quantity || 0}`
           : `Not enough pieces of ${product.name} left`,
       });
@@ -194,31 +214,34 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     vendorReceipts[product.vendor_id] = vendorReceipts[product.vendor_id] || { subtotal: 0, items: [] };
     vendorReceipts[product.vendor_id].subtotal += lineTotal;
     // The customer's request for the store ("length 56"), only where the store allows notes.
-    const note = product.allow_notes ? v.text('note', item.note, MAX_NOTE) : null;
+    const notesOn = product.allow_notes && plans.requestAccess(req, product.vendor_id)?.features.customer_notes !== false;
+    const note = notesOn ? v.text('note', item.note, MAX_NOTE) : null;
     vendorReceipts[product.vendor_id].items.push({
       productId: item.productId, color: item.color, size: item.size, note, quantity, vendorId: product.vendor_id, lineTotal,
     });
   });
   const subtotal = Object.values(vendorReceipts).reduce((sum, r) => sum + r.subtotal, 0);
 
-  // Coupons: must be active and unexpired; a store coupon only discounts that
-  // store's items. Invalid coupons are ignored (as before) rather than failing.
+  // Coupons (1.32.0 rules in lib/coupons): start and end time, one store or
+  // some products, returning customers, use limits. A code that does not
+  // apply is ignored (as before) rather than failing the order.
   let discountAmount = 0;
   let appliedCoupon = null;
-  let couponVendorId = null;
+  let couponLines = null;
   if (couponCode) {
-    const coupon = db.get('SELECT * FROM coupons WHERE code = ? AND active = 1', [String(couponCode).toUpperCase()]);
-    const expired = coupon?.expiry_date && new Date(coupon.expiry_date) < new Date();
-    if (coupon && !expired) {
-      const base = coupon.vendor_id ? (vendorReceipts[coupon.vendor_id]?.subtotal || 0) : subtotal;
-      if (base > 0 && subtotal >= (coupon.min_purchase || 0)) {
-        discountAmount = coupon.discount_type === 'percentage'
-          ? (base * coupon.discount_value) / 100
-          : coupon.discount_value;
-        discountAmount = round3(Math.max(0, Math.min(discountAmount, base)));
-        appliedCoupon = coupon.code;
-        couponVendorId = coupon.vendor_id || null;
-      }
+    const coupon = db.get('SELECT * FROM coupons WHERE code = ?', [String(couponCode).trim().toUpperCase()]);
+    const lines = Object.values(vendorReceipts).flatMap((r) => r.items);
+    const result = coupons.evaluate(db, coupon, {
+      lines,
+      subtotal,
+      userId: req.user?.role === 'customer' ? req.user.id : null,
+      email: customerEmail || null,
+    });
+    if (result.ok && result.discount > 0) {
+      discountAmount = result.discount;
+      appliedCoupon = coupon.code;
+      // A store's code is paid by the store, on the lines it covers.
+      if (result.vendorId) couponLines = result.lines;
     }
   }
 
@@ -226,16 +249,31 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // to that store's lines (a Lavish-wide coupon is paid by Lavish).
   const rateFor = currentRates(db);
   Object.entries(vendorReceipts).forEach(([vId, receipt]) => {
-    receipt.items.forEach((it) => { it.commissionRate = rateFor(vId); it.discountShare = 0; it.deliveryShare = 0; it.taxShare = 0; });
+    receipt.items.forEach((it) => { it.commissionRate = rateFor(vId); it.discountShare = 0; it.deliveryShare = 0; it.taxShare = 0; it.serviceFee = 0; });
   });
-  if (couponVendorId && discountAmount > 0 && vendorReceipts[couponVendorId]) {
-    allocateDiscount(vendorReceipts[couponVendorId].items, discountAmount);
+  if (couponLines && couponLines.length && discountAmount > 0) {
+    allocateDiscount(couponLines, discountAmount);
+  }
+
+  // 1.36.0: a ready loyalty card (lib/loyalty). Not with a discount code: the
+  // reward is kept for the next order. A store card is paid by that store
+  // (on its lines); the Lavish card is paid by Lavish, like a Lavish code.
+  // The app can send `useLoyalty: false` to keep the reward for later.
+  let loyaltyReward = null;
+  if (discountAmount === 0 && req.user?.role === 'customer' && req.body?.useLoyalty !== false) {
+    const subtotals = Object.fromEntries(Object.entries(vendorReceipts).map(([vId, r]) => [vId, r.subtotal]));
+    loyaltyReward = loyalty.rewardFor(db, req.user.id, subtotals);
+    if (loyaltyReward) {
+      discountAmount = loyaltyReward.amount;
+      if (loyaltyReward.kind === 'store') allocateDiscount(vendorReceipts[loyaltyReward.vendorId].items, discountAmount);
+    }
   }
 
   // Pickup or delivery and tax, per store. Tax only for stores the admin
   // turned it on for (no more fixed 5%). A store's own delivery fee and its
   // tax go to that store; an older app's single flat fee stays with Lavish.
   const fulfillment = {};
+  const allPrices = prices.loadPrices(db);
   const vendorRows = Object.fromEntries(db.all(
     `SELECT * FROM vendors WHERE id IN (${Object.keys(vendorReceipts).map(() => '?').join(',')})`,
     Object.keys(vendorReceipts),
@@ -264,11 +302,17 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     const tax = round3(Math.max(0, receipt.subtotal - storeDiscount) * taxRate / 100);
     if (fee > 0) spread(receipt.items, fee, 'deliveryShare');
     if (tax > 0) spread(receipt.items, tax, 'taxShare');
+    // 1.35.0: Lavish services the store has (delivery only on delivery
+    // orders). Their price is taken from the store's weekly payment.
+    const lavish = subs.activeServices(store).filter((s) => s !== 'delivery' || mode === 'delivery');
+    const serviceFee = prices.round3(lavish.reduce((sum, s) => sum + (allPrices.services[s] || 0), 0));
+    if (serviceFee > 0) spread(receipt.items, serviceFee, 'serviceFee');
     receipt.fulfillment = mode;
     receipt.deliveryFee = fee;
     receipt.taxAmount = tax;
     fulfillment[vId] = {
       mode, fee, tax, taxRate,
+      ...(lavish.length ? { lavish } : {}),
       ...(mode === 'pickup' ? { pickupAddress: store.pickup_address || null, pickupHours: store.pickup_hours || null } : {}),
     };
   }
@@ -279,7 +323,9 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   const shippingFee = perStore
     ? round3(Object.values(fulfillment).reduce((s, f) => s + f.fee, 0))
     : SHIPPING_FEES[shippingOption];
-  const total = round3(discountedSubtotal + taxAmount + shippingFee);
+  // 1.35.0: the gift service fee (admin page "Prices"); Lavish keeps it.
+  const giftFee = gift ? allPrices.giftFee : 0;
+  const total = round3(discountedSubtotal + taxAmount + shippingFee + giftFee);
 
   const user = req.user;
   const email = (customerEmail && String(customerEmail).trim()) || user?.email || '';
@@ -292,22 +338,25 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         `INSERT INTO orders (id, customer_email, customer_phone, shipping_address, total, payment_status, status, created_at,
                              coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
                              is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
-                             gift_hide_prices, gift_lang, gift_token, fulfillment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             gift_hide_prices, gift_lang, gift_token, fulfillment, gift_recipient_chooses, delivery_lat, delivery_lng, gift_fee,
+                             loyalty_kind, loyalty_vendor_id, loyalty_discount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
           now, appliedCoupon, discountAmount, shippingFee, taxAmount, perStore ? 'per_store' : shippingOption, user?.id || null,
           gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
           gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null,
-          JSON.stringify(fulfillment)],
+          JSON.stringify(fulfillment), gift?.recipientChooses ? 1 : 0, deliveryLat != null && deliveryLng != null ? deliveryLat : null,
+          deliveryLat != null && deliveryLng != null ? deliveryLng : null, giftFee,
+          loyaltyReward?.kind || null, loyaltyReward?.vendorId || null, loyaltyReward?.amount || 0],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
           exec(
             `INSERT INTO order_items (order_id, product_id, quantity, color, size, line_total, status, vendor_id,
-                                      commission_rate, discount_share, note, delivery_share, tax_share)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                      commission_rate, discount_share, note, delivery_share, tax_share, service_fee)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [orderId, it.productId, it.quantity, it.color || null, it.size || null, it.lineTotal, 'pending', it.vendorId,
-              it.commissionRate, it.discountShare || 0, it.note || null, it.deliveryShare || 0, it.taxShare || 0],
+              it.commissionRate, it.discountShare || 0, it.note || null, it.deliveryShare || 0, it.taxShare || 0, it.serviceFee || 0],
           );
         });
       });
@@ -335,9 +384,13 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       taxAmount,
       shippingFee,
       shippingAmount: shippingFee,
+      giftFee,
       shippingOption: perStore ? 'per_store' : shippingOption,
       fulfillment,
       couponCode: appliedCoupon,
+      loyaltyReward: loyaltyReward
+        ? { kind: loyaltyReward.kind, vendorId: loyaltyReward.vendorId, percent: loyaltyReward.percent, amount: loyaltyReward.amount }
+        : null,
       gift: gift ? giftOf({
         is_gift: 1,
         gift_recipient_name: gift.recipientName,
@@ -346,6 +399,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         gift_message: gift.message,
         gift_hide_prices: gift.hidePrices ? 1 : 0,
         gift_token: gift.token,
+        gift_recipient_chooses: gift.recipientChooses ? 1 : 0,
       }) : null,
       paymentStatus: 'initiated',
       status: 'pending',
@@ -356,7 +410,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         fulfillment: r.fulfillment,
         deliveryFee: r.deliveryFee,
         taxAmount: r.taxAmount,
-        items: r.items.map(({ commissionRate: _r, discountShare: _s, deliveryShare: _ds, taxShare: _ts, ...it }) => it),
+        items: r.items.map(({ commissionRate: _r, discountShare: _s, deliveryShare: _ds, taxShare: _ts, serviceFee: _sf, ...it }) => it),
       }])),
     },
   });
@@ -387,6 +441,23 @@ router.get('/products', v.handle(async (req, res) => {
 
 // Step history of an order (who moved it, when, with what note). A store only
 // sees its own steps and the admin's.
+// 1.37.0: each item's latest problem, and (for the customer) whether a
+// problem can be reported now and with which reasons.
+function withProblems(db, order, items, { forCustomer = false } = {}) {
+  const rows = db.all('SELECT * FROM order_problems WHERE order_id = ? ORDER BY created_at ASC', [order.id]);
+  const latest = {};
+  rows.forEach((r) => { latest[Number(r.item_id)] = r; });
+  return items.map((it) => {
+    const p = latest[Number(it.id)];
+    const out = { ...it, problem: p ? problems.serialize(p, {}, { forCustomer }) : null };
+    if (forCustomer) {
+      const can = problems.canReport(db, order, it);
+      out.report = can.ok ? { ok: true, reasons: can.reasons, until: can.until } : { ok: false, why: can.why, until: can.until || null };
+    }
+    return out;
+  });
+}
+
 function timeline(db, orderId, forVendorId) {
   const rows = db.all(
     `SELECT h.vendor_id, h.status, h.note, h.created_at, v.name AS vendor_name
@@ -432,7 +503,8 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     // One invoice for the customer; `split` shows each store's share and Lavish's.
     return res.json({
       order: {
-        ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
+        ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items: withProblems(db, orderRow, items), vendorReceipts: groupReceipts(items, orderRow), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
+        shipments: shipments.forOrder(db, orderRow.id).map((s) => shipments.serialize(db, s, { view: 'store', req })),
       },
     });
   }
@@ -441,12 +513,16 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     const split = orderSplit(db, orderRow, items, { forVendorId: user.vendorId });
     // A store only sees its own part: never the customer's full total or other stores.
     // A gift's private link stays with the buyer.
-    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, fulfillment: _f, ...own } = orderRow;
+    const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, fulfillment: _f, gift_fee: _gf, ...own } = orderRow;
     const mine = fulfillmentOf(orderRow)[user.vendorId];
-    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items, vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
+    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items: withProblems(db, orderRow, items), vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId), shipments: shipments.forOrder(db, orderRow.id, user.vendorId).map((s) => shipments.serialize(db, s, { view: 'store', req })) } });
   }
-  items = items.map(customerItem);
-  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id) } });
+  items = withProblems(db, orderRow, items.map(customerItem), { forCustomer: true });
+  // The customer never gets the driver links, only the delivery itself.
+  const customerShipments = shipments.forOrder(db, orderRow.id)
+    .filter((s) => s.status !== 'cancelled')
+    .map((s) => shipments.serialize(db, s, { view: 'customer', req }));
+  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id), shipments: customerShipments } });
 }));
 
 // A store moves its part of an order to the next step (an admin can move the
@@ -468,6 +544,13 @@ router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (re
   if (isVendor && scoped.length === 0) return res.status(403).json({ error: 'Forbidden' });
   if (isVendor && orderRow.payment_status !== 'paid' && status !== 'cancelled') {
     return res.status(400).json({ error: 'This order is not paid yet, so it cannot be prepared or sent.' });
+  }
+  // 1.33.0: the gift's receiver has not picked size and colour yet.
+  if (isVendor && waitingForChoice(orderRow) && status !== 'cancelled') {
+    return res.status(400).json({
+      error: 'Wait: the gift receiver has not chosen the size and colour yet. You will get a notification when they do.',
+      code: 'GIFT_WAITING_FOR_CHOICE',
+    });
   }
   const changedStep = scoped.some((i) => i.status !== status);
 

@@ -2,6 +2,10 @@ const express = require('express');
 const multer = require('multer');
 const { requireAuth } = require('../middleware/auth');
 const storage = require('../services/storage');
+const { createLimiter } = require('../lib/rateLimit');
+
+// 1.37.0: customers upload photos of a problem with an order (few per hour).
+const customerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
@@ -33,7 +37,10 @@ function sniffImageType(buf) {
   return null;
 }
 
-router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
+router.post('/', requireAuth(['admin', 'vendor', 'customer']), (req, res) => {
+  if (req.user.role === 'customer' && !customerLimiter.hit(req.user.id).allowed) {
+    return res.status(429).json({ error: 'Too many photos. Please try again later.' });
+  }
   upload.single('file')(req, res, (err) => {
     if (err) {
       const message = err.code === 'LIMIT_FILE_SIZE'
@@ -57,3 +64,4 @@ router.post('/', requireAuth(['admin', 'vendor']), (req, res) => {
 });
 
 module.exports = router;
+module.exports.sniffImageType = sniffImageType;

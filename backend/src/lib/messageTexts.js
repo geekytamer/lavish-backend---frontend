@@ -73,6 +73,38 @@ const MESSAGES = [
       ar: `تم إلغاء طلبك رقم {order}${FROM_STORE}.`,
     },
   },
+  // 1.34.0: delivery tracking (driver link). "Picked up" uses order_shipped
+  // and "Delivered" uses order_delivered above.
+  {
+    key: 'delivery_on_way',
+    who: 'customer',
+    vars: ['order', 'from_store', 'store', 'driver', 'eta'],
+    title: { en: 'Your order is coming now', ar: 'طلبك قادم الآن' },
+    body: {
+      en: `{driver} is on the way with your order {order}${FROM_STORE}. {eta}`,
+      ar: `{driver} في الطريق إليك بطلبك رقم {order}${FROM_STORE}. {eta}`,
+    },
+  },
+  {
+    key: 'delivery_failed',
+    who: 'customer',
+    vars: ['order', 'from_store', 'store', 'reason', 'eta'],
+    title: { en: "We couldn't deliver your order", ar: 'ما قدرنا نوصل طلبك' },
+    body: {
+      en: `Your order {order}${FROM_STORE} wasn't delivered: {reason}. {eta}`,
+      ar: `ما تم توصيل طلبك رقم {order}${FROM_STORE}: {reason}. {eta}`,
+    },
+  },
+  {
+    key: 'store_delivery_update',
+    who: 'store',
+    vars: ['order', 'step', 'driver', 'note'],
+    title: { en: 'Delivery {order}: {step}', ar: 'التوصيل {order}: {step}' },
+    body: {
+      en: '{driver} · {note}',
+      ar: '{driver} · {note}',
+    },
+  },
   {
     key: 'gift_received',
     who: 'customer',
@@ -112,6 +144,57 @@ const MESSAGES = [
     body: {
       en: '{count} new piece(s) just landed: {products}. Tap to see them first.',
       ar: 'وصلت {count} قطعة جديدة: {products}. اضغط لتشاهدها أولًا.',
+    },
+  },
+  {
+    // 1.37.0: order problems (complaints, returns, refunds).
+    key: 'problem_answered',
+    who: 'customer',
+    vars: ['order', 'store', 'answer'],
+    title: { en: '{store} answered your problem', ar: 'ردّ {store} على مشكلتك' },
+    body: {
+      en: 'Order {order}: {answer} Open the order to accept it or ask Lavish to help.',
+      ar: 'الطلب {order}: {answer} افتح الطلب لقبول الرد أو اطلب مساعدة لافيش.',
+    },
+  },
+  {
+    key: 'problem_resolved',
+    who: 'customer',
+    vars: ['order', 'outcome'],
+    title: { en: 'Your problem is solved', ar: 'تم حل مشكلتك' },
+    body: {
+      en: 'Order {order}: {outcome}',
+      ar: 'الطلب {order}: {outcome}',
+    },
+  },
+  {
+    key: 'problem_refund_sent',
+    who: 'customer',
+    vars: ['order', 'amount'],
+    title: { en: 'Your refund is on its way', ar: 'تم إرسال المبلغ المسترد' },
+    body: {
+      en: 'We sent back {amount} for order {order} to the card you paid with. Banks can take a few days to show it.',
+      ar: 'أعدنا {amount} للطلب {order} إلى البطاقة التي دفعت بها. قد يستغرق ظهوره بضعة أيام حسب البنك.',
+    },
+  },
+  {
+    key: 'store_problem_new',
+    who: 'store',
+    vars: ['order', 'product', 'reason', 'due'],
+    title: { en: 'A customer reported a problem', ar: 'عميل أبلغ عن مشكلة' },
+    body: {
+      en: 'Order {order} · {product}: {reason}. Please answer by {due}. The money for this item is held until it is solved.',
+      ar: 'الطلب {order} · {product}: {reason}. يرجى الرد قبل {due}. مبلغ هذه القطعة محجوز حتى تُحل المشكلة.',
+    },
+  },
+  {
+    key: 'store_problem_decided',
+    who: 'store',
+    vars: ['order', 'product', 'outcome'],
+    title: { en: 'Lavish decided a problem', ar: 'لافيش قررت في مشكلة' },
+    body: {
+      en: 'Order {order} · {product}: {outcome}',
+      ar: 'الطلب {order} · {product}: {outcome}',
     },
   },
   {
