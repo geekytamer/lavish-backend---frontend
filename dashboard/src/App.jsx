@@ -32,6 +32,8 @@ const PlansPage = adminPage(() => import('./pages/PlansPage.jsx'), 'PlansPage');
 const SubscriptionsPage = adminPage(() => import('./pages/SubscriptionsPage.jsx'), 'SubscriptionsPage');
 const PricesPage = adminPage(() => import('./pages/PricesPage.jsx'), 'PricesPage');
 const MySubscriptionPage = page(() => import('./pages/MySubscriptionPage.jsx'), 'MySubscriptionPage');
+// 1.37.0: order problems (complaints, returns, refunds) for stores and the admin.
+const ProblemsPage = page(() => import('./pages/ProblemsPage.jsx'), 'ProblemsPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
@@ -63,6 +65,7 @@ export default function App() {
               <Route path="/payouts" element={<PayoutsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/reviews" element={<ReviewsPage />} />
+              <Route path="/problems" element={<ProblemsPage />} />
               <Route path="/coupons" element={<CouponsPage />} />
 
               {portal === 'store' ? (

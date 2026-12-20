@@ -628,6 +628,43 @@ function ensureColumns() {
       applied_at TEXT
     )`,
     "CREATE INDEX IF NOT EXISTS idx_store_payments_vendor ON store_payments(vendor_id, created_at)",
+    // 1.37.0: order problems (complaints, returns, refunds per order item).
+    `CREATE TABLE IF NOT EXISTS order_problems (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      item_id INTEGER NOT NULL,
+      vendor_id TEXT NOT NULL,
+      user_id TEXT,
+      reason TEXT NOT NULL,
+      wants TEXT NOT NULL DEFAULT 'refund',
+      details TEXT,
+      photos TEXT,
+      status TEXT NOT NULL DEFAULT 'open',
+      store_due_at TEXT,
+      store_action TEXT,
+      store_amount REAL,
+      store_message TEXT,
+      store_answered_at TEXT,
+      escalated_at TEXT,
+      outcome TEXT,
+      decided_by TEXT,
+      admin_note TEXT,
+      refund_amount REAL DEFAULT 0,
+      refund_status TEXT,
+      refund_reference TEXT,
+      refund_sent_at TEXT,
+      refund_paid_by TEXT,
+      refund_on_line INTEGER DEFAULT 0,
+      deduct_payout_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT,
+      closed_at TEXT
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_order_problems_vendor ON order_problems(vendor_id, status)",
+    "CREATE INDEX IF NOT EXISTS idx_order_problems_order ON order_problems(order_id)",
+    "CREATE INDEX IF NOT EXISTS idx_order_problems_user ON order_problems(user_id)",
+    "ALTER TABLE order_items ADD COLUMN refund_amount REAL DEFAULT 0",
+    "ALTER TABLE payouts ADD COLUMN refunds REAL DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {

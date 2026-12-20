@@ -487,8 +487,147 @@ async function runFollowAlerts(db, now = new Date(), {
   return sent;
 }
 
+// --- 1.37.0: order problems (complaints, returns, refunds) ---------------
+
+const REASON_WORDS = {
+  not_arrived: { en: "didn't arrive", ar: 'لم يصل' },
+  wrong_item: { en: 'wrong item', ar: 'قطعة خاطئة' },
+  damaged: { en: 'damaged', ar: 'تالف' },
+  not_as_described: { en: 'not as described', ar: 'ليس كما في الوصف' },
+  wrong_size: { en: 'wrong size or colour', ar: 'مقاس أو لون خاطئ' },
+  missing_parts: { en: 'something is missing', ar: 'ينقصه شيء' },
+  other: { en: 'other problem', ar: 'مشكلة أخرى' },
+};
+
+function problemContext(db, problem) {
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [problem.order_id]) || { id: problem.order_id };
+  const item = db.get(
+    'SELECT oi.*, p.name AS product_name FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id WHERE oi.id = ?',
+    [problem.item_id],
+  ) || {};
+  const store = db.get('SELECT name FROM vendors WHERE id = ?', [problem.vendor_id])?.name || '';
+  return { order, item, store, ref: `#${shortId(order.id)}`, product: item.product_name || '' };
+}
+
+/** Words for how a problem ended, in both languages. */
+function outcomeWords(problem) {
+  const amount = Number(problem.refund_amount) || 0;
+  if (problem.outcome === 'refund') {
+    return { en: `${omr(amount)} will be refunded to you.`, ar: `سيتم رد ${omrAr(amount)} لك.` };
+  }
+  if (problem.outcome === 'replacement') {
+    return { en: 'The store will send you a replacement.', ar: 'سيرسل المتجر لك قطعة بديلة.' };
+  }
+  return { en: 'No refund or replacement this time.', ar: 'لا يوجد استرداد أو استبدال هذه المرة.' };
+}
+
+/** New problem: the store's bell (with the answer-by date) and the admins. */
+function problemReported(db, problem) {
+  const c = problemContext(db, problem);
+  const r = REASON_WORDS[problem.reason] || REASON_WORDS.other;
+  const due = String(problem.store_due_at || '').slice(0, 10);
+  if (texts.isOn(db, 'store_problem_new', 'app')) {
+    create(db, {
+      audience: 'vendor', vendorId: problem.vendor_id, type: 'problem_new', dedupeKey: `problem-new:${problem.id}`,
+      ...texts.render(db, 'store_problem_new', {
+        en: { order: c.ref, product: c.product, reason: r.en, due },
+        ar: { order: c.ref, product: c.product, reason: r.ar, due },
+      }),
+      data: { orderId: problem.order_id, problemId: problem.id },
+    });
+  }
+  create(db, {
+    audience: 'admin', type: 'problem_new', dedupeKey: `problem-new:${problem.id}:admin`,
+    title: { en: `Problem reported · ${c.store}`, ar: `بلاغ مشكلة · ${c.store}` },
+    body: { en: `Order ${c.ref} · ${c.product}: ${r.en}`, ar: `الطلب ${c.ref} · ${c.product}: ${r.ar}` },
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
+/** The store answered: tell the customer what it offers. */
+function problemAnswered(db, problem) {
+  const c = problemContext(db, problem);
+  const userId = problem.user_id || customerUserId(db, c.order);
+  if (!userId || !texts.isOn(db, 'problem_answered', 'app')) return;
+  const amount = Number(problem.store_amount) || 0;
+  const answer = problem.store_action === 'refund'
+    ? { en: `the store offers a refund of ${omr(amount)}.`, ar: `يعرض المتجر استرداد ${omrAr(amount)}.` }
+    : problem.store_action === 'replacement'
+      ? { en: 'the store will send you a replacement.', ar: 'سيرسل المتجر لك قطعة بديلة.' }
+      : { en: 'the store does not agree.', ar: 'المتجر لا يوافق.' };
+  create(db, {
+    audience: 'customer', userId, type: 'problem_answered',
+    ...texts.render(db, 'problem_answered', {
+      en: { order: c.ref, store: c.store, answer: answer.en },
+      ar: { order: c.ref, store: c.store, answer: answer.ar },
+    }),
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
+/** Customer asked Lavish to help: the admins' bell. */
+function problemEscalated(db, problem) {
+  const c = problemContext(db, problem);
+  create(db, {
+    audience: 'admin', type: 'problem_escalated', dedupeKey: `problem-escalated:${problem.id}`,
+    title: { en: `Customer asks Lavish to decide · ${c.store}`, ar: `العميل يطلب قرار لافيش · ${c.store}` },
+    body: { en: `Order ${c.ref} · ${c.product}`, ar: `الطلب ${c.ref} · ${c.product}` },
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
+/** Closed with an outcome: tell the customer (and the store when Lavish decided). */
+function problemResolved(db, problem) {
+  const c = problemContext(db, problem);
+  const words = outcomeWords(problem);
+  const userId = problem.user_id || customerUserId(db, c.order);
+  if (userId && texts.isOn(db, 'problem_resolved', 'app')) {
+    create(db, {
+      audience: 'customer', userId, type: 'problem_resolved', dedupeKey: `problem-resolved:${problem.id}`,
+      ...texts.render(db, 'problem_resolved', { en: { order: c.ref, outcome: words.en }, ar: { order: c.ref, outcome: words.ar } }),
+      data: { orderId: problem.order_id, problemId: problem.id },
+    });
+  }
+  if (problem.decided_by === 'admin' && texts.isOn(db, 'store_problem_decided', 'app')) {
+    const note = problem.admin_note ? ` ${problem.admin_note}` : '';
+    const fromStore = problem.outcome === 'refund' && (problem.refund_paid_by || 'store') === 'store';
+    const extra = fromStore
+      ? { en: ' It comes off your payment for this item.', ar: ' يُخصم من مستحقاتك عن هذه القطعة.' }
+      : { en: '', ar: '' };
+    create(db, {
+      audience: 'vendor', vendorId: problem.vendor_id, type: 'problem_decided', dedupeKey: `problem-decided:${problem.id}`,
+      ...texts.render(db, 'store_problem_decided', {
+        en: { order: c.ref, product: c.product, outcome: `${words.en.replace('to you', 'to the customer').replace('send you', 'send the customer')}${extra.en}${note}` },
+        ar: { order: c.ref, product: c.product, outcome: `${words.ar}${extra.ar}${note}` },
+      }),
+      data: { orderId: problem.order_id, problemId: problem.id },
+    });
+  }
+}
+
+/** The admin sent the money back. */
+function problemRefundSent(db, problem) {
+  const c = problemContext(db, problem);
+  const userId = problem.user_id || customerUserId(db, c.order);
+  if (!userId || !texts.isOn(db, 'problem_refund_sent', 'app')) return;
+  create(db, {
+    audience: 'customer', userId, type: 'problem_refund_sent', dedupeKey: `problem-refund-sent:${problem.id}`,
+    ...texts.render(db, 'problem_refund_sent', {
+      en: { order: c.ref, amount: omr(problem.refund_amount) },
+      ar: { order: c.ref, amount: omrAr(problem.refund_amount) },
+    }),
+    data: { orderId: problem.order_id, problemId: problem.id },
+  });
+}
+
 module.exports = {
   REMINDER_SCHEDULES,
+  problemReported,
+  problemAnswered,
+  problemEscalated,
+  problemResolved,
+  problemRefundSent,
+  REASON_WORDS,
   runFollowAlerts,
   create,
   serialize,

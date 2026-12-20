@@ -25,6 +25,7 @@ const userRoutes = require('./routes/users');
 const notificationRoutes = require('./routes/notifications');
 const giftRoutes = require('./routes/gifts');
 const subscriptionRoutes = require('./routes/subscriptions');
+const problemRoutes = require('./routes/problems');
 const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
 const whatsapp = require('./services/whatsapp');
 const notify = require('./services/notify');
@@ -128,6 +129,7 @@ function createApp() {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/gifts', giftRoutes);
   app.use('/api/subscriptions', subscriptionRoutes);
+  app.use('/api/problems', problemRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {
@@ -196,6 +198,9 @@ async function start() {
     setTimeout(check, 15000);
     setInterval(check, config.reminderCheckMinutes * 60000).unref();
   }
+  // 1.37.0: problems the customer left alone after the store answered close by themselves.
+  const closeProblems = () => { try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); } };
+  setInterval(closeProblems, 60 * 60000).unref();
   // 1.21.0: tell followers about stores' new products (one alert per batch).
   if (config.followAlertCheckMinutes > 0) {
     const alerts = () => notify.runFollowAlerts(db).catch((e) => console.error('Follow alerts failed', e?.message || e));

@@ -115,6 +115,57 @@ const MESSAGES = [
     },
   },
   {
+    // 1.37.0: order problems (complaints, returns, refunds).
+    key: 'problem_answered',
+    who: 'customer',
+    vars: ['order', 'store', 'answer'],
+    title: { en: '{store} answered your problem', ar: 'ردّ {store} على مشكلتك' },
+    body: {
+      en: 'Order {order}: {answer} Open the order to accept it or ask Lavish to help.',
+      ar: 'الطلب {order}: {answer} افتح الطلب لقبول الرد أو اطلب مساعدة لافيش.',
+    },
+  },
+  {
+    key: 'problem_resolved',
+    who: 'customer',
+    vars: ['order', 'outcome'],
+    title: { en: 'Your problem is solved', ar: 'تم حل مشكلتك' },
+    body: {
+      en: 'Order {order}: {outcome}',
+      ar: 'الطلب {order}: {outcome}',
+    },
+  },
+  {
+    key: 'problem_refund_sent',
+    who: 'customer',
+    vars: ['order', 'amount'],
+    title: { en: 'Your refund is on its way', ar: 'تم إرسال المبلغ المسترد' },
+    body: {
+      en: 'We sent back {amount} for order {order} to the card you paid with. Banks can take a few days to show it.',
+      ar: 'أعدنا {amount} للطلب {order} إلى البطاقة التي دفعت بها. قد يستغرق ظهوره بضعة أيام حسب البنك.',
+    },
+  },
+  {
+    key: 'store_problem_new',
+    who: 'store',
+    vars: ['order', 'product', 'reason', 'due'],
+    title: { en: 'A customer reported a problem', ar: 'عميل أبلغ عن مشكلة' },
+    body: {
+      en: 'Order {order} · {product}: {reason}. Please answer by {due}. The money for this item is held until it is solved.',
+      ar: 'الطلب {order} · {product}: {reason}. يرجى الرد قبل {due}. مبلغ هذه القطعة محجوز حتى تُحل المشكلة.',
+    },
+  },
+  {
+    key: 'store_problem_decided',
+    who: 'store',
+    vars: ['order', 'product', 'outcome'],
+    title: { en: 'Lavish decided a problem', ar: 'لافيش قررت في مشكلة' },
+    body: {
+      en: 'Order {order} · {product}: {outcome}',
+      ar: 'الطلب {order} · {product}: {outcome}',
+    },
+  },
+  {
     key: 'store_new_order',
     who: 'store',
     vars: ['order', 'count', 'amount', 'products', 'gift'],
