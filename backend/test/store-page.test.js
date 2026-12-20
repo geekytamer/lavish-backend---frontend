@@ -148,13 +148,36 @@ test('store page: photo wall block, 2 or 3 per row (1.28.0)', async () => {
   const [w1, w2] = saved.body.blocks;
   assert.deepStrictEqual(w1.productIds, ['p2', 'p1'], 'only own products');
   assert.strictEqual(w1.columns, 2);
-  assert.strictEqual(w2.columns, 3, 'columns must be 2 or 3');
+  assert.strictEqual(w2.columns, 3, 'columns must be 2, 3 or 4');
   assert.strictEqual(w2.limit, 30);
   const pub = await call('GET', '/api/vendors/v-a/page');
   assert.deepStrictEqual(pub.body.blocks.map((b) => b.id), ['w-1', 'w-2'], 'empty wall left out');
   assert.strictEqual(pub.body.blocks[0].columns, 2);
   assert.deepStrictEqual(pub.body.blocks[0].products.map((p) => p.id), ['p2', 'p1']);
   assert.strictEqual(pub.body.blocks[1].products.length, 4);
+  await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
+});
+
+test('store page: photo wall shapes, 2-4 across and rows down (1.31.0)', async () => {
+  const body = { blocks: [
+    { id: 'w-4x3', type: 'photo_wall', columns: 4, rows: 3, source: 'newest' },
+    { id: 'w-4x1', type: 'photo_wall', columns: 4, rows: 1, source: 'manual', productIds: ['p1', 'p2', 'p3', 'p4', 'p5'] },
+    { id: 'w-old', type: 'photo_wall', columns: 3, limit: 9, source: 'newest' },
+    { id: 'w-big', type: 'photo_wall', columns: 4, rows: 99, source: 'newest' },
+  ] };
+  const saved = await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const [a, b, old, big] = saved.body.blocks;
+  assert.deepStrictEqual([a.columns, a.rows, a.limit], [4, 3, 12]);
+  assert.deepStrictEqual([b.columns, b.rows, b.limit], [4, 1, 4]);
+  assert.ok(b.productIds.length <= 4, 'hand-picked photos fit the shape');
+  assert.deepStrictEqual([old.columns, old.rows, old.limit], [3, 3, 9], 'older saves keep their count');
+  assert.deepStrictEqual([big.columns, big.rows, big.limit], [4, 10, 30], 'at most 10 rows and 30 photos');
+  const pub = await call('GET', '/api/vendors/v-a/page');
+  const wall = pub.body.blocks.find((x) => x.id === 'w-4x3');
+  assert.strictEqual(wall.columns, 4);
+  assert.strictEqual(wall.rows, 3);
+  assert.ok(wall.products.length <= 12);
   await call('PUT', '/api/vendors/v-a/page-layout', { token: tokens.vendor, body: layout });
 });
 

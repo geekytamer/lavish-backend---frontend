@@ -9,6 +9,12 @@
 // "Home" (these blocks, shown first) and "Collection" (every product). The
 // Collection is unchanged. New block "Photo wall": product photos touching,
 // no gaps or words, like Instagram, 2 or 3 per row. No more "mostly products" rule.
+//
+// 1.31.0 (server 1.31.0, app 2.23.0): simpler for stores (owner, 2026-12-14).
+// Blocks are added from pictures under the list, each editor is a few numbered
+// steps (shape, products, title), products are always picked by tapping their
+// photos (never typing a name or an ID), tapping a block in the phone preview
+// opens it, and photo walls have a shape: 2, 3 or 4 across x 1 to 10 down.
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,7 +40,7 @@ import { t } from '../i18n/index.js';
 const TYPES = {
   products_tall: { label: t("Tall products, 1 per row"), hint: t("Big photos, one product across the screen"), icon: RectangleVertical, max: 20 },
   products_grid: { label: t("Products, 2 per row"), hint: t("Two products side by side"), icon: LayoutGrid, max: 40 },
-  photo_wall: { label: t("Photo wall"), hint: t("Photos touching, no gaps or words, like Instagram"), icon: Grid3x3, max: 30 },
+  photo_wall: { label: t("Photo wall"), hint: t("Photos touching, like Instagram: 2×2, 3×3, 4×3 and more"), icon: Grid3x3, max: 30 },
   banners: { label: t("Banner row"), hint: t("1 wide banner, 2 side by side, or 3 together"), icon: RectangleHorizontal },
 };
 // Banner photo shapes: one wide banner, and in a row of 3 the big one (tall)
@@ -53,14 +59,32 @@ const SOURCES = [
   { value: 'most_liked', label: t("Most liked") },
   { value: 'on_sale', label: t("On sale") },
 ];
+const AUTO_SOURCES = SOURCES.filter((x) => x.value !== 'manual');
 const sourceLabel = (s) => SOURCES.find((x) => x.value === s)?.label || s;
+// Photo wall shapes (1.31.0): photos across x rows down. Quick picks; any
+// other mix is in the two small menus under them.
+const WALL_SHAPES = [[2, 2], [3, 2], [2, 3], [3, 3], [4, 2], [4, 3], [3, 4], [4, 4]];
+const WALL_ACROSS = [2, 3, 4];
+const WALL_DOWN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const wallRows = (b) => b.rows || Math.max(1, Math.ceil((b.limit || 9) / (b.columns || 3)));
+const wallSize = (columns, rows) => Math.min(columns * rows, TYPES.photo_wall.max);
+// Banner row shapes as one choice: 1 wide, 2 side by side, 3 with the big one
+// on the left or on the right.
+const BANNER_SHAPES = [
+  { key: 'one', layout: 'one', label: t("1 wide banner") },
+  { key: 'two', layout: 'two', label: t("2 side by side") },
+  { key: 'three-left', layout: 'three', align: 'left', label: t("3, big on the left") },
+  { key: 'three-right', layout: 'three', align: 'right', label: t("3, big on the right") },
+];
+const bannerShapeKey = (b) => (b.layout === 'three' ? `three-${b.align === 'right' ? 'right' : 'left'}` : b.layout || 'one');
 const newId = () => `sp-${Math.random().toString(16).slice(2, 12)}`;
 
 function newBlock(type) {
   const b = { id: newId(), type, visible: true, titleEn: '', titleAr: '' };
   if (type === 'banners') Object.assign(b, { layout: 'one', align: 'left', width: 'full', banners: [] });
-  else Object.assign(b, { source: 'newest', productIds: [], limit: { products_tall: 6, products_grid: 10, photo_wall: 9 }[type] });
-  if (type === 'photo_wall') b.columns = 3;
+  // 1.31.0: new product blocks start with "I choose them" and the photo grid open.
+  else Object.assign(b, { source: 'manual', productIds: [], limit: { products_tall: 6, products_grid: 10, photo_wall: 9 }[type] });
+  if (type === 'photo_wall') Object.assign(b, { columns: 3, rows: 3 });
   return b;
 }
 
@@ -90,7 +114,7 @@ function summary(block) {
   const src = block.source === 'manual'
     ? t("{0} picked by you", { 0: block.productIds.length })
     : `${sourceLabel(block.source)} · ${t("up to {0}", { 0: block.limit })}`;
-  return block.type === 'photo_wall' ? `${t("{0} per row", { 0: block.columns || 3 })} · ${src}` : src;
+  return block.type === 'photo_wall' ? `\u200E${block.columns || 3} × ${wallRows(block)}\u200E · ${src}` : src;
 }
 
 export function StorePagePage() {
@@ -129,8 +153,7 @@ export function StorePagePage() {
   const [dirty, setDirty] = useState(false);
   const [synced, setSynced] = useState(null);
   const [openId, setOpenId] = useState(null);
-  const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState(null);
+    const [removing, setRemoving] = useState(null);
   const [dragIndex, setDragIndex] = useState(null);
   const [uploading, setUploading] = useState(false);
   if (layoutQ.data && layoutQ.data !== synced) {
@@ -157,7 +180,6 @@ export function StorePagePage() {
     const b = newBlock(type);
     change([...blocks, b]);
     setOpenId(b.id);
-    setAdding(false);
   };
 
   const save = useMutation({
@@ -225,8 +247,8 @@ export function StorePagePage() {
   return (
     <div className="stack gap-lg">
       <div className="card">
-        <div className="card-head" style={{ flexWrap: 'wrap', gap: 12, borderBottom: 0, paddingBottom: 0, marginBottom: 0 }}>
-          <div>
+        <div className="card-head" style={{ flexWrap: 'wrap', gap: 12, borderBottom: 0, paddingBottom: 0, marginBottom: 0, alignItems: 'flex-start' }}>
+          <div style={{ flex: '1 1 420px', minWidth: 0 }}>
             <p className="eyebrow">{storeName || t("Your store")}</p>
             <h3>{t("Store Home page")}</h3>
             <p className="muted xs">
@@ -241,35 +263,22 @@ export function StorePagePage() {
               </p>
             ) : null}
           </div>
-          <div className="row gap-sm" style={{ position: 'relative', flexWrap: 'wrap' }}>
-            <button type="button" className="btn ghost" onClick={() => setAdding((v) => !v)}><Plus size={16} /> {t("Add a block")}</button>
+          <div className="row gap-sm" style={{ flexWrap: 'wrap' }}>
             <button type="button" className="btn brand" onClick={() => save.mutate()} disabled={save.isPending || !dirty}>
               {save.isPending ? <span className="spinner" /> : <Save size={16} />} {dirty ? t("Save and publish") : t("Saved")}
             </button>
-            {adding ? (
-              <div className="hb-menu" role="menu">
-                <p className="eyebrow">{t("Add a block")}</p>
-                {Object.entries(TYPES).map(([type, meta]) => {
-                  const Icon = meta.icon;
-                  return (
-                    <button key={type} type="button" role="menuitem" className="hb-menu-item" onClick={() => add(type)}>
-                      <span className="hb-type"><Icon size={17} /></span>
-                      <span className="stack">
-                        <strong>{meta.label}</strong>
-                        <span className="xs muted">{meta.hint}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
           </div>
         </div>
+        <ol className="sp-steps">
+          <li><b>1</b> {t("Add a block from the pictures below your page.")}</li>
+          <li><b>2</b> {t("Choose its shape, then tap the products you want.")}</li>
+          <li><b>3</b> {t("Press Save and publish.")}</li>
+        </ol>
       </div>
 
       <div className="hb-layout">
         <div className="stack gap-sm" style={{ minWidth: 0 }}>
-          {!blocks.length ? <p className="muted">{t("No blocks yet. Use \"Add a block\" to start. Until you save blocks, shoppers see only your Collection.")}</p> : null}
+          {!blocks.length ? <p className="muted">{t("Your Home page is empty. Pick a block below to start. Until you save blocks, shoppers see only your Collection.")}</p> : null}
           {blocks.map((block, i) => {
             const meta = TYPES[block.type];
             const Icon = meta.icon;
@@ -305,7 +314,6 @@ export function StorePagePage() {
                     block={block}
                     onChange={(patch) => edit(block.id, patch)}
                     products={products}
-                    storeName={storeName}
                     uploading={uploading}
                     onPickBanner={(e, i) => pickBanner(e, block, i)}
                     onProductPhoto={(i, url) => productPhoto(block, i, url)}
@@ -314,8 +322,9 @@ export function StorePagePage() {
               </div>
             );
           })}
+          <AddBlocks onAdd={add} />
         </div>
-        <StorePreview blocks={blocks} products={products} openId={openId} tab={tab} onTab={setTab} />
+        <StorePreview blocks={blocks} products={products} openId={openId} tab={tab} onTab={setTab} onOpen={(id) => { setTab('home'); setOpenId(id); }} />
       </div>
 
       <ConfirmDialog
@@ -332,67 +341,177 @@ export function StorePagePage() {
   );
 }
 
-function BlockEditor({ block, onChange, products, storeName, uploading, onPickBanner, onProductPhoto }) {
-  const meta = TYPES[block.type];
-  return (
-    <div className="hb-editor">
-      <div className="form two">
-        <label className="label">
-          {t("Title (English, optional)")}
-          <input className="input" maxLength={60} value={block.titleEn} onChange={(e) => onChange({ titleEn: e.target.value })} />
-        </label>
-        <label className="label">
-          {t("Title (Arabic, optional)")}
-          <input className="input" dir="rtl" maxLength={60} value={block.titleAr} placeholder="العنوان" onChange={(e) => onChange({ titleAr: e.target.value })} />
-        </label>
-      </div>
+/** A small drawing of a block's shape, used on the "add" pictures and shape choices. */
+function Drawing({ kind, columns = 3, rows = 3, align }) {
+  if (kind === 'photo_wall') {
+    return (
+      <span className="sp-draw sp-draw-wall" style={{ gridTemplateColumns: `repeat(${columns}, 13px)` }} aria-hidden="true">
+        {Array.from({ length: columns * rows }, (_, i) => <i key={i} />)}
+      </span>
+    );
+  }
+  if (kind === 'products_tall') return <span className="sp-draw sp-draw-tall" aria-hidden="true"><i /><em /></span>;
+  if (kind === 'products_grid') return <span className="sp-draw sp-draw-grid" aria-hidden="true"><i /><i /><em /><em /></span>;
+  if (kind === 'two') return <span className="sp-draw sp-draw-two" aria-hidden="true"><i /><i /></span>;
+  if (kind === 'three') {
+    return (
+      <span className={clsx('sp-draw sp-draw-three', align === 'right' && 'is-right')} aria-hidden="true">
+        <i /><span><i /><i /></span>
+      </span>
+    );
+  }
+  return <span className="sp-draw sp-draw-one" aria-hidden="true"><i /></span>;
+}
 
-      {block.type === 'banners' ? (
-        <BannerRowEditor block={block} onChange={onChange} products={products} uploading={uploading} onPick={onPickBanner} onProductPhoto={onProductPhoto} />
+/** Pictures of every block a store can add, always under the list (1.31.0). */
+function AddBlocks({ onAdd }) {
+  return (
+    <div className="sp-add">
+      <p className="eyebrow"><Plus size={13} /> {t("Add to your page")}</p>
+      <div className="sp-add-grid">
+        {Object.entries(TYPES).map(([type, meta]) => (
+          <button key={type} type="button" className="sp-add-tile" onClick={() => onAdd(type)}>
+            <Drawing kind={type === 'banners' ? 'one' : type} columns={3} rows={2} />
+            <strong>{meta.label}</strong>
+            <span className="xs muted">{meta.hint}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One numbered step inside a block editor. */
+function Step({ n, title, children, hint }) {
+  return (
+    <section className="sp-step">
+      <h4><b>{n}</b> {title}</h4>
+      {hint ? <p className="muted xs">{hint}</p> : null}
+      {children}
+    </section>
+  );
+}
+
+function TitleStep({ n, block, onChange }) {
+  const [open, setOpen] = useState(!!(block.titleEn || block.titleAr));
+  return (
+    <Step n={n} title={t("Title above the block (optional)")}>
+      {open ? (
+        <div className="form two">
+          <label className="label">
+            {t("Title (English, optional)")}
+            <input className="input" maxLength={60} value={block.titleEn} onChange={(e) => onChange({ titleEn: e.target.value })} />
+          </label>
+          <label className="label">
+            {t("Title (Arabic, optional)")}
+            <input className="input" dir="rtl" maxLength={60} value={block.titleAr} placeholder="العنوان" onChange={(e) => onChange({ titleAr: e.target.value })} />
+          </label>
+        </div>
+      ) : (
+        <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}><Type size={14} /> {t("Add a title")}</button>
+      )}
+    </Step>
+  );
+}
+
+function WallShapeStep({ block, onChange }) {
+  const cols = block.columns || 3;
+  const rows = wallRows(block);
+  const set = (columns, r) => {
+    const limit = wallSize(columns, r);
+    onChange({ columns, rows: r, limit, productIds: block.productIds.slice(0, limit) });
+  };
+  return (
+    <Step n={1} title={t("Shape of the wall")} hint={t("Photos across × rows down. Shoppers tap a photo to open the product.")}>
+      <div className="sp-shapes">
+        {WALL_SHAPES.map(([c, r]) => (
+          <button key={`${c}x${r}`} type="button" className={clsx('sp-shape', c === cols && r === rows && 'on')} onClick={() => set(c, r)}>
+            <Drawing kind="photo_wall" columns={c} rows={r} />
+            <span dir="ltr">{c} × {r}</span>
+          </button>
+        ))}
+      </div>
+      <div className="row gap-sm" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="muted xs">{t("Other shape:")}</span>
+        <select className="input sp-small-select" aria-label={t("Photos across")} value={cols} onChange={(e) => set(Number(e.target.value), rows)}>
+          {WALL_ACROSS.map((c) => <option key={c} value={c}>{t("{0} across", { 0: c })}</option>)}
+        </select>
+        <span>×</span>
+        <select className="input sp-small-select" aria-label={t("Rows down")} value={rows} onChange={(e) => set(cols, Number(e.target.value))}>
+          {WALL_DOWN.filter((r) => cols * r <= TYPES.photo_wall.max).map((r) => <option key={r} value={r}>{t("{0} down", { 0: r })}</option>)}
+        </select>
+        <span className="muted xs">= {t("{0} photos", { 0: wallSize(cols, rows) })}</span>
+      </div>
+    </Step>
+  );
+}
+
+function ProductsStep({ n, block, onChange, products }) {
+  const meta = TYPES[block.type];
+  const wall = block.type === 'photo_wall';
+  const max = wall ? wallSize(block.columns || 3, wallRows(block)) : meta.max;
+  const manual = block.source === 'manual';
+  return (
+    <Step n={n} title={t("Which products?")}>
+      <div className="sp-choice">
+        <button type="button" className={clsx('sp-choice-card', manual && 'on')} onClick={() => onChange({ source: 'manual' })}>
+          <strong>{t("I choose them")}</strong>
+          <span className="xs muted">{t("Tap the photos of your products")}</span>
+        </button>
+        <button type="button" className={clsx('sp-choice-card', !manual && 'on')} onClick={() => onChange({ source: manual ? 'newest' : block.source })}>
+          <strong>{t("Fill it for me")}</strong>
+          <span className="xs muted">{t("Newest, best-selling, most liked or on sale, always up to date")}</span>
+        </button>
+      </div>
+      {manual ? (
+        <ProductPicker
+          value={block.productIds}
+          onChange={(productIds) => onChange({ productIds })}
+          products={products}
+          vendorName={undefined}
+          max={max}
+        />
       ) : (
         <div className="stack gap-sm">
-          {block.type === 'photo_wall' ? (
-            <div className="label">
-              {t("Photos per row")}
-              <Segmented
-                ariaLabel={t("Photos per row")}
-                value={String(block.columns || 3)}
-                onChange={(v) => onChange({ columns: Number(v) })}
-                options={[{ value: '2', label: '2' }, { value: '3', label: '3' }]}
-              />
-              <span className="field-hint">{t("Tip: 3 per row with 3, 6 or 9 products fills the rows exactly. Shoppers tap a photo to open the product.")}</span>
-            </div>
-          ) : null}
-          <span className="label">{t("Which products?")}</span>
           <div className="hb-chips">
-            {SOURCES.map((s) => (
-              <button key={s.value} type="button" className={clsx('hb-chip', block.source === s.value && 'on')} onClick={() => onChange({ source: s.value })}>{s.label}</button>
+            {AUTO_SOURCES.map((x) => (
+              <button key={x.value} type="button" className={clsx('hb-chip', block.source === x.value && 'on')} onClick={() => onChange({ source: x.value })}>{x.label}</button>
             ))}
           </div>
-          {block.source === 'manual' ? (
-            <ProductPicker
-              value={block.productIds}
-              onChange={(productIds) => onChange({ productIds })}
-              products={products}
-              vendorName={() => storeName}
-              max={meta.max}
-            />
+          {wall ? (
+            <p className="muted xs">{t("The wall shows up to {0} photos (its shape).", { 0: max })}</p>
           ) : (
-            <label className="label" style={{ maxWidth: 280 }}>
-              {t("How many (1 to {0})", { 0: meta.max })}
-              <input
-                className="input"
-                type="number"
-                min="1"
-                max={meta.max}
-                value={block.limit}
-                onChange={(e) => onChange({ limit: Math.max(1, Math.min(meta.max, Number(e.target.value) || 1)) })}
-              />
-            </label>
+            <div className="label">
+              {t("How many?")}
+              <div className="hb-chips">
+                {[2, 4, 6, 10, meta.max].filter((v, i, a) => v <= meta.max && a.indexOf(v) === i).map((v) => (
+                  <button key={v} type="button" className={clsx('hb-chip', block.limit === v && 'on')} onClick={() => onChange({ limit: v })}>{v}</button>
+                ))}
+              </div>
+            </div>
           )}
           {block.source === 'on_sale' ? <p className="muted xs">{t("Products with an old price above today's price (set \"Old price\" in the product form).")}</p> : null}
         </div>
       )}
+    </Step>
+  );
+}
+
+function BlockEditor({ block, onChange, products, uploading, onPickBanner, onProductPhoto }) {
+  if (block.type === 'banners') {
+    return (
+      <div className="hb-editor">
+        <BannerRowEditor block={block} onChange={onChange} products={products} uploading={uploading} onPick={onPickBanner} onProductPhoto={onProductPhoto} />
+        <TitleStep n={3} block={block} onChange={onChange} />
+      </div>
+    );
+  }
+  const wall = block.type === 'photo_wall';
+  return (
+    <div className="hb-editor">
+      {wall ? <WallShapeStep block={block} onChange={onChange} /> : null}
+      <ProductsStep n={wall ? 2 : 1} block={block} onChange={onChange} products={products} />
+      <TitleStep n={wall ? 3 : 2} block={block} onChange={onChange} />
     </div>
   );
 }
@@ -421,43 +540,50 @@ function BannerRowEditor({ block, onChange, products, uploading, onPick, onProdu
     two: t("Two banners side by side, each 900×1200. Good for two offers or two products."),
     three: t("First picture = the big tall one (900×1200). Pictures 2 and 3 = the two small ones stacked beside it (900×600). In Arabic the sides swap."),
   }[block.layout];
+  const shapeKey = bannerShapeKey(block);
   return (
-    <div className="stack gap-sm">
-      <div className="form two">
-        <div className="label">
-          {t("Banners in this row")}
-          <Segmented
-            ariaLabel={t("Banners in this row")}
-            value={block.layout}
-            onChange={(layout) => onChange({ layout, banners: block.banners.slice(0, COUNT[layout]) })}
-            options={[{ value: 'one', label: t("1 banner") }, { value: 'two', label: t("2 side by side") }, { value: 'three', label: t("3 banners") }]}
-          />
+    <>
+      <Step n={1} title={t("Shape of the row")}>
+        <div className="sp-shapes">
+          {BANNER_SHAPES.map((x) => (
+            <button
+              key={x.key}
+              type="button"
+              className={clsx('sp-shape wide', shapeKey === x.key && 'on')}
+              onClick={() => onChange({ layout: x.layout, ...(x.align ? { align: x.align } : {}), banners: block.banners.slice(0, COUNT[x.layout]) })}
+            >
+              <Drawing kind={x.layout} align={x.align} />
+              <span>{x.label}</span>
+            </button>
+          ))}
         </div>
-        <div className="label">
-          {t("Width")}
-          <Segmented
-            ariaLabel={t("Width")}
-            value={block.width || 'full'}
-            onChange={(width) => onChange({ width })}
-            options={[{ value: 'full', label: t("Full width") }, { value: 'inset', label: t("In the middle") }]}
-          />
-        </div>
-        {block.layout !== 'two' ? (
+        <div className="row gap-md" style={{ flexWrap: 'wrap' }}>
           <div className="label">
-            {block.layout === 'three' ? t("Big banner on the") : t("Words on the")}
+            {t("Width")}
             <Segmented
-              ariaLabel={t("Side")}
-              value={block.align}
-              onChange={(align) => onChange({ align })}
-              options={[
-                { value: 'left', label: t("Left"), icon: AlignLeft },
-                { value: 'right', label: t("Right"), icon: AlignRight },
-              ]}
+              ariaLabel={t("Width")}
+              value={block.width || 'full'}
+              onChange={(width) => onChange({ width })}
+              options={[{ value: 'full', label: t("Full width") }, { value: 'inset', label: t("In the middle") }]}
             />
           </div>
-        ) : null}
-      </div>
-      <p className="muted xs">{help} {t("For each banner, choose the product it opens, then tap one of its photos, or upload your own picture.")}</p>
+          {block.layout === 'one' ? (
+            <div className="label">
+              {t("Words on the")}
+              <Segmented
+                ariaLabel={t("Side")}
+                value={block.align}
+                onChange={(align) => onChange({ align })}
+                options={[
+                  { value: 'left', label: t("Left"), icon: AlignLeft },
+                  { value: 'right', label: t("Right"), icon: AlignRight },
+                ]}
+              />
+            </div>
+          ) : null}
+        </div>
+      </Step>
+      <Step n={2} title={t("Pictures")} hint={`${help} ${t("For each banner, tap the product it opens, then tap one of its photos, or upload your own picture.")}`}>
       <div className="hb-banners" style={{ gridTemplateColumns: '1fr' }}>
         {Array.from({ length: max }, (_, i) => {
           const b = block.banners[i];
@@ -502,7 +628,8 @@ function BannerRowEditor({ block, onChange, products, uploading, onPick, onProdu
           );
         })}
       </div>
-    </div>
+      </Step>
+    </>
   );
 }
 
@@ -517,7 +644,7 @@ function pickProducts(b, products) {
 }
 
 /** A small phone that sketches the store page: Home or Collection, with the bottom bar. */
-function StorePreview({ blocks, products, openId, tab, onTab }) {
+function StorePreview({ blocks, products, openId, tab, onTab, onOpen }) {
   const card = (p, tall) => (
     <div key={p.id} className="hb-p-card" style={{ flex: 'none' }}>
       <div className="hb-p-img tall" style={tall ? { height: 150 } : undefined}>{photoOf(p) ? <img src={photoOf(p)} alt="" /> : null}</div>
@@ -554,7 +681,7 @@ function StorePreview({ blocks, products, openId, tab, onTab }) {
     } else if (b.type === 'photo_wall') {
       body = (
         <div className="hb-p-wall" style={{ gridTemplateColumns: `repeat(${b.columns || 3}, 1fr)` }}>
-          {pickProducts(b, products).map((p) => <div key={p.id}>{photoOf(p) ? <img src={photoOf(p)} alt="" /> : null}</div>)}
+          {pickProducts({ ...b, limit: wallSize(b.columns || 3, wallRows(b)) }, products).map((p) => <div key={p.id}>{photoOf(p) ? <img src={photoOf(p)} alt="" /> : null}</div>)}
         </div>
       );
     } else {
@@ -564,11 +691,28 @@ function StorePreview({ blocks, products, openId, tab, onTab }) {
         : <div className="hb-p-grid">{list.slice(0, 4).map((p) => card(p, false))}</div>;
     }
     if (b.type === 'banners' && b.width === 'inset') body = <div style={{ padding: '0 14%' }}>{body}</div>;
-    return <div key={b.id} className={clsx('hb-p-block', openId === b.id && 'is-open')}>{head}{body}</div>;
+    if (b.type !== 'banners' && b.source === 'manual' && !b.productIds.length) {
+      body = <div className="sp-p-empty">{t("Tap to choose products")}</div>;
+    }
+    // 1.31.0: tap a block in the preview to open it on the left.
+    return (
+      <div
+        key={b.id}
+        role="button"
+        tabIndex={0}
+        title={t("Edit")}
+        className={clsx('hb-p-block sp-p-click', openId === b.id && 'is-open')}
+        onClick={() => onOpen(b.id)}
+        onKeyDown={(e) => { if (e.key === 'Enter') onOpen(b.id); }}
+      >
+        {head}{body}
+      </div>
+    );
   });
   return (
     <aside className="hb-preview" aria-label={t("Phone preview")}>
       <p className="eyebrow">{t("Phone preview")}</p>
+      <p className="muted xs" style={{ margin: '-4px 0 8px' }}>{t("Tap a block to change it.")}</p>
       <div className="hb-phone hb-phone-tabs">
         <div className="hb-p-banner" style={{ aspectRatio: '2 / 1', display: 'grid', placeItems: 'center' }}><span className="muted xs">{t("Cover, logo and contact")}</span></div>
         {tab === 'home' ? home : collection}
