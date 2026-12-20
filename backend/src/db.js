@@ -675,6 +675,30 @@ function ensureColumns() {
     "ALTER TABLE vendors ADD COLUMN delivery_code_on INTEGER DEFAULT 0",
     "ALTER TABLE orders ADD COLUMN delivery_lat REAL",
     "ALTER TABLE orders ADD COLUMN delivery_lng REAL",
+    // 1.35.0: store subscriptions (paid until), Lavish services, gift fee, service fees.
+    "ALTER TABLE vendors ADD COLUMN plan_until TEXT",
+    "ALTER TABLE vendors ADD COLUMN services TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_fee REAL DEFAULT 0",
+    "ALTER TABLE order_items ADD COLUMN service_fee REAL DEFAULT 0",
+    "ALTER TABLE payouts ADD COLUMN services REAL DEFAULT 0",
+    `CREATE TABLE IF NOT EXISTS store_payments (
+      id TEXT PRIMARY KEY,
+      vendor_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      item TEXT NOT NULL,
+      months INTEGER DEFAULT 1,
+      amount REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      method TEXT,
+      session_id TEXT,
+      reference TEXT,
+      note TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL,
+      paid_at TEXT,
+      applied_at TEXT
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_store_payments_vendor ON store_payments(vendor_id, created_at)",
   ];
   statements.forEach((sql) => {
     try {

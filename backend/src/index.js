@@ -28,6 +28,7 @@ const shipmentRoutes = require('./routes/shipments');
 const driverRoutes = require('./routes/driver');
 const { renderDriverPage } = require('./lib/driverPage');
 const shipments = require('./lib/shipments');
+const subscriptionRoutes = require('./routes/subscriptions');
 const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
 const { clientIp } = require('./lib/adGuard');
 const whatsapp = require('./services/whatsapp');
@@ -134,6 +135,7 @@ function createApp() {
   app.use('/api/shipments', shipmentRoutes);
   app.use('/api/delivery-companies', shipmentRoutes.companies);
   app.use('/api/driver', driverRoutes);
+  app.use('/api/subscriptions', subscriptionRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {

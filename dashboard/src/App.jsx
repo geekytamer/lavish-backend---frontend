@@ -28,6 +28,10 @@ const MessagesPage = adminPage(() => import('./pages/MessagesPage.jsx'), 'Messag
 // 1.32.0: stores make their own discount codes too.
 const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
 const PlansPage = adminPage(() => import('./pages/PlansPage.jsx'), 'PlansPage');
+// 1.35.0: store subscriptions (admin), all prices (admin), and the store's own page.
+const SubscriptionsPage = adminPage(() => import('./pages/SubscriptionsPage.jsx'), 'SubscriptionsPage');
+const PricesPage = adminPage(() => import('./pages/PricesPage.jsx'), 'PricesPage');
+const MySubscriptionPage = page(() => import('./pages/MySubscriptionPage.jsx'), 'MySubscriptionPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
@@ -69,6 +73,7 @@ export default function App() {
                 <Route path="/vendor/profile" element={<VendorProfilePage />} />
                 <Route path="/store-page" element={<StorePagePage />} />
                 <Route path="/delivery-companies" element={<DeliveryCompaniesPage />} />
+                <Route path="/subscription" element={<MySubscriptionPage />} />
               </Route>
               ) : null}
 
@@ -83,6 +88,8 @@ export default function App() {
                 <Route path="/phone-widget" element={<PhoneWidgetPage />} />
                 <Route path="/messages" element={<MessagesPage />} />
                 <Route path="/plans" element={<PlansPage />} />
+                <Route path="/subscriptions" element={<SubscriptionsPage />} />
+                <Route path="/prices" element={<PricesPage />} />
                 <Route path="/users" element={<UsersPage />} />
               </Route>
               ) : null}
