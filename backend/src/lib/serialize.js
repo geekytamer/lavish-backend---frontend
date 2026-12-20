@@ -15,6 +15,15 @@ function parseJson(value, fallback) {
   }
 }
 
+/**
+ * 1.38.0: "store" when the store delivers its own orders, "lavish" when the
+ * admin turned on Lavish's delivery service for it (Subscriptions page).
+ */
+function deliveredBy(row) {
+  const services = parseJson(row && row.services, {});
+  return services && services.delivery ? 'lavish' : 'store';
+}
+
 // `full` = admin or owning vendor: include moderation details.
 function serializeVendor(row, req, { full = false } = {}) {
   if (!row) return null;
@@ -36,7 +45,10 @@ function serializeVendor(row, req, { full = false } = {}) {
     pickup: !!row.offers_pickup,
     deliveryFee: num(row.delivery_fee) ?? DEFAULT_DELIVERY_FEE,
     freeDeliveryOver: num(row.free_delivery_over),
-    deliveryEta: row.delivery_eta || null,
+    // 1.38.0: no delivery times anywhere (owner, 2026-12-20).
+    deliveryEta: null,
+    // 1.38.0: who brings it: the store itself, or Lavish's delivery service.
+    deliveredBy: deliveredBy(row),
     pickupAddress: row.pickup_address || null,
     pickupHours: row.pickup_hours || null,
   };

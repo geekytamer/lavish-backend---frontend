@@ -147,7 +147,7 @@ export function OrdersPage() {
               <tbody>
                 {filtered.map((o) => (
                   <tr key={o.id} className="clickable" onClick={() => setOpenId(o.id)}>
-                    <td className="nowrap"><span className="order-no">{shortId(o.id)}</span>{o.gift ? <span title={t("Gift")}> 🎁</span> : null}{o.gift?.waitingForChoice ? <span className="pill amber xs" style={{ marginInlineStart: 6 }}>{t("Waiting for receiver")}</span> : null}</td>
+                    <td className="nowrap"><span className="order-no">{shortId(o.id)}</span>{o.gift ? <span title={t("Gift")}> 🎁</span> : null}{o.gift?.waitingForChoice || o.gift?.waitingForAddress ? <span className="pill amber xs" style={{ marginInlineStart: 6 }}>{t("Waiting for receiver")}</span> : null}</td>
                     <td>
                       <div className="truncate" style={{ maxWidth: 220 }}>{o.customer_email || '—'}</div>
                       {o.customer_phone ? <div className="muted xs">{o.customer_phone}</div> : null}

@@ -746,6 +746,11 @@ function ensureColumns() {
     "CREATE INDEX IF NOT EXISTS idx_order_problems_user ON order_problems(user_id)",
     "ALTER TABLE order_items ADD COLUMN refund_amount REAL DEFAULT 0",
     "ALTER TABLE payouts ADD COLUMN refunds REAL DEFAULT 0",
+    // 1.38.0 (app 2.34.0): the gift's receiver types the delivery address;
+    // "Send anonymously" keeps the sender's name off the gift.
+    "ALTER TABLE orders ADD COLUMN gift_recipient_address INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN gift_address_at TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_anonymous INTEGER DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {

@@ -7,6 +7,8 @@ const { ValidationError, isBlank, text } = require('./validate');
 
 const MAX_MESSAGE = 300;
 const MAX_NAME = 60;
+const MAX_ADDRESS = 300;
+const MAX_CITY = 60;
 
 /**
  * A mobile number in international form (+96891234567), or null.
@@ -40,7 +42,9 @@ function parseGift(input, user) {
     throw new ValidationError('gift.recipientPhone', "Please enter the recipient's mobile number, e.g. 9123 4567");
   }
   const message = text('gift.message', input.message, MAX_MESSAGE);
-  const senderName = text('gift.senderName', input.senderName, MAX_NAME) || user?.name || null;
+  // 1.38.0: "Send anonymously" (app 2.34.0): never the account's name.
+  const anonymous = input.anonymous === true;
+  const senderName = anonymous ? null : (text('gift.senderName', input.senderName, MAX_NAME) || user?.name || null);
   return {
     recipientName,
     recipientPhone,
@@ -49,6 +53,9 @@ function parseGift(input, user) {
     hidePrices: input.hidePrices !== false,
     // 1.33.0: the receiver picks size and colour from the gift link.
     recipientChooses: input.recipientChooses === true,
+    // 1.38.0: the receiver types the delivery address on the gift link.
+    recipientAddress: input.recipientAddress === true,
+    anonymous,
     lang: input.lang === 'ar' ? 'ar' : 'en',
     token: crypto.randomBytes(16).toString('base64url'),
   };
@@ -63,6 +70,16 @@ function giftLink(token) {
 /** A gift whose receiver has not picked size and colour yet (stores wait). */
 function waitingForChoice(order) {
   return Boolean(order && order.is_gift && order.gift_recipient_chooses && !order.gift_chosen_at);
+}
+
+/** A gift whose receiver has not typed the delivery address yet (stores wait). */
+function waitingForAddress(order) {
+  return Boolean(order && order.is_gift && order.gift_recipient_address && !order.gift_address_at);
+}
+
+/** The stores wait while the receiver still has to pick or type the address. */
+function giftOnHold(order) {
+  return waitingForChoice(order) || waitingForAddress(order);
 }
 
 function listOf(json) {
@@ -104,6 +121,11 @@ function giftOf(order, { withToken = true } = {}) {
     recipientChooses: Boolean(order.gift_recipient_chooses),
     chosenAt: order.gift_chosen_at || null,
     waitingForChoice: waitingForChoice(order),
+    // 1.38.0: the receiver types the address (app 2.34.0).
+    recipientAddress: Boolean(order.gift_recipient_address),
+    addressAt: order.gift_address_at || null,
+    waitingForAddress: waitingForAddress(order),
+    anonymous: Boolean(order.gift_anonymous),
     whatsappStatus: order.gift_whatsapp_status || null,
     notifiedAt: order.gift_notified_at || null,
     ...(withToken && order.gift_token ? { token: order.gift_token, link: giftLink(order.gift_token) } : {}),
@@ -111,5 +133,6 @@ function giftOf(order, { withToken = true } = {}) {
 }
 
 module.exports = {
-  normalizePhone, parseGift, giftLink, giftOf, waitingForChoice, openChoices, MAX_MESSAGE, MAX_NAME,
+  normalizePhone, parseGift, giftLink, giftOf, waitingForChoice, waitingForAddress, giftOnHold, openChoices,
+  MAX_MESSAGE, MAX_NAME, MAX_ADDRESS, MAX_CITY,
 };

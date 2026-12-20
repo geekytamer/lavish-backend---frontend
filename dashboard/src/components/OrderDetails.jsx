@@ -72,8 +72,20 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
             <p className="eyebrow">{t("Ship to")}</p>
             <p className="row gap-sm small-text mt-sm break" style={{ alignItems: 'flex-start' }}>
               <MapPin size={14} style={{ flex: '0 0 auto', marginTop: 3 }} />
-              {order.shipping_address || t("No address on this order.")}
+              {order.gift?.waitingForAddress
+                ? t("Waiting for the gift receiver to add the address.")
+                : (order.shipping_address || t("No address on this order."))}
             </p>
+            {order.delivery_lat != null && order.delivery_lng != null ? (
+              <a
+                className="btn small mt-sm"
+                href={`https://www.google.com/maps?q=${Number(order.delivery_lat)},${Number(order.delivery_lng)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MapPin size={14} /> {t("Open the spot on the map")}
+              </a>
+            ) : null}
             <FulfilmentList order={order} isAdmin={isAdmin} />
           </div>
         </div>
@@ -294,12 +306,18 @@ function GiftCard({ gift }) {
       ) : gift.recipientChooses ? (
         <p className="pill success mt-sm">{t("The receiver chose the size and colour (shown in the items).")}</p>
       ) : null}
+      {gift.waitingForAddress ? (
+        <p className="pill amber mt-sm">{t("Waiting for the receiver to add the delivery address. Don't send it yet: you'll get a notification.")}</p>
+      ) : gift.recipientAddress ? (
+        <p className="pill success mt-sm">{t("The receiver added the delivery address (under Ship to).")}</p>
+      ) : null}
       <div className="contact-list mt-sm">
         <span className="small-text"><strong>{t("Deliver to:")}</strong> {gift.recipientName}</span>
         {gift.recipientPhone ? (
           <a className="row gap-sm small-text" href={telHref(gift.recipientPhone)}><Phone size={14} /> {gift.recipientPhone}</a>
         ) : null}
         {gift.senderName ? <span className="small-text"><strong>{t("From:")}</strong> {gift.senderName}</span> : null}
+        {gift.anonymous ? <span className="small-text"><strong>{t("From:")}</strong> {t("Sent anonymously: don't say who it is from.")}</span> : null}
       </div>
       {gift.message ? (
         <>

@@ -5,10 +5,13 @@
 //   GET /api/gifts/received   gifts to the signed-in customer's mobile number
 //   GET /api/gifts/:token     one gift by its private code (from the WhatsApp link)
 //   POST /api/gifts/:token/choose   the receiver picks size and colour (1.33.0)
+//   POST /api/gifts/:token/address  the receiver types where to deliver (1.38.0)
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
-const { normalizePhone, giftLink, openChoices, waitingForChoice } = require('../lib/gift');
+const {
+  normalizePhone, giftLink, openChoices, waitingForChoice, waitingForAddress, MAX_ADDRESS, MAX_CITY,
+} = require('../lib/gift');
 const notify = require('../services/notify');
 const { createLimiter } = require('../lib/rateLimit');
 const { clientIp } = require('../lib/adGuard');
@@ -55,6 +58,10 @@ function serializeGift(db, order, req) {
     // 1.33.0: the receiver picks size and colour on the gift page.
     needsChoice,
     chosenAt: order.gift_chosen_at || null,
+    // 1.38.0: the receiver types the delivery address (app 2.34.0). The
+    // address itself is never sent back here (the buyer has this link too).
+    needsAddress: waitingForAddress(order),
+    addressAt: order.gift_address_at || null,
     status: order.status,
     statusLabel: step.en,
     statusLabelAr: step.ar,
@@ -145,6 +152,46 @@ async function chooseGift(db, order, picks) {
   return db.get('SELECT * FROM orders WHERE id = ?', [order.id]);
 }
 
+/**
+ * 1.38.0: the receiver's delivery address (and the spot on the map, if they
+ * picked one). Saved once, then the stores are told. Returns the order row.
+ */
+async function saveGiftAddress(db, order, input) {
+  if (!order.gift_recipient_address) throw new ChoiceError('This gift already has its delivery address.', 'done');
+  if (!waitingForAddress(order)) throw new ChoiceError('The delivery address is already saved.', 'done');
+  const body = input && typeof input === 'object' ? input : {};
+  let address;
+  let city;
+  try {
+    address = v.text('address', body.address, MAX_ADDRESS);
+    city = v.text('city', body.city, MAX_CITY);
+  } catch (e) {
+    throw new ChoiceError(e.message, 'address');
+  }
+  if (!address || address.length < 5) throw new ChoiceError('Please write the delivery address (area, street, house).', 'address');
+  if (!city) throw new ChoiceError('Please write the city.', 'address');
+  const num = (x, min, max) => {
+    if (x == null || x === '') return null;
+    const n = Number(x);
+    return Number.isFinite(n) && n >= min && n <= max ? n : null;
+  };
+  const lat = num(body.latitude, -90, 90);
+  const lng = num(body.longitude, -180, 180);
+  const spot = lat != null && lng != null;
+  const now = new Date().toISOString();
+  let saved = false;
+  db.transaction((exec) => {
+    saved = exec(
+      `UPDATE orders SET shipping_address = ?, delivery_lat = ?, delivery_lng = ?, gift_address_at = ?
+        WHERE id = ? AND gift_address_at IS NULL`,
+      [`${address}, ${city}`, spot ? lat : null, spot ? lng : null, now, order.id],
+    ) > 0;
+  });
+  if (!saved) throw new ChoiceError('The delivery address is already saved.', 'done');
+  await notify.giftAddressAdded(db, order.id).catch((e) => console.error('Gift address notification failed', e?.message || e));
+  return db.get('SELECT * FROM orders WHERE id = ?', [order.id]);
+}
+
 router.get('/received', requireAuth(['customer']), v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const phone = normalizePhone(req.user.phone);
@@ -179,7 +226,22 @@ router.post('/:token/choose', v.handle(async (req, res) => {
   }
 }));
 
+router.post('/:token/address', v.handle(async (req, res) => {
+  if (!chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).json({ error: 'Too many requests' });
+  const db = req.app.locals.db;
+  const order = findGift(db, req.params.token);
+  if (!order) return res.status(404).json({ error: 'Gift not found' });
+  try {
+    const updated = await saveGiftAddress(db, order, req.body);
+    res.json({ gift: serializeGift(db, updated, req) });
+  } catch (e) {
+    if (e instanceof ChoiceError) return res.status(400).json({ error: e.message, code: `GIFT_ADDRESS_${e.code.toUpperCase()}` });
+    throw e;
+  }
+}));
+
 module.exports = router;
+module.exports.saveGiftAddress = saveGiftAddress;
 module.exports.chooseGift = chooseGift;
 module.exports.ChoiceError = ChoiceError;
 module.exports.chooseLimiter = chooseLimiter;
