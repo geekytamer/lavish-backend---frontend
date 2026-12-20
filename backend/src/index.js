@@ -30,6 +30,7 @@ const { renderDriverPage } = require('./lib/driverPage');
 const shipments = require('./lib/shipments');
 const subscriptionRoutes = require('./routes/subscriptions');
 const loyaltyRoutes = require('./routes/loyalty');
+const problemRoutes = require('./routes/problems');
 const { renderGiftPage, renderGiftNotFound } = require('./lib/giftPage');
 const { clientIp } = require('./lib/adGuard');
 const whatsapp = require('./services/whatsapp');
@@ -138,6 +139,7 @@ function createApp() {
   app.use('/api/driver', driverRoutes);
   app.use('/api/subscriptions', subscriptionRoutes);
   app.use('/api/loyalty', loyaltyRoutes);
+  app.use('/api/problems', problemRoutes);
 
   // Share links: open the store / product in the app.
   app.get('/open/vendor/:id', (req, res) => {
@@ -252,6 +254,9 @@ async function start() {
   setInterval(() => {
     try { shipments.stopOldLiveSharing(db); } catch (e) { console.error('Live sharing cleanup failed', e?.message || e); }
   }, 5 * 60000).unref();
+  // 1.37.0: problems the customer left alone after the store answered close by themselves.
+  const closeProblems = () => { try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); } };
+  setInterval(closeProblems, 60 * 60000).unref();
   // 1.21.0: tell followers about stores' new products (one alert per batch).
   if (config.followAlertCheckMinutes > 0) {
     const alerts = () => notify.runFollowAlerts(db).catch((e) => console.error('Follow alerts failed', e?.message || e));

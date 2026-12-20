@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Gift, History, Mail, MapPin, Phone, Printer, Split, Store, Truck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { FileText, Gift, History, LifeBuoy, Mail, MapPin, Phone, Printer, Split, Store, Truck } from 'lucide-react';
 import { stepLabel } from '../lib/orderSteps.js';
 import { useApiClient } from '../lib/api.js';
 import { Modal } from './Modal.jsx';
@@ -117,6 +118,7 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
 
         {asInvoice ? null : <DeliveryPanel order={order} isAdmin={isAdmin} storeName={storeName} />}
         <OrderTimeline orderId={order.id} isAdmin={isAdmin} />
+        <OrderProblems orderId={order.id} names={Object.fromEntries((order.items || []).map((it) => [String(it.id), it.product_name]))} />
         <MoneySplit orderId={order.id} isAdmin={isAdmin} paid={order.payment_status === 'paid'} />
       </div>
     </Modal>
@@ -130,6 +132,36 @@ function useFullOrder(orderId) {
     queryKey: ['order-full', api.base, orderId],
     queryFn: () => api.get(`/orders/${orderId}`).then((d) => d.order || null),
   });
+}
+
+// 1.37.0: problems customers reported on this order's items.
+const PROBLEM_WORDS = {
+  open: t("Waiting for the store's answer"),
+  answered: t("Waiting for the customer"),
+  escalated: t("Lavish is deciding"),
+  resolved: t("Closed"),
+  withdrawn: t("Closed by the customer"),
+};
+function OrderProblems({ orderId, names }) {
+  const q = useFullOrder(orderId);
+  const items = (q.data?.items || []).filter((it) => it.problem);
+  if (!items.length) return null;
+  return (
+    <div className="card subtle">
+      <p className="eyebrow row gap-xs"><LifeBuoy size={13} /> {t("Problems reported")}</p>
+      <ul className="stack gap-xs mt-sm" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {items.map((it) => (
+          <li key={it.id} className="row gap-sm wrap" style={{ justifyContent: 'space-between' }}>
+            <span className="font-bold">{names[String(it.id)] || t("Item")}</span>
+            <span className="row gap-sm">
+              <span className="muted xs">{PROBLEM_WORDS[it.problem.status]}</span>
+              <Link className="btn small" to={`/problems?id=${encodeURIComponent(it.problem.id)}`}>{t("Open")}</Link>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** Every step the order went through: who moved it, when, and their note. */

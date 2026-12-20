@@ -35,6 +35,8 @@ const MySubscriptionPage = page(() => import('./pages/MySubscriptionPage.jsx'), 
 // 1.36.0: loyalty cards (store page + admin page).
 const LoyaltyPage = page(() => import('./pages/LoyaltyPage.jsx'), 'LoyaltyPage');
 const AdminLoyaltyPage = adminPage(() => import('./pages/LoyaltyPage.jsx'), 'AdminLoyaltyPage');
+// 1.37.0: order problems (complaints, returns, refunds) for stores and the admin.
+const ProblemsPage = page(() => import('./pages/ProblemsPage.jsx'), 'ProblemsPage');
 const ReviewsPage = page(() => import('./pages/ReviewsPage.jsx'), 'ReviewsPage');
 const AnalyticsPage = page(() => import('./pages/AnalyticsPage.jsx'), 'AnalyticsPage');
 const StatisticsPage = adminPage(() => import('./pages/StatisticsPage.jsx'), 'StatisticsPage');
@@ -69,6 +71,7 @@ export default function App() {
               <Route path="/payouts" element={<PayoutsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/reviews" element={<ReviewsPage />} />
+              <Route path="/problems" element={<ProblemsPage />} />
               <Route path="/coupons" element={<CouponsPage />} />
 
               {portal === 'store' ? (

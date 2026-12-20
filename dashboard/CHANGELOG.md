@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.37.0 (2026-12-20)
+Needs backend 1.37.0. Built on 1.35.0 (PR #41); 1.36.0 is kept free for the loyalty cards built at the same time.
+- **New page "Problems & refunds"** for stores (menu My store) and the admin (menu Sales). Each problem shows the item, the customer (name, phone, email), what happened, what they want, their words and photos, and every step with dates.
+- **Store:** numbers for "Needs your answer", "Late", "Waiting for the customer", "Closed". Open a problem and answer: **Refund** (amount, up to what the customer paid; the full amount closes it at once), **Send a replacement**, or **Say no** (with a reason the customer sees). It says when the answer is due and that the item's money is held until the problem is closed.
+- **Admin:** numbers for "Needs Lavish's decision", "Stores late to answer", "Waiting for the store", "Refunds to send". Tabs Active, Needs Lavish, Refunds to send, Closed, All, and a search. **Lavish decides** at any step: refund (amount, and who pays: the store or Lavish), replacement or decline, with a note to both. **Send the refund:** refund in the Thawani merchant portal, then "Mark refund as sent" (the customer is told). **Rules** button: report days after delivery, store answer days, refund days, customer reply days.
+- **Payouts:** "To pay" leaves out items with an open problem ("held (problems)") and takes off refunds on items paid before; the Pay window and the store statement show both. Order windows list "Problems reported" with a link to each.
+- Notifications about problems open the problem. Everything is in English and Arabic.
+
 ## 1.36.0 (2026-12-20)
 Needs backend 1.36.0. Built on 1.35.0 (PR #41).
 - **Loyalty cards** (owner, 2026-12-20). New admin page **Loyalty cards** (menu Sales): the **Lavish card** for the whole app (on/off, paid orders needed, % off the next order, optional highest discount; Lavish pays it), the rules for store cards (numbers new stores start with, highest % a store may choose), and every store's card in one table (on/off, orders, %, rewards used, discount given) that the admin can change.

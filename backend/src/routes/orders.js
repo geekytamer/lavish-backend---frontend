@@ -14,6 +14,7 @@ const shipments = require('../lib/shipments');
 const prices = require('../lib/prices');
 const subs = require('../lib/subscriptions');
 const loyalty = require('../lib/loyalty');
+const problems = require('../lib/problems');
 
 const router = express.Router();
 
@@ -440,6 +441,23 @@ router.get('/products', v.handle(async (req, res) => {
 
 // Step history of an order (who moved it, when, with what note). A store only
 // sees its own steps and the admin's.
+// 1.37.0: each item's latest problem, and (for the customer) whether a
+// problem can be reported now and with which reasons.
+function withProblems(db, order, items, { forCustomer = false } = {}) {
+  const rows = db.all('SELECT * FROM order_problems WHERE order_id = ? ORDER BY created_at ASC', [order.id]);
+  const latest = {};
+  rows.forEach((r) => { latest[Number(r.item_id)] = r; });
+  return items.map((it) => {
+    const p = latest[Number(it.id)];
+    const out = { ...it, problem: p ? problems.serialize(p, {}, { forCustomer }) : null };
+    if (forCustomer) {
+      const can = problems.canReport(db, order, it);
+      out.report = can.ok ? { ok: true, reasons: can.reasons, until: can.until } : { ok: false, why: can.why, until: can.until || null };
+    }
+    return out;
+  });
+}
+
 function timeline(db, orderId, forVendorId) {
   const rows = db.all(
     `SELECT h.vendor_id, h.status, h.note, h.created_at, v.name AS vendor_name
@@ -485,7 +503,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     // One invoice for the customer; `split` shows each store's share and Lavish's.
     return res.json({
       order: {
-        ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
+        ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items: withProblems(db, orderRow, items), vendorReceipts: groupReceipts(items, orderRow), split: orderSplit(db, orderRow, items), timeline: timeline(db, orderRow.id),
         shipments: shipments.forOrder(db, orderRow.id).map((s) => shipments.serialize(db, s, { view: 'store', req })),
       },
     });
@@ -497,14 +515,20 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
     // A gift's private link stays with the buyer.
     const { total, discount_amount: _d, tax_amount: _t, shipping_fee: _s, coupon_code: _c, gift_token: _g, fulfillment: _f, gift_fee: _gf, ...own } = orderRow;
     const mine = fulfillmentOf(orderRow)[user.vendorId];
-    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items, vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId), shipments: shipments.forOrder(db, orderRow.id, user.vendorId).map((s) => shipments.serialize(db, s, { view: 'store', req })) } });
+    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items: withProblems(db, orderRow, items), vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId), shipments: shipments.forOrder(db, orderRow.id, user.vendorId).map((s) => shipments.serialize(db, s, { view: 'store', req })) } });
   }
-  items = items.map(customerItem);
+  items = withProblems(db, orderRow, items.map(customerItem), { forCustomer: true });
   // The customer never gets the driver links, only the delivery itself.
   const customerShipments = shipments.forOrder(db, orderRow.id)
     .filter((s) => s.status !== 'cancelled')
     .map((s) => shipments.serialize(db, s, { view: 'customer', req }));
   res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id), shipments: customerShipments } });
+}));
+  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id), shipments: customerShipments } });
+    return res.json({ order: { ...own, gift: giftOf(orderRow, { withToken: false }), fulfillment: mine ? { [user.vendorId]: mine } : {}, items: withProblems(db, orderRow, items), vendorReceipts: groupReceipts(items, orderRow), split, timeline: timeline(db, orderRow.id, user.vendorId) } });
+  }
+  items = withProblems(db, orderRow, items.map(customerItem), { forCustomer: true });
+  res.json({ order: { ...orderRow, shipping_amount: orderRow.shipping_fee, gift: giftOf(orderRow), fulfillment: fulfillmentOf(orderRow), items, vendorReceipts: groupReceipts(items, orderRow), timeline: timeline(db, orderRow.id) } });
 }));
 
 // A store moves its part of an order to the next step (an admin can move the

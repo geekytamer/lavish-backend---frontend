@@ -3018,3 +3018,20 @@ a.card { color: inherit; text-decoration: none; display: block; }
 .loyalty-stamps { display: inline-flex; gap: 5px; align-items: center; }
 .loyalty-stamps i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand, #9255C8); display: block; }
 .loyalty-stamps i.on { background: var(--brand, #9255C8); }
+/* 1.37.0: order problems (complaints, returns, refunds) */
+.text-danger { color: var(--danger-ink); }
+.problem-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.problem-row { width: 100%; display: flex; gap: 12px; align-items: center; text-align: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); cursor: pointer; color: inherit; font: inherit; }
+.problem-row:hover { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.problem-detail { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 20px; align-items: start; }
+@media (max-width: 760px) { .problem-detail { grid-template-columns: 1fr; } }
+.problem-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.problem-photo { display: block; aspect-ratio: 3 / 4; }
+.problem-photo > * { width: 100%; height: 100%; }
+.problem-steps { list-style: none; margin: 0; padding: 0 0 0 0; display: grid; gap: 10px; border-inline-start: 2px solid var(--brand-soft); padding-inline-start: 14px; }
+.problem-step { position: relative; display: grid; gap: 4px; }
+.problem-step::before { content: ''; position: absolute; inset-inline-start: -21px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--brand); border: 2px solid var(--panel); }
+.problem-step.warn::before { background: var(--danger); }
+.problem-step.done::before { background: var(--success, #2e9d5b); }
+.problem-step p { margin: 0; }
+.problem-quote { background: var(--panel-2); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; font-size: 13px; }
