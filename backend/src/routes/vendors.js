@@ -29,7 +29,8 @@ function planInput(db, body, existing) {
 const router = express.Router();
 const resend = new Resend(config.resendApiKey);
 
-const VENDOR_STATUSES = ['pending', 'active', 'suspended'];
+// 1.48.0: 'stopped' = package not renewed; hidden in the app, can still sign in and pay.
+const VENDOR_STATUSES = ['pending', 'active', 'suspended', 'stopped'];
 const ACTIVE_VENDOR_SQL = "(status IS NULL OR status = 'active')";
 
 // Optional merchant profile fields: key -> validator. A key present in the body

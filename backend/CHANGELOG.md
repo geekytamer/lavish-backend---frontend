@@ -9,6 +9,18 @@ For dashboard 1.52.0 and app 2.44.0. Older apps keep working (they see tailored 
 - `POST /orders` lines send `measurements: { key: cm }`. Every measurement must be there and inside the store's range, else 400 `MEASUREMENTS_NEEDED`. The line costs price + tailoring price and keeps `measurements` (name + value) and `tailoring_price`. Discount codes and loyalty previews count the tailoring price too.
 - The store sees the measurements on the order (`items[].measurements`), the invoice PDF (both copies), the store email and the store WhatsApp message.
 
+## 1.48.0 — 2026-12-21
+For dashboard 1.48.0. No app change. Changes saved settings once at start (see "One-time move").
+- **Two store plans instead of three** (owner, 2026-12-21). **Basic** (10 OMR a month): store page, orders, invoices, payouts, WhatsApp/email/app alerts, reviews, followers, sales graphs (analytics), stock count, old price, customer notes. **Pro** (20 OMR a month): everything in Basic + Home page designer, loyalty card, own discount codes. No product limits. Deleting reviews stays an admin exception per store. Plan ids `basic`, `pro`; `plus` is refused.
+- **New-store offer** (`prices.offer`): a new store pays the offer price (half: 5 and 10 OMR) for its first `months` (3). Stores that join in the first `launchMonths` (6) after the app launch day (`launchDate`, set on Prices) get 6 months, counted from the launch day or their join day if later. No launch day yet = every store is on the launch offer. A store's own package price (exception) wins. `fees.offer` and `plans[].offerPrice` on `/subscriptions/me`; `offer` on each store in `/subscriptions`.
+- **1 month or 6 months** (`prices.discounts.six`, 10%): stores pay a package for 1 or 6 months only (`months` on `/subscriptions/me`; other values 400). Offer months cost the offer price (no extra %), the others the normal price less 10%. A year (`discounts.year`, 20%) is kept for later and not offered.
+- **Lavish delivery and packing on hold** (`prices.servicesOnHold`, default on): stores can't ask for them and new orders are not charged for them. The admin can switch them back on in Prices.
+- **Late renewals** (`prices.late`: yellow 1, orange 8, red 15, stop 20 days after the package ended): each store has `late: {daysLate, level, canStop, endsInDays, stopped}` (`endsInDays` in the last 5 days). Nothing stops by itself.
+- **Admin stops a store**: `POST /subscriptions/:vendorId/stop` sets the store to `status: 'stopped'` (hidden in the app, like a paused store, but it can still sign in and pay) and tells the store. `POST /subscriptions/:vendorId/restart` opens it again; turning on a paid package opens it too.
+- **Income** `GET /admin/income?months=6`: per month, subscriptions by package (`plans.basic`, `plans.pro`), single features, commission on paid orders (rate kept on the line, else the store's rate), Lavish services, gift fee, `subscriptions`, `orderFees`, `total`, and `totals`.
+- **One-time move** (setting `plans_two_migrated`): stores on Plus move to Pro; unpaid Plus requests are cancelled, paid ones become Pro; plans and package prices start from the new defaults (Basic 10, Pro 20); a Plus commission moves to Pro; the offer, 6-month % and late days get their defaults. Everything else in Prices stays.
+- Server must have: nothing new. Set the app launch day on the Prices page when the app is published.
+
 ## 1.47.0 — 2026-12-21
 For dashboard 1.47.0. No app change.
 - **WhatsApp messages are service messages, not adverts** (owner, 2026-12-21: "I don't need this for marketing"). Meta had classed the first templates as Marketing (more expensive, and people can mute them). New Utility templates with clearer words: `lavish_order_info` (customer messages about an order: order number, status, text, "See my order" button), `lavish_account_notice` (store messages and customer messages without an order), `lavish_gift_notice` (gift receiver). Words in `docs/WHATSAPP_GIFTS.md`. The old names still work by setting `WHATSAPP_ORDER_STATUS_TEMPLATE`, `WHATSAPP_ORDER_TEMPLATE`, `WHATSAPP_GIFT_TEMPLATE`.
@@ -27,6 +39,7 @@ For dashboard 1.46.0. Built on 1.45.0 (Expenses); was prepared as 1.44.0. Brings
 - **Dashboard switches:** `GET/PUT /admin/messages` send `whatsappReady` and, per message, `whatsappOn` and `waOffByDefault`; save `waOff: true` to stop a message on WhatsApp (`waOn: true` for "New in"). WhatsApp sends the phone app words inside the approved template `lavish_order_update` ({{1}} title, {{2}} text).
 - Each WhatsApp message is saved once in `whatsapp_messages` with `sent` / `failed` and Meta's reason. A failed send never stops an order.
 - Server must have: the 360dialog API key and the new templates approved (`lavish_order_update`, `lavish_order_invoice`, `lavish_store_order`, English + Arabic; words in `docs/WHATSAPP_GIFTS.md`).
+
 ## 1.45.0 — 2026-12-21
 For dashboard 1.45.0. Built on 1.43.0 (1.44.0 is kept for WhatsApp, PR #51, not merged). Adds tables `expenses` and `expense_payments`, made automatically at start. No app change.
 - **Lavish Look's own expenses** (owner, 2026-12-21: "a page for expense, when I should pay, when it renews, what it costs, and add a new expense, e.g. marketing, Claude"). Admin only, under `/api/admin`:
@@ -184,6 +197,7 @@ For app 2.14.0 and dashboard 1.21.0. Older apps keep working (fields are only ad
 - The words are in the dashboard "Messages" page (`store_new_products`).
 - Store stats (`GET /vendors/:id/stats`) have `followers: { total, withAlerts, newInPeriod }`.
 - Database: new table `store_follows`, new column `vendors.followers_notified_at`. Added automatically; nothing existing changes.
+
 ## 1.20.0 — 2026-12-12
 For dashboard 1.20.0 and app 2.13.0. Older apps keep working (they show the usual white words).
 - **Banner colours.** Ad banners (promos) have `text_color`, `cover_color`, `cover_strength` (0-100) and `button_color` (new columns, added on start). Set with `textColor`, `coverColor`, `coverStrength`, `buttonColor` on POST/PATCH (`#RRGGBB`; anything else = the usual colour). `/content/home` and `/content/promos` send them as `style: {textColor, coverColor, coverStrength, buttonColor}` with the defaults filled in (white words, black cover at 68, white button).

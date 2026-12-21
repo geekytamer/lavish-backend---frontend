@@ -22,6 +22,10 @@ const { ValidationError } = require('./validate');
 
 const KINDS = ['plan', 'service', 'feature'];
 const MAX_MONTHS = 12;
+// 1.48.0 (owner, 2026-12-21): a store pays its package for 1 month or 6 months
+// (save 10%). A year comes later, after the launch period.
+const STORE_MONTHS = [1, 6];
+const ENDS_SOON_DAYS = 5;
 const round3 = prices.round3;
 
 function parse(json, fallback) {
@@ -61,6 +65,23 @@ function addMonths(ymd, months) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+
+/**
+ * 1.48.0: how late a store is with its package. `level` is null (paid, or
+ * ending soon), 'yellow', 'orange' or 'red' (admin's days on the Prices page).
+ * Nothing stops by itself: `canStop` only shows the admin the Stop button.
+ */
+function lateInfo(row, allPrices, day = today()) {
+  const stopped = row && row.status === 'stopped';
+  if (!row || !row.plan || !row.plan_until) return { stopped, daysLate: 0, level: null, canStop: false, endsInDays: null };
+  const left = daysBetween(day, row.plan_until);
+  if (left >= 0) return { stopped, daysLate: 0, level: null, canStop: false, endsInDays: left <= ENDS_SOON_DAYS ? left : null };
+  const late = -left;
+  const l = allPrices.late;
+  const level = late >= l.red ? 'red' : late >= l.orange ? 'orange' : late >= l.yellow ? 'yellow' : null;
+  return { stopped, daysLate: late, level: stopped ? null : level, canStop: !stopped && late >= l.stop, endsInDays: null };
+}
 
 /** What one item costs: packages and extra features per month, services per order. */
 function priceOf(all, kind, item) {
@@ -107,6 +128,7 @@ function feesOut(f) {
     planPrice: f.planPrice,
     normalPlanPrice: f.normalPlanPrice,
     planPriceFrom: f.planPriceFrom,
+    offer: f.offer,
     services: f.services,
     own: {
       commissionRate: f.own.commissionRate,
@@ -123,7 +145,7 @@ function feesOut(f) {
 /** Everything about one store's subscription (store page "My subscription" and admin). */
 function storeSubscription(db, vendorId) {
   const row = db.get(
-    'SELECT id, name, logo_url, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until FROM vendors WHERE id = ?',
+    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until, created_at FROM vendors WHERE id = ?',
     [vendorId],
   );
   if (!row) return null;
@@ -143,15 +165,24 @@ function storeSubscription(db, vendorId) {
     overrides: access.overrides,
     maxProducts: access.maxProducts,
     services: servicesOf(row),
+    // 1.48.0
+    late: lateInfo(row, all),
+    stopped: row.status === 'stopped',
+    months: STORE_MONTHS,
+    discounts: all.discounts,
+    servicesOnHold: all.servicesOnHold,
     // Each package's price for THIS store (its own price for the package it
     // has), the normal price, and the commission % it comes with.
     plans: allPlans.plans.map((p) => {
       const own = p.id === row.plan && f.planPriceFrom === 'store';
       const planRate = fees.planCommission(all, p.id) ?? f.defaultRate;
+      // 1.48.0: the new-store offer price while the offer runs.
+      const offer = !own && f.offer.active ? f.offer.prices[p.id] ?? null : null;
       return {
         ...p,
-        price: own ? f.planPrice : all.plans[p.id] ?? 0,
+        price: own ? f.planPrice : offer ?? all.plans[p.id] ?? 0,
         normalPrice: all.plans[p.id] ?? 0,
+        offerPrice: offer,
         commissionRate: p.id === row.plan && f.commissionFrom === 'store' ? f.commissionRate : planRate,
       };
     }),
@@ -165,7 +196,7 @@ function storeSubscription(db, vendorId) {
 function listSubscriptions(db) {
   const allPlans = plans.loadPlans(db);
   const rows = db.all(
-    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until FROM vendors ORDER BY name',
+    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until, created_at FROM vendors ORDER BY name',
   );
   const all = prices.loadPrices(db);
   const open = db.all("SELECT * FROM store_payments WHERE status IN ('pending', 'paid') ORDER BY created_at DESC");
@@ -184,6 +215,9 @@ function listSubscriptions(db) {
       services: servicesOf(r),
       commissionRate: fees.storeFees(db, r, { prices: all }).commissionRate,
       ownFees: fees.storeFees(db, r, { prices: all }).own.active,
+      offer: fees.offerOf(all, r),
+      late: lateInfo(r, all),
+      stopped: r.status === 'stopped',
       requests: openBy[r.id] || [],
     };
   });
@@ -193,15 +227,29 @@ function listSubscriptions(db) {
  * A store asks for a package, a single feature or a service. Replaces an
  * older unpaid request for the same thing. Returns the payment row.
  */
-function createRequest(db, vendorId, { kind, item, months } = {}, { createdBy } = {}) {
+function createRequest(db, vendorId, { kind, item, months } = {}, { createdBy, fromStore } = {}) {
   if (!KINDS.includes(kind) || !validItem(kind, item)) {
     throw new ValidationError('item', 'Unknown package, feature or service');
+  }
+  // 1.48.0: stores pick 1 or 6 months; Lavish services are on hold.
+  if (fromStore && kind === 'plan' && !STORE_MONTHS.includes(Math.trunc(Number(months) || 1))) {
+    throw new ValidationError('months', `months must be one of: ${STORE_MONTHS.join(', ')}`);
+  }
+  if (fromStore && kind === 'service' && prices.loadPrices(db).servicesOnHold) {
+    throw new ValidationError('item', 'Lavish delivery and packing are not available right now.');
   }
   const vendor = db.get('SELECT * FROM vendors WHERE id = ?', [vendorId]);
   const m = kind === 'service' ? 1 : Math.min(MAX_MONTHS, Math.max(1, Math.trunc(Number(months) || 1)));
   // Services are paid per order from the weekly payment: nothing to pay now.
   // 1.41.0: the store's own package price when it has one (lib/fees).
-  const amount = kind === 'service' ? 0 : round3((fees.priceFor(db, vendor || {}, kind, item) || 0) * m);
+  // 1.48.0: package months inside the new-store offer cost the offer price.
+  let amount;
+  if (kind === 'service') amount = 0;
+  else if (kind === 'plan') {
+    const v = vendor || {};
+    const from = v.plan === item && v.plan_until && v.plan_until > today() ? v.plan_until : today();
+    amount = fees.planAmount(db, v, item, m, from) || 0;
+  } else amount = round3((fees.priceFor(db, vendor || {}, kind, item) || 0) * m);
   const now = new Date().toISOString();
   db.run("UPDATE store_payments SET status = 'cancelled' WHERE vendor_id = ? AND kind = ? AND item = ? AND status = 'pending'", [vendorId, kind, item]);
   const id = uuid();
@@ -252,7 +300,31 @@ function applyPayment(db, paymentId) {
     exec("UPDATE store_payments SET status = 'applied', applied_at = ?, covers_until = COALESCE(?, covers_until) WHERE id = ?", [now, covers || null, pay.id]);
   });
   plans.syncVendor(db, vendor.id);
-  return { payment: paymentOut(db.get('SELECT * FROM store_payments WHERE id = ?', [pay.id])) };
+  // 1.48.0: a stopped store that paid for its package is open again.
+  const restarted = pay.kind === 'plan' && vendor.status === 'stopped';
+  if (restarted) restartStore(db, vendor.id);
+  return { payment: paymentOut(db.get('SELECT * FROM store_payments WHERE id = ?', [pay.id])), restarted };
+}
+
+/**
+ * 1.48.0: the admin stops a store that did not renew. The store is hidden in
+ * the app (vendors.status 'stopped'), but can still sign in to the dashboard
+ * and pay. Only the admin does this, never the server by itself.
+ */
+function stopStore(db, vendorId) {
+  const row = db.get('SELECT id, status FROM vendors WHERE id = ?', [vendorId]);
+  if (!row) return { error: 'Store not found', status: 404 };
+  if (row.status === 'suspended') return { error: 'This store is suspended. Change that on the Stores page.', status: 409 };
+  db.run("UPDATE vendors SET status = 'stopped', status_reason = 'subscription', updated_at = ? WHERE id = ?", [new Date().toISOString(), vendorId]);
+  return { ok: true };
+}
+
+function restartStore(db, vendorId) {
+  const row = db.get('SELECT id, status FROM vendors WHERE id = ?', [vendorId]);
+  if (!row) return { error: 'Store not found', status: 404 };
+  if (row.status !== 'stopped') return { error: 'This store is not stopped', status: 409 };
+  db.run("UPDATE vendors SET status = 'active', status_reason = NULL, updated_at = ? WHERE id = ?", [new Date().toISOString(), vendorId]);
+  return { ok: true };
 }
 
 /**
@@ -330,14 +402,22 @@ function listPayments(db, { status, vendorId, limit = 200 } = {}) {
   return { payments: rows.map(paymentOut), counts, received: round3(received) };
 }
 
-/** Lavish services a store has right now, for orders: ['delivery', 'packing']. */
-function activeServices(row) {
+/**
+ * Lavish services a store has right now, for orders: ['delivery', 'packing'].
+ * 1.48.0: none while the services are on hold (`allPrices` from loadPrices).
+ */
+function activeServices(row, allPrices) {
+  if (allPrices && allPrices.servicesOnHold) return [];
   const s = servicesOf(row);
   return prices.SERVICES.filter((k) => s[k]);
 }
 
 module.exports = {
   KINDS,
+  STORE_MONTHS,
+  lateInfo,
+  stopStore,
+  restartStore,
   servicesOf,
   activeServices,
   storeSubscription,

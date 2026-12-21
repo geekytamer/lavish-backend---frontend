@@ -23,7 +23,6 @@ const baseUrl = () => (config.publicUrl || '').replace(/\/$/, '') || `http://loc
 // Names used in notifications and on the card payment page.
 const ITEM_NAMES = {
   basic: ['Basic package', 'الباقة الأساسية'],
-  plus: ['Plus package', 'باقة بلس'],
   pro: ['Pro package', 'باقة برو'],
   delivery: ['Delivery by Lavish', 'التوصيل من لافيش'],
   packing: ['Packing & wrapping by Lavish', 'التكييس والتغليف من لافيش'],
@@ -129,7 +128,7 @@ router.get('/me', requireAuth(['vendor', 'admin']), v.handle(async (req, res) =>
 router.post('/me/requests', requireAuth(['vendor']), v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const vendorId = req.user.vendorId;
-  const pay = subs.createRequest(db, vendorId, req.body || {}, { createdBy: req.user.id });
+  const pay = subs.createRequest(db, vendorId, req.body || {}, { createdBy: req.user.id, fromStore: true });
   const name = vendorName(db, vendorId);
   notify.create(db, {
     audience: 'admin', type: 'store_payment', dedupeKey: `store_payment_asked:${pay.id}`,
@@ -278,6 +277,37 @@ router.post('/payments/:id/apply', requireAuth(['admin']), v.handle(async (req, 
   if (out.error) return res.status(out.status).json({ error: out.error });
   if (!out.already) tellStoreTurnedOn(db, out.payment);
   res.json({ ...out, subscription: subs.storeSubscription(db, out.payment.vendorId) });
+}));
+
+// 1.48.0 (owner, 2026-12-21): the admin stops a store that did not renew
+// (hidden in the app until it pays), or turns it on again. Never automatic.
+router.post('/:vendorId/stop', requireAuth(['admin']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const out = subs.stopStore(db, req.params.vendorId);
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  notify.create(db, {
+    audience: 'vendor', vendorId: req.params.vendorId, type: 'store_payment', dedupeKey: `store_stopped:${req.params.vendorId}:${Date.now()}`,
+    title: { en: 'Your store is stopped', ar: 'تم إيقاف متجرك' },
+    body: {
+      en: 'Your package was not renewed, so your store is hidden in the app. Pay in "My subscription" and Lavish Look will turn it on again.',
+      ar: 'لم تُجدَّد باقتك، لذلك متجرك مخفي في التطبيق. ادفع من صفحة "اشتراكي" وستعيد لافيش لوك تشغيله.',
+    },
+    data: { link: '/subscription' },
+  });
+  res.json({ subscription: subs.storeSubscription(db, req.params.vendorId) });
+}));
+
+router.post('/:vendorId/restart', requireAuth(['admin']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const out = subs.restartStore(db, req.params.vendorId);
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  notify.create(db, {
+    audience: 'vendor', vendorId: req.params.vendorId, type: 'store_payment', dedupeKey: `store_restarted:${req.params.vendorId}:${Date.now()}`,
+    title: { en: 'Your store is open again', ar: 'متجرك مفتوح من جديد' },
+    body: { en: 'Customers can see your store in the app again.', ar: 'يمكن للعملاء رؤية متجرك في التطبيق من جديد.' },
+    data: { link: '/subscription' },
+  });
+  res.json({ subscription: subs.storeSubscription(db, req.params.vendorId) });
 }));
 
 router.post('/payments/:id/cancel', requireAuth(['admin']), v.handle(async (req, res) => {

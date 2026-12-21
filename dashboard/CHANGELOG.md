@@ -5,6 +5,15 @@ Needs backend 1.52.0.
 - **Tailoring (تفصيل)** in Products → New / Edit product → Sizes: choose **Fixed sizes** (as before) or **Tailoring (made to measure)**. Tick the measurements you need, set the smallest and largest (cm), add your own measurement with an English and Arabic name, and set the tailoring price added to the product price. The garment picture customers see shows each chosen measurement with its number, and lights up the one you are editing.
 - Orders: a tailored line shows "Tailoring" and every measurement (name and cm) under the product, also on the printed invoice.
 
+## 1.48.0 (2026-12-21)
+Needs backend 1.48.0.
+- **Two store plans: Basic and Pro** (owner, 2026-12-21), no product limits. Every package card lists "Store page, orders, invoices and payouts" and "WhatsApp, email and app alerts".
+- **Prices page**: offer price for each package, normal offer months (3), launch offer months (6) and the app launch day; "Paying 6 months at once" % (10); **Late payments** days for the yellow, orange and red flags and the Stop button; **Lavish services On hold** switch (on).
+- **Store → My subscription**: 1 month or 6 months (save 10%); the offer price with the normal price crossed out and a line about the offer; "How it works" (pay by card, Lavish checks it, the package is on); a banner 5 days before the end, then yellow, orange or red once it ended, and "stopped". Lavish services are hidden while on hold.
+- **Admin → Subscriptions**: new filter "Late or stopped", a late flag on each store (yellow, orange, red, "can stop"), the offer tag; in Manage, **Stop subscription** (asks first) when it is very late, and **Turn on again** for a stopped store.
+- **New page Overview → Income**: where Lavish's money comes from by month: Basic and Pro subscriptions, commission on orders, delivery and packing, gift fee.
+- English and Arabic.
+
 ## 1.47.0 (2026-12-21)
 Needs backend 1.47.0.
 - Messages → WhatsApp: the example shows the new service-message words ("Notice about your Lavish Look account").
@@ -15,6 +24,7 @@ Needs backend 1.46.0. Includes the Expenses page of 1.45.0.
 - **Send to many → "Also send on WhatsApp"** (tick box, off by default): shows how many numbers it reaches, the cost (about US$0.034 a message, Meta's advert price for Oman), and that at most the daily limit of people get it per day (the rest goes the next day). "Sent before" shows WhatsApp: sent, waiting, failed.
 - "Who gets what" shows the WhatsApp column, with the new customer invoice (PDF) and store complaints.
 - English and Arabic.
+
 ## 1.45.0 (2026-12-21)
 Needs backend 1.45.0. (1.44.0 is kept for WhatsApp, PR #51.)
 - **New admin page Overview → Expenses** (owner, 2026-12-21). What Lavish Look pays to run: the server, WhatsApp, the domain, email, marketing, Claude, anything.
@@ -168,6 +178,7 @@ Needs backend 1.22.0.
 Needs backend 1.21.0.
 - **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
 - **Messages** page: new customer message "New products from a store the customer follows" (words in English and Arabic).
+
 ## 1.20.0 (2026-12-12)
 Needs backend 1.20.0.
 - **Banner words and colours.** In App content & ads (ad campaigns) and in Home page (banner blocks) you can now pick the words colour, the cover colour (the fade over the photo behind the words), how strong the cover is, and the button colour. Pick a ready colour or any colour.
