@@ -3,7 +3,7 @@
 import { Gift, Truck } from 'lucide-react';
 import { FEATURE_INFO } from './plans.js';
 import { formatCurrencyStr, formatDate } from './formatters.jsx';
-import { t } from '../i18n/index.js';
+import { getLang, t } from '../i18n/index.js';
 
 export const SERVICE_INFO = [
   {
@@ -31,16 +31,22 @@ const addMonths = (ymd, months) => {
  * months that start inside the new-store offer cost the offer price.
  * `p` is a package from /subscriptions/me (price, normalPrice, offerPrice).
  */
-export function packageTotal(p, months, offer, from) {
-  if (p.offerPrice == null || !offer?.active) return Math.round(p.price * months * 1000) / 1000;
+export function packageTotal(p, months, offer, from, discounts) {
+  // A store's own price (set by Lavish) has no offer and no 6-month %.
+  if (p.price !== p.normalPrice && p.offerPrice == null) return Math.round(p.price * months * 1000) / 1000;
+  const pct = months === 6 ? discounts?.six || 0 : months === 12 ? discounts?.year || 0 : 0;
+  const normalMonth = p.normalPrice * (1 - pct / 100);
   const start = from || new Date().toISOString().slice(0, 10);
   let total = 0;
   for (let i = 0; i < months; i += 1) {
-    const inOffer = offer.until ? addMonths(start, i) < offer.until : i < offer.months;
-    total += inOffer ? p.offerPrice : p.normalPrice;
+    const inOffer = p.offerPrice != null && offer?.active && (offer.until ? addMonths(start, i) < offer.until : i < offer.months);
+    total += inOffer ? p.offerPrice : normalMonth;
   }
   return Math.round(total * 1000) / 1000;
 }
+
+/** 1.48.0: the late-renewal flag colours (admin list and store banner). */
+export const LATE_PILL = { yellow: 'amber', orange: 'orange', red: 'danger' };
 
 /** 1.48.0: one line about the new-store offer, or null when it does not apply. */
 export function offerText(offer) {
@@ -53,7 +59,7 @@ export function offerText(offer) {
 export function itemLabel(kind, item, plans) {
   if (kind === 'plan') {
     const p = (plans || []).find((x) => x.id === item);
-    return t("{0} package", { 0: p ? p.name : PLAN_LABELS[item] || item });
+    return t("{0} package", { 0: p ? (getLang() === 'ar' && p.nameAr ? p.nameAr : p.name) : PLAN_LABELS[item] || item });
   }
   if (kind === 'service') return SERVICE_INFO.find((s) => s.key === item)?.label || item;
   return FEATURE_INFO.find((f) => f.key === item)?.label || item;

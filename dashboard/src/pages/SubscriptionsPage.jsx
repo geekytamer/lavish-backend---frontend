@@ -13,11 +13,11 @@ import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { Switch } from '../components/ProductEditor.jsx';
 import { Segmented } from '../components/Segmented.jsx';
-import { Modal } from '../components/Modal.jsx';
+import { ConfirmDialog, Modal } from '../components/Modal.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, planFeatures } from '../lib/plans.js';
 import {
-  EXTRA_FEATURES, METHOD_LABEL, SERVICE_INFO, STATUS_HELP, STATUS_PILL, isEndingSoon, itemLabel, pctText, priceText,
+  EXTRA_FEATURES, METHOD_LABEL, SERVICE_INFO, STATUS_HELP, STATUS_PILL, LATE_PILL, isEndingSoon, itemLabel, pctText, priceText,
 } from '../lib/subscriptions.js';
 import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
 import { t } from '../i18n/index.js';
@@ -33,7 +33,9 @@ export function SubscriptionsPage() {
   const stores = useMemo(() => query.data?.stores || [], [query.data]);
   const waiting = stores.filter((s) => s.requests.length);
   const ending = stores.filter((s) => s.plan && isEndingSoon(s.planUntil));
-  const shown = filter === 'waiting' ? waiting : filter === 'ending' ? ending : stores;
+  // 1.48.0: stores that did not renew (yellow, orange, red) or were stopped.
+  const late = stores.filter((s) => s.late?.level || s.stopped);
+  const shown = filter === 'waiting' ? waiting : filter === 'ending' ? ending : filter === 'late' ? late : stores;
   const plans = query.data?.plans || [];
 
   if (query.isLoading) return <div className="card"><SkeletonRows rows={6} /></div>;
@@ -58,6 +60,7 @@ export function SubscriptionsPage() {
             { value: 'all', label: t("All {0}", { 0: stores.length }) },
             { value: 'waiting', label: t("Asked or paid {0}", { 0: waiting.length }) },
             { value: 'ending', label: t("Ends this month {0}", { 0: ending.length }) },
+            { value: 'late', label: t("Late or stopped {0}", { 0: late.length }) },
             { value: 'payments', label: t("Payments") },
           ]}
         />
@@ -92,11 +95,16 @@ export function SubscriptionsPage() {
                       <span key={x.key} className="pill brand"><x.icon size={12} /> {x.key === 'delivery' ? t("Delivery") : t("Packing")}</span>
                     ))}
                     {s.offer?.active ? (
-                      <span className="pill brand" title={t("New store offer")}>
+                      <span className="pill" style={{ background: 'var(--brand-soft)', color: 'var(--brand-ink)' }} title={t("New store offer")}>
                         <Gift size={12} /> {s.offer.until ? t("Offer until {0}", { 0: formatDate(s.offer.until) }) : t("Launch offer")}
                       </span>
                     ) : null}
-                    {s.expired ? <span className="pill danger">{t("Ended")}</span> : null}
+                    {s.stopped ? <span className="pill subtle">{t("Stopped")}</span>
+                      : s.late?.level ? (
+                        <span className={`pill ${LATE_PILL[s.late.level]}`}>
+                          {s.late.daysLate === 1 ? t("Late 1 day") : t("Late {0} days", { 0: s.late.daysLate })}{s.late.canStop ? ` · ${t("can stop")}` : ''}
+                        </span>
+                      ) : s.expired ? <span className="pill danger">{t("Ended")}</span> : null}
                     {req ? <span className={`pill ${STATUS_PILL[req.status][0]}`}>{STATUS_PILL[req.status][1]}</span> : null}
                   </span>
                   <span className="btn small">{t("Manage")}</span>
@@ -123,6 +131,7 @@ function ManageStore({ vendorId, plans, onClose }) {
   const [loadedFrom, setLoadedFrom] = useState(null);
   const [recording, setRecording] = useState(false);
   const [extending, setExtending] = useState(false);
+  const [stopping, setStopping] = useState(false);
   if (query.data && loadedFrom !== query.data) {
     setLoadedFrom(query.data);
     const own = query.data.fees?.own || {};
@@ -165,6 +174,16 @@ function ManageStore({ vendorId, plans, onClose }) {
     onSuccess: (data) => refresh(data.subscription),
     onError,
   });
+  // 1.48.0: stop a store that did not renew, or turn it on again. Never automatic.
+  const stopOrStart = useMutation({
+    mutationFn: (action) => api.post(`/subscriptions/${encodeURIComponent(vendorId)}/${action}`),
+    onSuccess: (res, action) => {
+      setStopping(false);
+      refresh(res.subscription);
+      notify({ type: 'success', message: action === 'stop' ? t("Stopped. The store is hidden in the app and has been told.") : t("The store is open again and has been told.") });
+    },
+    onError,
+  });
 
   const data = query.data;
   const base = draft ? planFeatures(plans, draft.plan) : {};
@@ -194,6 +213,22 @@ function ManageStore({ vendorId, plans, onClose }) {
     >
       {query.isLoading || !draft ? <SkeletonRows rows={6} /> : query.isError ? <ErrorState error={query.error} compact /> : (
         <div className="stack gap-lg">
+          {data.stopped || data.late?.level ? (
+            <div className={`renew-banner ${data.stopped ? 'stopped' : data.late.level}`}>
+              <span className="sub-main">
+                <b>{data.stopped ? t("This store is stopped. It is hidden in the app.") : t("The package ended {0} days ago.", { 0: data.late.daysLate })}</b>
+                <span>{data.stopped
+                  ? t("When it pays, turning its package on opens it again. Or open it now.")
+                  : data.late.canStop ? t("You can stop the store now. It will be hidden in the app until it pays.") : t("The store can still sell. Stop shows when it is very late.")}</span>
+              </span>
+              {data.stopped ? (
+                <button type="button" className="btn small" disabled={stopOrStart.isPending} onClick={() => stopOrStart.mutate('restart')}>{t("Turn on again")}</button>
+              ) : data.late.canStop ? (
+                <button type="button" className="btn small danger" onClick={() => setStopping(true)}>{t("Stop subscription")}</button>
+              ) : null}
+            </div>
+          ) : null}
+
           {open.length ? (
             <div className="sub-box">
               <p className="eyebrow">{t("Asked for")}</p>
@@ -281,6 +316,16 @@ function ManageStore({ vendorId, plans, onClose }) {
         </div>
       )}
     </Modal>
+      <ConfirmDialog
+        open={stopping}
+        danger
+        title={t("Stop {0}?", { 0: data?.name || t("this store") })}
+        message={t("The store and its products will be hidden in the app until it pays and you turn its package on again. The store can still sign in and pay.")}
+        confirmLabel={t("Stop subscription")}
+        busy={stopOrStart.isPending}
+        onConfirm={() => stopOrStart.mutate('stop')}
+        onCancel={() => setStopping(false)}
+      />
       {extending && data ? (
         <GiveFreeTime
           vendorId={vendorId}

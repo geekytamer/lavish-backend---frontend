@@ -11,6 +11,7 @@ import { useToast } from '../context/toast-context.js';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, planName, productLimitText, usePlans } from '../lib/plans.js';
 import { EXTRA_FEATURES, SERVICE_INFO } from '../lib/subscriptions.js';
+import { Switch } from '../components/ProductEditor.jsx';
 import { t } from '../i18n/index.js';
 
 const asText = (n) => (n == null ? '' : String(n));
@@ -59,6 +60,9 @@ export function PricesPage() {
         months: asText(d.offer?.months), launchMonths: asText(d.offer?.launchMonths), launchDate: d.offer?.launchDate || '',
         plans: map(d.offer?.plans || {}),
       },
+      discounts: { six: asText(d.discounts?.six), year: asText(d.discounts?.year) },
+      late: map(d.late || {}),
+      servicesOnHold: !!d.servicesOnHold,
     });
   }
 
@@ -77,6 +81,7 @@ export function PricesPage() {
 
   const set = (group, key) => (value) => setDraft((d) => ({ ...d, [group]: { ...d[group], [key]: value } }));
   const setOffer = (key) => (value) => setDraft((d) => ({ ...d, offer: { ...d.offer, [key]: value } }));
+  const setLate = (key) => (value) => setDraft((d) => ({ ...d, late: { ...d.late, [key]: value } }));
   const setOfferPrice = (key) => (value) => setDraft((d) => ({ ...d, offer: { ...d.offer, plans: { ...d.offer.plans, [key]: value } } }));
   const plans = plansQuery.data?.plans || [];
   const omr = t("OMR");
@@ -123,6 +128,15 @@ export function PricesPage() {
                 unit={t("{0} a month", { 0: omr })}
               />
             ))}
+            <PriceRow
+              title={t("Paying 6 months at once")}
+              help={t("Stores save this much on 6 months. During their offer months they pay the offer price instead.")}
+              value={draft.discounts.six}
+              onChange={(six) => setDraft((d) => ({ ...d, discounts: { ...d.discounts, six } }))}
+              unit={t("% off")}
+              step="1"
+              max="90"
+            />
             <p className="muted xs mt-sm">{t("What each package includes:")} <Link to="/plans">{t("Edit packages")}</Link></p>
           </div>
 
@@ -176,12 +190,30 @@ export function PricesPage() {
               <span className="unit" />
             </div>
           </div>
+
+          {/* 1.48.0: when a store that did not renew gets a flag on Subscriptions. */}
+          <div className="card">
+            <p className="eyebrow">{t("Subscriptions")}</p>
+            <h3>{t("Late payments")}</h3>
+            <p className="muted xs">{t("Days after a package ended. Nothing stops by itself: only you press Stop.")}</p>
+            <PriceRow title={t("Yellow flag from")} value={draft.late.yellow ?? ''} onChange={setLate('yellow')} unit={t("days late")} step="1" max="365" />
+            <PriceRow title={t("Orange flag from")} value={draft.late.orange ?? ''} onChange={setLate('orange')} unit={t("days late")} step="1" max="365" />
+            <PriceRow title={t("Red flag from")} value={draft.late.red ?? ''} onChange={setLate('red')} unit={t("days late")} step="1" max="365" />
+            <PriceRow title={t("Stop button from")} value={draft.late.stop ?? ''} onChange={setLate('stop')} unit={t("days late")} step="1" max="365" />
+          </div>
         </div>
 
         <div className="stack gap-lg">
           <div className="card">
             <p className="eyebrow">{t("Stores pay")}</p>
             <h3>{t("Lavish services")}</h3>
+            {/* 1.48.0 (owner, 2026-12-21): on hold for now. */}
+            <Switch
+              checked={draft.servicesOnHold}
+              onChange={(servicesOnHold) => setDraft((d) => ({ ...d, servicesOnHold }))}
+              title={t("On hold")}
+              help={t("Stores can't ask for Lavish delivery or packing, and new orders are not charged for them.")}
+            />
             {SERVICE_INFO.map((s) => (
               <PriceRow
                 key={s.key}

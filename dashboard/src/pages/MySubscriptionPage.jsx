@@ -12,10 +12,12 @@ import { Segmented } from '../components/Segmented.jsx';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, productLimitText } from '../lib/plans.js';
 import { EXTRA_FEATURES, SERVICE_INFO, STATUS_PILL, exampleCut, itemLabel, offerText, packageTotal, pctText } from '../lib/subscriptions.js';
+import { RenewBanner } from '../components/RenewBanner.jsx';
 import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
 import { getLang, t } from '../i18n/index.js';
 
-const MONTHS = [1, 3, 6, 12];
+// 1.48.0: stores pay for 1 month or 6 months (the server sends the list).
+const MONTHS = [1, 6];
 
 export function MySubscriptionPage() {
   const api = useApiClient();
@@ -77,6 +79,11 @@ export function MySubscriptionPage() {
         </div>
       ) : null}
 
+      <RenewBanner d={d} waiting={open.some((p) => p.kind === 'plan')} onRenew={() => {
+        const p = d.plans.find((x) => x.id === d.plan);
+        if (p) ask.mutate({ kind: 'plan', item: p.id, months: 1 });
+      }} busy={busy} price={current ? packageTotal(current, 1, d.fees?.offer, null, d.discounts) : null} />
+
       <div className="card row gap-md" style={{ flexWrap: 'wrap' }}>
         <span className="pill brand" style={{ fontSize: 15, padding: '8px 14px' }}><Crown size={15} /> {current ? nameOf(current) : t("No package")}</span>
         <span className="sub-main">
@@ -121,18 +128,22 @@ export function MySubscriptionPage() {
             ariaLabel={t("Months")}
             value={months}
             onChange={setMonths}
-            options={MONTHS.map((m) => ({ value: m, label: m === 1 ? t("1 month") : t("{0} months", { 0: m }) }))}
+            options={(d.months || MONTHS).map((m) => {
+              const pct = m === 6 ? d.discounts?.six : m === 12 ? d.discounts?.year : 0;
+              const name = m === 1 ? t("1 month") : m === 12 ? t("1 year") : t("{0} months", { 0: m });
+              return { value: m, label: pct ? `${name} · ${t("save {0}%", { 0: pct })}` : name };
+            })}
           />
         </div>
         {offerText(d.fees?.offer) ? (
-          <div className="pill brand" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}><Gift size={14} /> {offerText(d.fees.offer)}</div>
+          <div className="renew-banner soon" style={{ padding: '8px 14px' }}><Gift size={16} /> <b>{offerText(d.fees.offer)}</b></div>
         ) : null}
         <div className="pkg-cards">
           {d.plans.map((p) => {
             const mine = p.id === d.plan;
             const waiting = waitingFor('plan', p.id);
             // 1.48.0: months inside the new-store offer cost the offer price.
-            const total = packageTotal(p, months, d.fees?.offer, mine && d.planUntil && !d.expired ? d.planUntil : null);
+            const total = packageTotal(p, months, d.fees?.offer, mine && d.planUntil && !d.expired ? d.planUntil : null, d.discounts);
             return (
               <div key={p.id} className={`pkg-card ${mine ? 'current' : ''}`}>
                 <div className="row gap-sm"><b>{nameOf(p)}</b>{mine ? <span className="pill brand">{t("Your package")}</span> : null}</div>
@@ -160,6 +171,16 @@ export function MySubscriptionPage() {
         </div>
       </div>
 
+      <div className="card">
+        <p className="eyebrow">{t("How it works")}</p>
+        <div className="how-steps">
+          <span><b className="how-num">1</b> {t("You pay by card")}</span>
+          <span><b className="how-num">2</b> {t("Lavish Look checks your payment")}</span>
+          <span><b className="how-num">3</b> {t("Your package is on, and you get a message")}</span>
+        </div>
+      </div>
+
+      {d.servicesOnHold ? null : (
       <div className="stack gap-sm">
         <p className="eyebrow">{t("Lavish services")}</p>
         <div className="svc-cards">
@@ -181,6 +202,7 @@ export function MySubscriptionPage() {
           })}
         </div>
       </div>
+      )}
 
       {extras.length ? (
         <div className="card">
@@ -225,7 +247,7 @@ export function MySubscriptionPage() {
 function WhatLavishTakes({ d }) {
   const f = d.fees;
   const own = f.own || {};
-  const onServices = SERVICE_INFO.filter((x) => d.services[x.key]);
+  const onServices = d.servicesOnHold ? [] : SERVICE_INFO.filter((x) => d.services[x.key]);
   const ex = exampleCut(f, d.services, 10, true);
   const why = f.commissionFrom === 'store'
     ? (own.until ? t("Your own rate until {0}", { 0: formatDate(own.until) }) : t("Your own rate"))
