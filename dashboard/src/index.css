@@ -3059,3 +3059,62 @@ a.card { color: inherit; text-decoration: none; display: block; }
 .pchat-compose .input { flex: 1; resize: none; min-height: 44px; }
 .pchat-compose .btn { flex: none; }
 .pchat-closed { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--panel); text-align: center; }
+
+/* 1.42.0: admin menu in sections that open and close (Layout.jsx AdminNav). */
+.nav-group { display: flex; flex-direction: column; gap: 2px; }
+.nav-group + .nav-group { margin-top: 2px; }
+.nav-group-head {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid transparent;
+  background: none; cursor: pointer; font: inherit; font-size: 14px; font-weight: 700;
+  color: var(--ink); text-align: start;
+  transition: background 0.15s var(--ease), color 0.15s var(--ease);
+}
+.nav-group-head svg { color: var(--faint); flex: 0 0 auto; transition: color 0.15s var(--ease), transform 0.2s var(--ease); }
+.nav-group-head:hover { background: var(--panel-2); border-color: var(--border); }
+.nav-group-head:hover svg { color: var(--brand); }
+.nav-group-head.current svg:first-child { color: var(--brand); }
+.nav-group-head:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.nav-group.open > .nav-group-head { background: var(--brand-soft); color: var(--brand-ink); border-color: #dcc6f2; }
+.nav-group.open > .nav-group-head svg { color: var(--brand); }
+.nav-group-count {
+  margin-inline-start: auto; min-width: 20px; padding: 0 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  background: var(--panel-2); color: var(--muted);
+}
+.nav-group.open .nav-group-count { background: #fff; color: var(--brand-ink); }
+.nav-group.open .nav-group-chevron { transform: rotate(180deg); }
+.nav-group-items {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-inline-start: 20px; padding-inline-start: 8px; padding-block: 2px 6px;
+  border-inline-start: 2px solid #e8daf7;
+  animation: navGroupIn 0.18s var(--ease);
+}
+.nav-group-items[hidden] { display: none; }
+.nav-link.nested { padding: 7px 10px; font-size: 13.5px; }
+@keyframes navGroupIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nav-group-items { animation: none; } }
+
+/* 1.42.0: admin "Policies" page (PoliciesPage.jsx). */
+.policy-icon {
+  width: 34px; height: 34px; border-radius: 10px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--brand);
+}
+.policy-section.open { border-color: #dcc6f2; }
+.policy-section-head {
+  display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0;
+  background: none; border: none; padding: 4px 0; cursor: pointer; font: inherit; color: inherit; text-align: start;
+}
+.policy-chevron { color: var(--faint); transition: transform 0.2s var(--ease); flex: 0 0 auto; }
+.policy-section.open .policy-chevron { transform: rotate(180deg); color: var(--brand); }
+.policy-line {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2);
+}
+.policy-savebar {
+  position: sticky; bottom: 12px; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 12px 14px; border-radius: 16px; background: #fff;
+  border: 1px solid #dcc6f2; box-shadow: 0 8px 24px rgba(60, 20, 100, 0.12);
+}

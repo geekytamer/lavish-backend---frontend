@@ -5,6 +5,7 @@ import {
   Activity,
   BadgeDollarSign,
   BarChart3,
+  ChevronDown,
   Crown,
   LayoutDashboard,
   LayoutTemplate,
@@ -18,6 +19,7 @@ import {
   Smartphone,
   Stamp,
   Receipt,
+  ScrollText,
   Store,
   MessageCircle,
   Tag,
@@ -36,31 +38,91 @@ import { LLMark } from './LLMark.jsx';
 // 1.35.0 (owner: "the dashboard is heavy"): fewer, grouped items. Invoices
 // open from each order; Analytics (admin) lives in Statistics; Store plans
 // are edited from Prices. Those pages still work by their address.
-const adminNav = [
-  { section: t("Overview") },
-  { to: '/', label: t("Home"), icon: LayoutDashboard, end: true },
-  { to: '/statistics', label: t("Statistics"), icon: BarChart3 },
-  { section: t("Sales") },
-  { to: '/orders', label: t("Orders"), icon: Receipt },
-  { to: '/deliveries', label: t("Deliveries"), icon: Truck },
-  { to: '/payouts', label: t("Payouts"), icon: Wallet },
-  { to: '/problems', label: t("Problems & refunds"), icon: LifeBuoy },
-  { to: '/coupons', label: t("Discount codes"), icon: Tag },
-  { to: '/loyalty', label: t("Loyalty cards"), icon: Stamp },
-  { section: t("Stores") },
-  { to: '/vendors', label: t("Stores"), icon: Store },
-  { to: '/subscriptions', label: t("Subscriptions"), icon: Crown },
-  { to: '/prices', label: t("Prices"), icon: BadgeDollarSign },
-  { to: '/products', label: t("Products"), icon: Package },
-  { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
-  { section: t("App") },
-  { to: '/home-page', label: t("Home page"), icon: LayoutTemplate },
-  { to: '/content', label: t("App content & ads"), icon: Megaphone },
-  { to: '/phone-widget', label: t("Phone widget"), icon: Smartphone },
-  { to: '/messages', label: t("Messages"), icon: MessageCircle },
-  { section: t("People") },
-  { to: '/users', label: t("Users"), icon: Users },
+// 1.42.0 (owner, 2026-12-21): the admin menu shows only its sections; tap a
+// section to open its pages (one section open at a time). The section of
+// the page you are on opens by itself.
+const adminGroups = [
+  { id: 'overview', label: t("Overview"), icon: LayoutDashboard, items: [
+    { to: '/', label: t("Home"), icon: LayoutDashboard, end: true },
+    { to: '/statistics', label: t("Statistics"), icon: BarChart3 },
+  ] },
+  { id: 'sales', label: t("Sales"), icon: Receipt, items: [
+    { to: '/orders', label: t("Orders"), icon: Receipt },
+    { to: '/deliveries', label: t("Deliveries"), icon: Truck },
+    { to: '/payouts', label: t("Payouts"), icon: Wallet },
+    { to: '/problems', label: t("Problems & refunds"), icon: LifeBuoy },
+    { to: '/coupons', label: t("Discount codes"), icon: Tag },
+    { to: '/loyalty', label: t("Loyalty cards"), icon: Stamp },
+  ] },
+  { id: 'stores', label: t("Stores"), icon: Store, items: [
+    { to: '/vendors', label: t("Stores"), icon: Store },
+    { to: '/subscriptions', label: t("Subscriptions"), icon: Crown },
+    { to: '/prices', label: t("Prices"), icon: BadgeDollarSign },
+    { to: '/products', label: t("Products"), icon: Package },
+    { to: '/reviews', label: t("Reviews"), icon: MessageSquare },
+  ] },
+  { id: 'app', label: t("App"), icon: Smartphone, items: [
+    { to: '/home-page', label: t("Home page"), icon: LayoutTemplate },
+    { to: '/content', label: t("App content & ads"), icon: Megaphone },
+    { to: '/phone-widget', label: t("Phone widget"), icon: Smartphone },
+    { to: '/messages', label: t("Messages"), icon: MessageCircle },
+    { to: '/policies', label: t("Policies"), icon: ScrollText },
+  ] },
+  { id: 'people', label: t("People"), icon: Users, items: [
+    { to: '/users', label: t("Users"), icon: Users },
+  ] },
 ];
+
+// Which section holds this address ("/vendors/abc" belongs to Stores).
+const groupOf = (path) =>
+  adminGroups.find((g) => g.items.some((i) => (i.end ? path === i.to : path === i.to || path.startsWith(`${i.to}/`))))?.id || null;
+
+function NavItem({ item, nested }) {
+  return (
+    <NavLink to={item.to} end={item.end} className={({ isActive }) => `nav-link ${nested ? 'nested' : ''} ${isActive ? 'active' : ''}`}>
+      <item.icon size={nested ? 16 : 18} />
+      <span className="truncate">{item.label}</span>
+    </NavLink>
+  );
+}
+
+function AdminNav({ path }) {
+  const current = groupOf(path);
+  const [open, setOpen] = useState(current || 'overview');
+  // Moving to a page in another section (a link inside a page) opens it.
+  const [lastGroup, setLastGroup] = useState(current);
+  if (current !== lastGroup) {
+    setLastGroup(current);
+    if (current) setOpen(current);
+  }
+  return (
+    <nav className="nav">
+      {adminGroups.map((g) => {
+        const isOpen = open === g.id;
+        const holdsPage = current === g.id;
+        return (
+          <div key={g.id} className={`nav-group ${isOpen ? 'open' : ''}`}>
+            <button
+              type="button"
+              className={`nav-group-head ${holdsPage ? 'current' : ''}`}
+              aria-expanded={isOpen}
+              aria-controls={`nav-${g.id}`}
+              onClick={() => setOpen(isOpen ? null : g.id)}
+            >
+              <g.icon size={18} />
+              <span className="truncate">{g.label}</span>
+              <span className="nav-group-count">{g.items.length}</span>
+              <ChevronDown size={16} className="nav-group-chevron" />
+            </button>
+            <div id={`nav-${g.id}`} className="nav-group-items" hidden={!isOpen}>
+              {g.items.map((item) => <NavItem key={item.to} item={item} nested />)}
+            </div>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
 
 const vendorNav = [
   { section: t("My store") },
@@ -105,6 +167,7 @@ const titles = {
   '/reviews': t("Reviews"),
   '/problems': t("Problems & refunds"),
   '/users': t("Users"),
+  '/policies': t("Policies"),
   '/analytics': t("Analytics"),
   '/vendor/profile': t("Store profile"),
   '/store-page': t("Store Home page"),
@@ -142,20 +205,19 @@ export default function Layout() {
             <div className="brand-subtitle">{isAdmin ? t("Super admin") : t("Merchant dashboard")}</div>
           </div>
         </Link>
-        <nav className="nav">
-          {(isAdmin ? adminNav : vendorNav).map((item) =>
-            item.section ? (
-              <div key={item.section} className="nav-section">
-                {item.section}
-              </div>
-            ) : (
-              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                <item.icon size={18} />
-                <span className="truncate">{item.label}</span>
-              </NavLink>
-            ),
-          )}
-        </nav>
+        {isAdmin ? <AdminNav path={path} /> : (
+          <nav className="nav">
+            {vendorNav.map((item) =>
+              item.section ? (
+                <div key={item.section} className="nav-section">
+                  {item.section}
+                </div>
+              ) : (
+                <NavItem key={item.to} item={item} />
+              ),
+            )}
+          </nav>
+        )}
         <div className="sidebar-foot">
           <button type="button" className="nav-link danger-hover" onClick={() => {
               qc.clear();

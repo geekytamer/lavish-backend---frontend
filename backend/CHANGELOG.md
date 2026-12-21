@@ -2,6 +2,10 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.42.0 — 2026-12-21
+For dashboard 1.42.0 and app 2.38.0. Built on 1.41.0. No new table: the text is saved in `app_settings.policies`. Older apps keep their built-in text.
+- **Customer policies edited by the admin** (owner, 2026-12-21: "I can modify them, add or delete something from my dashboard"). `GET /content/policies` (anyone) sends `{version, updatedAt, summary, sections}`; until the admin saves, it sends the original words (`lib/policiesDefault.json`, the same text as app 2.35.0). Admin: `GET /content/policies/admin`, `PUT /content/policies` (`askAgain: true` raises `version`), `POST /content/policies/reset` (original words, same version). Sections have `id, icon, titleEn/Ar, items`; a line is `note | heading | paragraph | bullet | row | step` with `textEn/Ar` (+ `boldEn/Ar` for bullet, `detailEn/Ar` + `badgeEn/Ar` for row). Limits: 20 sections, 80 lines each, 8 first-page points (`lib/policies.js`).
+
 ## 1.41.0 — 2026-12-21
 For dashboard 1.41.0. Built on 1.39.0 (1.40.0 is kept for the Lavish Business app, PR #47, not merged). Adds columns `vendors.fee_overrides`, `vendors.fees_until`, `store_payments.covers_until`, made automatically at start. No app change; older apps keep working.
 - **Commission per package** (owner, 2026-12-21: "I will make 3 plans"). Prices now has `commission: {basic, plus, pro}` (% of each sale, `null` = the normal commission). A store's commission is: its own rate, else its package's, else the normal one (`lib/fees.js`). New orders freeze it as before.

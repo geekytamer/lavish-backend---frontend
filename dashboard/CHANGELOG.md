@@ -1,5 +1,10 @@
 # Dashboard changelog
 
+## 1.42.0 (2026-12-21)
+Needs backend 1.42.0.
+- **The admin menu is in sections** (owner, 2026-12-21). The menu shows 5 sections: Overview, Sales, Stores, App, People, each with its icon and how many pages it has. Tap a section to open its pages under it; tap it again to close. One section is open at a time, and the section of the page you are on opens by itself. The store dashboard menu is unchanged.
+- **New page App → Policies** (owner: "I can modify them, add or delete something"). The customer policies the app shows, in English and Arabic side by side. **Full policies:** each section (Refunds, Terms, Privacy…) opens to its title, icon and lines; add, change, move up/down or delete any line or section. Kinds of line: paragraph, point (with optional bold words), small heading, highlighted note, numbered step, case + time pill. **First page:** the short points shown above "I agree". **Save** sends it to the app. Tick **Ask every customer to agree again** for big changes: the "I agree" page shows again in the app. **Original words** puts back the text of 20 December 2026.
+
 ## 1.41.0 (2026-12-21)
 Needs backend 1.41.0.
 - **Prices:** commission per package (Basic, Plus, Pro). Empty = the normal commission.

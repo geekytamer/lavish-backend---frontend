@@ -1,0 +1,452 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-20T00:00:00.000Z",
+  "summary": [
+    {
+      "icon": "bag",
+      "titleEn": "Many stores, one bag",
+      "titleAr": "متاجر كثيرة، سلة واحدة",
+      "textEn": "Each product is sold by the store shown on it. Lavish Look runs the app and takes your payment safely through Thawani.",
+      "textAr": "كل منتج يبيعه المتجر المكتوب عليه. لافيش لوك تدير التطبيق وتستلم دفعتك بأمان عن طريق ثواني."
+    },
+    {
+      "icon": "bell",
+      "titleEn": "Notifications",
+      "titleAr": "الإشعارات",
+      "textEn": "We'll ask to send you updates about your orders, gifts and stores you follow. You can say no, or turn them off later.",
+      "textAr": "سنطلب إرسال تحديثات عن طلباتك وهداياك والمتاجر التي تتابعها. يمكنك الرفض أو إيقافها لاحقاً."
+    },
+    {
+      "icon": "privacy",
+      "titleEn": "Your data",
+      "titleAr": "بياناتك",
+      "textEn": "We only keep what we need to deliver your order: name, phone, email and address. We never sell it.",
+      "textAr": "نحتفظ فقط بما نحتاجه لتوصيل طلبك: الاسم والهاتف والبريد والعنوان. ولا نبيعها أبداً."
+    },
+    {
+      "icon": "refunds",
+      "titleEn": "Refunds",
+      "titleAr": "الاسترجاع",
+      "textEn": "If an item arrives damaged, wrong, or doesn't match its photos, ask for a refund or exchange within 7 days of delivery.",
+      "textAr": "إذا وصلتك قطعة تالفة أو خاطئة أو مختلفة عن صورها، اطلب الاسترجاع أو الاستبدال خلال 7 أيام من التوصيل."
+    },
+    {
+      "icon": "flag",
+      "titleEn": "Problem with a product?",
+      "titleAr": "مشكلة في منتج؟",
+      "textEn": "Report it from your order page and we'll handle it with the store.",
+      "textAr": "أبلغ عنها من صفحة الطلب ونحن نتابعها مع المتجر."
+    }
+  ],
+  "sections": [
+    {
+      "id": "refunds",
+      "icon": "refunds",
+      "titleEn": "Refunds & cancellations",
+      "titleAr": "الاسترجاع والإلغاء",
+      "items": [
+        {
+          "type": "note",
+          "textEn": "Cancel before it ships: full refund, delivery included.",
+          "textAr": "ألغِ قبل الشحن: استرداد كامل يشمل التوصيل."
+        },
+        {
+          "type": "row",
+          "textEn": "Damaged or wrong item",
+          "textAr": "قطعة تالفة أو خاطئة",
+          "detailEn": "Full refund or exchange, we pay delivery",
+          "detailAr": "استرداد كامل أو استبدال، والتوصيل علينا",
+          "badgeEn": "7 days",
+          "badgeAr": "7 أيام"
+        },
+        {
+          "type": "row",
+          "textEn": "Doesn't match photos",
+          "textAr": "مختلفة عن الصور",
+          "detailEn": "Full refund or exchange, we pay delivery",
+          "detailAr": "استرداد كامل أو استبدال، والتوصيل علينا",
+          "badgeEn": "7 days",
+          "badgeAr": "7 أيام"
+        },
+        {
+          "type": "row",
+          "textEn": "Wrong size / changed mind",
+          "textAr": "مقاس خطأ / غيّرت رأيك",
+          "detailEn": "Exchange or refund, you pay delivery",
+          "detailAr": "استبدال أو استرداد، والتوصيل عليك",
+          "badgeEn": "7 days, unused",
+          "badgeAr": "7 أيام، غير مستخدمة"
+        },
+        {
+          "type": "row",
+          "textEn": "Never arrived",
+          "textAr": "لم يصل الطلب",
+          "detailEn": "Full refund",
+          "detailAr": "استرداد كامل",
+          "badgeEn": "14 days",
+          "badgeAr": "14 يوماً"
+        },
+        {
+          "type": "heading",
+          "textEn": "How you get your money back",
+          "textAr": "كيف تسترد مبلغك"
+        },
+        {
+          "type": "step",
+          "textEn": "Ask from your order page, with a photo of the item.",
+          "textAr": "اطلب من صفحة الطلب، مع صورة للقطعة."
+        },
+        {
+          "type": "step",
+          "textEn": "The store answers within 2 working days, or Lavish Look decides.",
+          "textAr": "يرد المتجر خلال يومي عمل، أو تقرر لافيش لوك."
+        },
+        {
+          "type": "step",
+          "textEn": "We refund the same card through Thawani within 5 working days. Your bank may take a few more days to show it.",
+          "textAr": "نعيد المبلغ إلى نفس البطاقة عن طريق ثواني خلال 5 أيام عمل. قد يأخذ البنك أياماً إضافية لإظهاره."
+        },
+        {
+          "type": "heading",
+          "textEn": "Good to know",
+          "textAr": "معلومات مهمة"
+        },
+        {
+          "type": "bullet",
+          "textEn": "after it is shipped you can return it instead (see above).",
+          "textAr": "يمكنك إرجاع القطعة بدلاً من الإلغاء (انظر أعلاه).",
+          "boldEn": "After it ships:",
+          "boldAr": "بعد الشحن:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "if a store cancels your item (for example it is sold out), you get a full refund for that item.",
+          "textAr": "إذا ألغى المتجر قطعتك (مثلاً نفدت)، تسترد مبلغها كاملاً.",
+          "boldEn": "Store cancels:",
+          "boldAr": "إلغاء من المتجر:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "underwear and swimwear, earrings, perfume and cosmetics once opened, items made to order or with your note, and items marked \"Final sale\", unless damaged or wrong.",
+          "textAr": "الملابس الداخلية وملابس السباحة، الأقراط، العطور ومستحضرات التجميل بعد الفتح، القطع المفصّلة أو التي فيها ملاحظتك، والقطع المكتوب عليها \"بيع نهائي\"، إلا إذا كانت تالفة أو خاطئة.",
+          "boldEn": "Can't be returned:",
+          "boldAr": "لا تُرجع:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "the person who paid gets the refund, not the receiver. The receiver can ask for another size or colour.",
+          "textAr": "من دفع هو من يسترد المبلغ، وليس المستلم. ويمكن للمستلم طلب مقاس أو لون آخر.",
+          "boldEn": "Gifts:",
+          "boldAr": "الهدايا:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "the refund is the amount you actually paid.",
+          "textAr": "يكون الاسترداد بالمبلغ الذي دفعته فعلاً.",
+          "boldEn": "Discount codes:",
+          "boldAr": "أكواد الخصم:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "delivery fees are refunded when the problem was the store's fault.",
+          "textAr": "نعيد رسوم التوصيل إذا كان الخطأ من المتجر.",
+          "boldEn": "Delivery:",
+          "boldAr": "التوصيل:"
+        }
+      ]
+    },
+    {
+      "id": "terms",
+      "icon": "terms",
+      "titleEn": "Terms of use",
+      "titleAr": "شروط الاستخدام",
+      "items": [
+        {
+          "type": "paragraph",
+          "textEn": "Lavish Look is a marketplace: each store sells its own products, and Lavish Look runs the app, takes your payment and pays each store its share.",
+          "textAr": "لافيش لوك سوق إلكتروني: كل متجر يبيع منتجاته، ولافيش لوك تدير التطبيق وتستلم دفعتك وتدفع لكل متجر حصته."
+        },
+        {
+          "type": "bullet",
+          "textEn": "You must be 18 or older to create an account and pay.",
+          "textAr": "يجب أن يكون عمرك 18 سنة أو أكثر لإنشاء حساب والدفع."
+        },
+        {
+          "type": "bullet",
+          "textEn": "Keep your password private. Orders made from your account are your responsibility.",
+          "textAr": "حافظ على سرية كلمة المرور. الطلبات من حسابك مسؤوليتك."
+        },
+        {
+          "type": "bullet",
+          "textEn": "Prices are in Omani Rial (OMR) and include everything shown at checkout: the delivery fee, and tax only when the store charges it.",
+          "textAr": "الأسعار بالريال العُماني وتشمل كل ما يظهر عند الدفع: رسوم التوصيل، والضريبة فقط إذا كان المتجر يفرضها."
+        },
+        {
+          "type": "bullet",
+          "textEn": "You pay once through Thawani, even when your bag has items from several stores.",
+          "textAr": "تدفع مرة واحدة عن طريق ثواني، حتى لو كانت سلتك من عدة متاجر."
+        },
+        {
+          "type": "bullet",
+          "textEn": "Delivery is at the price each store sets. You can also pick up from stores that offer it.",
+          "textAr": "التوصيل بالسعر الذي يحدده كل متجر، ويمكنك الاستلام من المتاجر التي توفر ذلك."
+        },
+        {
+          "type": "bullet",
+          "textEn": "Gifts are delivered inside Oman only. The receiver gets a link to choose the size and add the address.",
+          "textAr": "الهدايا توصَل داخل عُمان فقط. يصل للمستلم رابط ليختار المقاس ويضيف العنوان."
+        },
+        {
+          "type": "bullet",
+          "textEn": "Reviews must be honest and polite. We remove reviews with insults, personal details or adverts.",
+          "textAr": "يجب أن تكون التقييمات صادقة ومهذبة. نحذف التقييمات التي فيها إساءة أو بيانات شخصية أو إعلانات."
+        },
+        {
+          "type": "bullet",
+          "textEn": "We may update these policies. We will tell you in the app before a change applies to you.",
+          "textAr": "قد نحدّث هذه السياسات، وسنخبرك في التطبيق قبل أن يسري أي تغيير عليك."
+        },
+        {
+          "type": "bullet",
+          "textEn": "If you are still not happy, you can contact Oman's Consumer Protection Authority. We will cooperate fully.",
+          "textAr": "إذا لم تكن راضياً، يمكنك التواصل مع هيئة حماية المستهلك في عُمان، وسنتعاون معها بالكامل."
+        }
+      ]
+    },
+    {
+      "id": "privacy",
+      "icon": "privacy",
+      "titleEn": "Privacy policy",
+      "titleAr": "سياسة الخصوصية",
+      "items": [
+        {
+          "type": "heading",
+          "textEn": "What we collect",
+          "textAr": "ما نجمعه"
+        },
+        {
+          "type": "bullet",
+          "textEn": "name, email, phone number and password (stored encrypted, we can't read it).",
+          "textAr": "الاسم والبريد ورقم الهاتف وكلمة المرور (محفوظة مشفّرة ولا يمكننا قراءتها).",
+          "boldEn": "Account:",
+          "boldAr": "الحساب:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "delivery address, items, notes you add, and a gift receiver's name and phone.",
+          "textAr": "عنوان التوصيل والقطع والملاحظات التي تضيفها، واسم ورقم مستلم الهدية.",
+          "boldEn": "Orders:",
+          "boldAr": "الطلبات:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "products you like, stores you follow, your language.",
+          "textAr": "المنتجات التي تعجبك والمتاجر التي تتابعها ولغتك.",
+          "boldEn": "App use:",
+          "boldAr": "استخدام التطبيق:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "handled by Thawani. We never see or store your card number.",
+          "textAr": "تتم عن طريق ثواني. لا نرى رقم بطاقتك ولا نحفظه أبداً.",
+          "boldEn": "Payment:",
+          "boldAr": "الدفع:"
+        },
+        {
+          "type": "heading",
+          "textEn": "Why we use it",
+          "textAr": "لماذا نستخدمها"
+        },
+        {
+          "type": "bullet",
+          "textEn": "To deliver your order and send it to the right store.",
+          "textAr": "لتوصيل طلبك وإرساله للمتجر الصحيح."
+        },
+        {
+          "type": "bullet",
+          "textEn": "To send you order and gift notifications.",
+          "textAr": "لإرسال إشعارات الطلبات والهدايا."
+        },
+        {
+          "type": "bullet",
+          "textEn": "To show you products from stores you follow.",
+          "textAr": "لعرض منتجات المتاجر التي تتابعها."
+        },
+        {
+          "type": "bullet",
+          "textEn": "To keep the app safe and fix problems.",
+          "textAr": "لحماية التطبيق وإصلاح المشاكل."
+        },
+        {
+          "type": "heading",
+          "textEn": "Who sees it",
+          "textAr": "من يراها"
+        },
+        {
+          "type": "bullet",
+          "textEn": "sees only what it needs for your order: your name, phone, address and the items from that store.",
+          "textAr": "يرى فقط ما يحتاجه لطلبك: اسمك وهاتفك وعنوانك والقطع من متجره.",
+          "boldEn": "The store you buy from",
+          "boldAr": "المتجر الذي تشتري منه"
+        },
+        {
+          "type": "bullet",
+          "textEn": "get only what they need to take the payment and deliver.",
+          "textAr": "يحصلان فقط على ما يحتاجانه للدفع والتوصيل.",
+          "boldEn": "Thawani and the driver",
+          "boldAr": "ثواني والسائق"
+        },
+        {
+          "type": "bullet",
+          "textEn": "see the sender's name only if the sender shows it.",
+          "textAr": "يرى اسم المرسل فقط إذا اختار المرسل إظهاره.",
+          "boldEn": "Gift receivers",
+          "boldAr": "مستلم الهدية"
+        },
+        {
+          "type": "bullet",
+          "textEn": "We never sell your data and never share it for advertising.",
+          "textAr": "لا نبيع بياناتك أبداً ولا نشاركها للإعلانات."
+        },
+        {
+          "type": "heading",
+          "textEn": "How long we keep it",
+          "textAr": "مدة الاحتفاظ"
+        },
+        {
+          "type": "bullet",
+          "textEn": "Order records are kept as long as the law requires for accounts and tax.",
+          "textAr": "نحتفظ بسجلات الطلبات المدة التي يطلبها القانون للحسابات والضرائب."
+        },
+        {
+          "type": "bullet",
+          "textEn": "Everything else is deleted when you delete your account.",
+          "textAr": "كل ما عدا ذلك يُحذف عند حذف حسابك."
+        },
+        {
+          "type": "heading",
+          "textEn": "Your rights",
+          "textAr": "حقوقك"
+        },
+        {
+          "type": "paragraph",
+          "textEn": "You can ask to see, correct or delete your data, or withdraw your consent, from Help center in the side menu. We reply within 30 days. We follow Oman's Personal Data Protection Law (Royal Decree 6/2022).",
+          "textAr": "يمكنك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها، أو سحب موافقتك، من \"مركز المساعدة\" في القائمة الجانبية. نرد خلال 30 يوماً. نلتزم بقانون حماية البيانات الشخصية في عُمان (المرسوم السلطاني 6/2022)."
+        }
+      ]
+    },
+    {
+      "id": "permissions",
+      "icon": "phone",
+      "titleEn": "Permissions & notifications",
+      "titleAr": "الأذونات والإشعارات",
+      "items": [
+        {
+          "type": "paragraph",
+          "textEn": "Lavish Look asks only for what it needs, only when it needs it. Saying no never stops you from shopping.",
+          "textAr": "تطلب لافيش لوك فقط ما تحتاجه، وفقط وقت الحاجة. رفضك لا يمنعك من التسوق أبداً."
+        },
+        {
+          "type": "bullet",
+          "textEn": "order updates, gifts sent to you and new pieces from stores you follow. Without it you see updates inside the app only.",
+          "textAr": "تحديثات الطلبات والهدايا المرسلة لك والقطع الجديدة من المتاجر التي تتابعها. بدونها ترى التحديثات داخل التطبيق فقط.",
+          "boldEn": "Notifications:",
+          "boldAr": "الإشعارات:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "only when you tap \"My location\" while choosing a delivery spot on the map.",
+          "textAr": "فقط عندما تضغط \"موقعي\" أثناء اختيار مكان التوصيل على الخريطة.",
+          "boldEn": "Location:",
+          "boldAr": "الموقع:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "only the photos you choose or take yourself, to show a problem with an item.",
+          "textAr": "فقط الصور التي تختارها أو تلتقطها بنفسك لتوضيح مشكلة في قطعة.",
+          "boldEn": "Photos and camera:",
+          "boldAr": "الصور والكاميرا:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "shows new arrivals on your home screen, only if you add it.",
+          "textAr": "يعرض الجديد على شاشة هاتفك، فقط إذا أضفتها.",
+          "boldEn": "Home screen widget:",
+          "boldAr": "أداة الشاشة الرئيسية:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "Stores never get your phone's notification address and cannot message you directly.",
+          "textAr": "لا تحصل المتاجر على عنوان إشعارات هاتفك ولا تستطيع مراسلتك مباشرة."
+        },
+        {
+          "type": "paragraph",
+          "textEn": "Change any of these at any time in your phone's Settings > Apps > Lavish Look.",
+          "textAr": "يمكنك تغيير أي منها في أي وقت من إعدادات الهاتف > التطبيقات > لافيش لوك."
+        }
+      ]
+    },
+    {
+      "id": "complaints",
+      "icon": "shield",
+      "titleEn": "Product complaints",
+      "titleAr": "شكاوى المنتجات",
+      "items": [
+        {
+          "type": "note",
+          "textEn": "Every product must be genuine, safe, and exactly as shown in its photos and description.",
+          "textAr": "كل منتج يجب أن يكون أصلياً وآمناً ومطابقاً لصوره ووصفه تماماً."
+        },
+        {
+          "type": "heading",
+          "textEn": "How to complain",
+          "textAr": "كيف تقدّم شكوى"
+        },
+        {
+          "type": "step",
+          "textEn": "Open the order and tap \"Report a problem\" on the item.",
+          "textAr": "افتح الطلب واضغط \"الإبلاغ عن مشكلة\" على القطعة."
+        },
+        {
+          "type": "step",
+          "textEn": "Choose what happened and what you want: refund, replacement or return.",
+          "textAr": "اختر ما حدث وما تريده: استرداد أو استبدال أو إرجاع."
+        },
+        {
+          "type": "step",
+          "textEn": "Add photos. Please keep the item and its packaging.",
+          "textAr": "أضف صوراً، واحتفظ بالقطعة وتغليفها."
+        },
+        {
+          "type": "heading",
+          "textEn": "What happens next",
+          "textAr": "ماذا يحدث بعدها"
+        },
+        {
+          "type": "bullet",
+          "textEn": "The store has 2 working days to answer. If it doesn't, or you disagree, ask Lavish Look to decide.",
+          "textAr": "أمام المتجر يوما عمل للرد. إذا لم يرد أو لم توافق، اطلب من لافيش لوك أن تقرر."
+        },
+        {
+          "type": "bullet",
+          "textEn": "If the store doesn't fix it, Lavish Look refunds you and takes the amount from the store's next payment.",
+          "textAr": "إذا لم يحل المتجر المشكلة، تعيد لك لافيش لوك المبلغ وتخصمه من دفعة المتجر القادمة."
+        },
+        {
+          "type": "bullet",
+          "textEn": "we refund you in full, remove the product, and may close the store.",
+          "textAr": "نعيد لك المبلغ كاملاً ونحذف المنتج وقد نغلق المتجر.",
+          "boldEn": "Fake or copied brands:",
+          "boldAr": "الماركات المقلدة:"
+        },
+        {
+          "type": "bullet",
+          "textEn": "stop using it, tell us, and we remove the product while we check it.",
+          "textAr": "أوقف استخدامه وأخبرنا، ونحذف المنتج حتى نتحقق منه.",
+          "boldEn": "Unsafe products:",
+          "boldAr": "المنتجات غير الآمنة:"
+        }
+      ]
+    }
+  ]
+}
