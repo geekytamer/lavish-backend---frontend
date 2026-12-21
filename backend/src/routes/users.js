@@ -7,7 +7,10 @@ const v = require('../lib/validate');
 
 const router = express.Router();
 
-const USER_FIELDS = 'id, email, role, vendor_id, created_at, name, phone, status, last_login_at';
+const USER_FIELDS = 'id, email, role, vendor_id, created_at, name, phone, status, last_login_at, username, must_setup, password_set_at';
+// 1.56.0: a store or admin password typed by an admin is only a first
+// password: the account must choose its own at the next sign-in.
+const firstPasswordFlag = (role) => (role === 'admin' || role === 'vendor' ? 1 : 0);
 const USER_STATUSES = ['active', 'disabled'];
 
 router.use(requireAuth(['admin']));
@@ -27,7 +30,8 @@ function checkVendor(db, vendorId) {
 router.post('/', v.handle(async (req, res) => {
   const { email, password, role = 'customer', vendorId, name, phone } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-  if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  const weakNew = passwordProblem(String(password), ROLES.includes(role) ? role : 'customer');
+  if (weakNew) return res.status(400).json({ error: weakNew, field: 'password' });
   v.oneOf('role', role, ROLES);
   if (role === 'vendor' && !vendorId) return res.status(400).json({ error: 'vendorId is required for vendor role' });
 
@@ -40,9 +44,9 @@ router.post('/', v.handle(async (req, res) => {
   const hash = await bcrypt.hash(String(password), 10);
   const userId = uuid();
   db.run(
-    'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, name, phone, status, must_setup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [userId, cleanEmail, hash, role, role === 'vendor' ? vendorId : null, new Date().toISOString(),
-      v.text('name', name, 100), v.phone('phone', phone), 'active'],
+      v.text('name', name, 100), v.phone('phone', phone), 'active', firstPasswordFlag(role)],
   );
   res.status(201).json({ user: db.get(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [userId]) });
 }));
@@ -82,7 +86,14 @@ router.patch('/:id', v.handle(async (req, res) => {
     const weak = passwordProblem(String(password), nextRole);
     if (weak) return res.status(400).json({ error: weak, field: 'password' });
     const hash = await bcrypt.hash(String(password), 10);
-    db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, existing.id]);
+    // An admin's own new password is their own; anyone else's is a first password.
+    db.run('UPDATE users SET password_hash = ?, must_setup = ? WHERE id = ?',
+      [hash, isSelf ? 0 : firstPasswordFlag(nextRole), existing.id]);
+    signOut = true;
+  } else if (body.requireSetup === true && !isSelf && firstPasswordFlag(nextRole)) {
+    // "Ask for a new password": the next sign-in (with the current password)
+    // must choose a new username and password with a WhatsApp code.
+    db.run('UPDATE users SET must_setup = 1 WHERE id = ?', [existing.id]);
     signOut = true;
   }
   // New password, new role or disabled: old sign-ins stop working at once.
@@ -96,6 +107,18 @@ router.patch('/:id', v.handle(async (req, res) => {
   );
   if (signOut && !isSelf) revokeSessions(db, existing.id);
   res.json({ user: db.get(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [existing.id]) });
+}));
+
+// 1.56.0: every store account that still uses a password an admin gave it must
+// choose its own at the next sign-in. Accounts that already chose are left alone.
+router.post('/require-setup', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const rows = db.all("SELECT id FROM users WHERE role = 'vendor' AND password_set_at IS NULL AND COALESCE(must_setup, 0) = 0");
+  rows.forEach((r) => {
+    db.run('UPDATE users SET must_setup = 1 WHERE id = ?', [r.id]);
+    revokeSessions(db, r.id);
+  });
+  res.json({ ok: true, count: rows.length });
 }));
 
 router.delete('/:id', v.handle(async (req, res) => {

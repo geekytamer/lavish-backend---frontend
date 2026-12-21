@@ -111,6 +111,17 @@ const config = {
   // 1.23.0: admins get a 6-digit code by email after their password.
   // ADMIN_EMAIL_CODE=off turns it off (emergency only, e.g. email is down).
   adminEmailCode: (process.env.ADMIN_EMAIL_CODE || 'on').toLowerCase() !== 'off',
+  // 1.56.0: stores and admins get a 6-digit code on WhatsApp when they choose
+  // their own username and password, and for "Forgot password". The template
+  // is an Authentication template with a Copy code button, in en and ar.
+  whatsappCodeTemplate: process.env.WHATSAPP_CODE_TEMPLATE || 'lavish_login_code',
+  // The code goes by email when WhatsApp can't send it. CODE_EMAIL_FALLBACK=off
+  // = WhatsApp only (turn off once the template is approved and every store
+  // has a mobile, if the owner wants WhatsApp only).
+  codeEmailFallback: (process.env.CODE_EMAIL_FALLBACK || 'on').toLowerCase() !== 'off',
+  // Only on your own computer: prints the code in the server log when neither
+  // WhatsApp nor email is set up. Never set it on the live server.
+  devShowCodes: (process.env.DEV_SHOW_CODES || '').toLowerCase() === 'on',
   // 1.49.0: customers sign in with Google and Apple. These are public IDs from
   // the Google and Apple consoles (not secrets). Unset = that button is hidden
   // in the app. See docs/SOCIAL_SIGN_IN.md.

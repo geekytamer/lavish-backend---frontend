@@ -207,7 +207,35 @@ const sendStoreOrder = (msg) => send(storeOrderPayload(msg), 'store order');
 /** Send the customer's invoice PDF. Never throws. */
 const sendInvoice = (msg) => send(invoicePayload(msg), 'invoice');
 
+/**
+ * One-time code for store and admin accounts (1.56.0). An Authentication
+ * template with a "Copy code" button: Meta writes the words itself
+ * ("123456 is your verification code"), we only send the code, once for the
+ * body and once for the button.
+ */
+function loginCodePayload({ to, lang, code }) {
+  const ar = lang === 'ar';
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: String(to).replace(/\D/g, ''),
+    type: 'template',
+    template: {
+      name: config.whatsappCodeTemplate,
+      language: { code: ar ? config.whatsappLangAr : config.whatsappLangEn },
+      components: [
+        { type: 'body', parameters: [{ type: 'text', text: String(code) }] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(code) }] },
+      ],
+    },
+  };
+}
+
+/** Send a one-time code. Never throws. */
+const sendLoginCode = (msg) => send(loginCodePayload(msg), 'code');
+
 module.exports = {
+  loginCodePayload, sendLoginCode,
   enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, sendStoreOrder, sendOrderStatus, sendAnnouncement,
   giftTemplatePayload, orderUpdatePayload, invoicePayload, storeOrderPayload, orderStatusPayload, announcementPayload,
 };

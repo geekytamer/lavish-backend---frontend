@@ -167,7 +167,8 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
       exec(`UPDATE vendors SET ${column} = ? WHERE id = ?`, [value, vendorId]); // columns from FULFILLMENT_FIELDS / plans
     });
     exec(
-      'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      // must_setup = 1 (1.56.0): the store chooses its own username and password at the first sign-in.
+      'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, status, must_setup) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
       [userId, loginEmail, hashedPassword, 'vendor', vendorId, now, 'active'],
     );
   });
@@ -182,7 +183,7 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
         <p>Your store has been successfully created. You can now log in to the vendor dashboard using the following credentials:</p>
         <p><strong>Email:</strong> ${escapeHtml(loginEmail)}</p>
         <p><strong>Temporary Password:</strong> ${escapeHtml(password)}</p>
-        <p>Please change your password after your first login.</p>
+        <p>The first time you sign in you will choose your own username and password, and confirm with a code we send to your WhatsApp number.</p>
         <br/>
         <p>Best regards,<br/>The Lavish Team</p>
       `,

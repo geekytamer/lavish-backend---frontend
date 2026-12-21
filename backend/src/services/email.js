@@ -278,8 +278,31 @@ async function sendAdminLoginCode({ to, code }) {
   });
 }
 
+// 1.56.0: the code for choosing a new username/password or "Forgot password",
+// when WhatsApp could not deliver it. Returns true only if the email went out.
+async function sendAccountCode({ to, code, purpose }) {
+  const big = `<p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:16px 0;">${esc(code)}</p>`;
+  const forgot = purpose === 'forgot';
+  return send({
+    from: 'Lavish Look Security <no-reply@lavishlook.app>',
+    to,
+    subject: `Your Lavish Look code: ${code} · رمز التحقق`,
+    html: layout({
+      en: {
+        heading: forgot ? 'Reset your password' : 'Confirm your new sign-in',
+        html: `<p>Type this code on the sign-in page. It works for 2 minutes.</p>${big}<p>If this was not you, do nothing: your password stays the same. Never give this code to anyone, not even Lavish Look.</p>`,
+      },
+      ar: {
+        heading: forgot ? 'إعادة تعيين كلمة المرور' : 'تأكيد بيانات الدخول الجديدة',
+        html: `<p>اكتب هذا الرمز في صفحة الدخول. صالح لمدة دقيقتين.</p>${big}<p>إذا لم تكن أنت، لا تفعل شيئاً: كلمة المرور تبقى كما هي. لا تعطِ هذا الرمز لأي أحد، ولا حتى لافيش لوك.</p>`,
+      },
+    }),
+  });
+}
+
 module.exports = {
   emailEnabled,
+  sendAccountCode,
   sendAdminLoginCode,
   sendOrderConfirmation,
   sendSaleNotification,
