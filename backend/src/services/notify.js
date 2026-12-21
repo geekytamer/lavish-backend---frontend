@@ -113,8 +113,8 @@ function create(db, { audience, userId = null, vendorId = null, type, title, bod
 
 // 1.44.0 (owner): customers learn on WhatsApp that problems are reported in the app.
 const COMPLAIN_IN_APP = {
-  en: 'Anything wrong? Report it in the Lavish Look app: Orders, then your order, then Report a problem.',
-  ar: 'هل هناك مشكلة؟ أبلغ عنها في تطبيق لافيش لوك: الطلبات ثم طلبك ثم الإبلاغ عن مشكلة.',
+  en: 'Anything wrong with a piece? Report it in the Lavish Look app: open the order and tap Report a problem under that piece, so it goes straight to its store.',
+  ar: 'هل هناك مشكلة في قطعة؟ أبلغ عنها في تطبيق لافيش لوك: افتح الطلب واضغط الإبلاغ عن مشكلة تحت تلك القطعة لتصل إلى متجرها مباشرة.',
 };
 const WITH_COMPLAIN_NOTE = new Set(['order_placed', 'order_delivered']);
 
