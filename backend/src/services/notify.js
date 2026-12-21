@@ -25,6 +25,7 @@ const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
 const whatsapp = require('./whatsapp');
+const orderInvoice = require('../lib/orderInvoice');
 const { normalizePhone, giftLink, waitingForChoice, waitingForAddress, giftOnHold } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
@@ -97,7 +98,83 @@ function create(db, { audience, userId = null, vendorId = null, type, title, bod
   if (!changed) return null;
   const row = db.get('SELECT * FROM notifications WHERE id = ?', [id]);
   if (audience === 'customer' && userId) pushToUser(db, userId, row).catch(logError('Push'));
+  if (audience === 'customer' && userId) whatsappForCustomerNotification(db, userId, row).catch(logError('WhatsApp'));
+  if (audience === 'vendor' && vendorId) whatsappToVendor(db, vendorId, row).catch(logError('WhatsApp store'));
   return row;
+}
+
+// --- WhatsApp (1.18.0 order updates + store alerts, 1.44.0 everything) ------
+//
+// Every message goes from the one Lavish Look WhatsApp number set up in the
+// server .env (WHATSAPP_PROVIDER / WHATSAPP_TOKEN). Business-started chats need
+// templates approved by Meta, so the phone app's title and text are sent inside
+// the template `lavish_order_update` ({{1}} title, {{2}} text), and the invoice
+// inside `lavish_order_invoice` (PDF). See docs/WHATSAPP_GIFTS.md.
+
+// 1.44.0 (owner): customers learn on WhatsApp that problems are reported in the app.
+const COMPLAIN_IN_APP = {
+  en: 'Anything wrong with a piece? Report it in the Lavish Look app: open the order and tap Report a problem under that piece, so it goes straight to its store.',
+  ar: 'هل هناك مشكلة في قطعة؟ أبلغ عنها في تطبيق لافيش لوك: افتح الطلب واضغط الإبلاغ عن مشكلة تحت تلك القطعة لتصل إلى متجرها مباشرة.',
+};
+const WITH_COMPLAIN_NOTE = new Set(['order_placed', 'order_delivered']);
+
+// Customer notifications that never go to WhatsApp: the receiver already got
+// the gift template message (`lavish_gift`).
+const WHATSAPP_SKIP = new Set(['gift_received']);
+
+/** The "Messages" key behind a notification type (stores use "store_..." keys). */
+function messageKeyFor(audience, type) {
+  const known = (k) => texts.MESSAGES.some((m) => m.key === k);
+  if (audience === 'vendor' && known(`store_${type}`)) return `store_${type}`;
+  return known(type) ? type : null;
+}
+
+/** WhatsApp is set up, and the admin has not switched this message off. */
+function whatsappWanted(db, audience, type) {
+  if (!whatsapp.enabled()) return false;
+  const key = messageKeyFor(audience, type);
+  return key ? texts.isOn(db, key, 'whatsapp') : true;
+}
+
+/** Saves the message once per `key`, sends it, and saves Meta's answer. */
+async function sendWhatsappOnce(db, { key, orderId = null, to, template, lang, send }) {
+  const id = uuid();
+  const claimed = db.run(
+    `INSERT OR IGNORE INTO whatsapp_messages (id, dedupe_key, order_id, to_phone, template, lang, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'sending', ?)`,
+    [id, key, orderId, to, template, lang, new Date().toISOString()],
+  );
+  if (!claimed) return null;
+  const result = await send();
+  db.run('UPDATE whatsapp_messages SET status = ?, error = ?, meta_id = ?, sent_at = ? WHERE id = ?',
+    [result.status, result.error || null, result.id || null, new Date().toISOString(), id]);
+  return result;
+}
+
+const orderIdOf = (row) => {
+  try { return JSON.parse(row.data || '{}').orderId || null; } catch { return null; }
+};
+
+/**
+ * Every store notification (new order, problems/complaints and their messages,
+ * deliveries, payouts, ...) also goes to the store's own mobile on WhatsApp:
+ * the store's phone, else its contact number. Once per notification.
+ * Off with WHATSAPP_VENDOR_ALERTS=off, or per message in the dashboard.
+ */
+async function whatsappToVendor(db, vendorId, row) {
+  if (!row || !config.whatsappVendorAlerts || !whatsappWanted(db, 'vendor', row.type)) return null;
+  // A new order has its own message with the PDF and the customer's mobile (whatsappStoreOrder).
+  if (row.type === 'new_order') return null;
+  const vendor = db.get('SELECT phone, contact_number FROM vendors WHERE id = ?', [vendorId]);
+  const to = normalizePhone(vendor?.phone) || normalizePhone(vendor?.contact_number);
+  if (!to) return null;
+  const lang = config.whatsappVendorLang;
+  const title = (lang === 'ar' && row.title_ar) || row.title_en;
+  const body = (lang === 'ar' && row.body_ar) || row.body_en || title;
+  return sendWhatsappOnce(db, {
+    key: `vendor:${row.id}`, orderId: orderIdOf(row), to, template: config.whatsappOrderTemplate, lang,
+    send: () => whatsapp.sendOrderUpdate({ to, lang, title, body }),
+  });
 }
 
 /** The app account that placed an order (by user id, else by email). */
@@ -106,6 +183,118 @@ function customerUserId(db, order) {
   if (!order.customer_email) return null;
   const row = db.get("SELECT id FROM users WHERE lower(email) = lower(?) AND role = 'customer'", [order.customer_email]);
   return row ? row.id : null;
+}
+
+/** The customer's app language: their latest phone, else the gift's, else the default. */
+function customerLang(db, userId, order) {
+  const device = userId ? db.get('SELECT lang FROM device_tokens WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1', [userId]) : null;
+  const lang = device?.lang || order?.gift_lang || config.whatsappDefaultLang;
+  return lang === 'ar' ? 'ar' : 'en';
+}
+
+/**
+ * The customer's WhatsApp number: the mobile on their account, else (for their
+ * own order) the mobile typed at checkout. Guests: the order's mobile.
+ */
+function customerPhone(db, userId, order) {
+  const user = userId ? db.get('SELECT phone FROM users WHERE id = ?', [userId]) : null;
+  const own = !userId || !order || order.user_id === userId || customerUserId(db, order) === userId;
+  return normalizePhone(user?.phone) || (own ? normalizePhone(order?.customer_phone) : null);
+}
+
+/**
+ * The same words as an app notification, sent to the customer's WhatsApp from
+ * the Lavish Look number. Works for guest orders too (no userId: the order's
+ * mobile). Sent once per `key`; does nothing until WhatsApp is set up.
+ */
+async function whatsappToCustomer(db, order, { key, type, title, body, userId }) {
+  if (!config.whatsappOrderUpdates || WHATSAPP_SKIP.has(type) || !whatsappWanted(db, 'customer', type)) return null;
+  const to = customerPhone(db, userId, order);
+  if (!to) return null;
+  const lang = customerLang(db, userId, order);
+  const text = body[lang] || body.en;
+  const words = WITH_COMPLAIN_NOTE.has(type) ? `${text} ${COMPLAIN_IN_APP[lang]}` : text;
+  // 1.44.0: with an order, the message has a "See my order" button that opens the app on it.
+  const withButton = Boolean(order?.id);
+  return sendWhatsappOnce(db, {
+    key, orderId: order?.id || null, to, lang,
+    template: withButton ? config.whatsappOrderStatusTemplate : config.whatsappOrderTemplate,
+    send: () => (withButton
+      ? whatsapp.sendOrderStatus({ to, lang, title: title[lang] || title.en, body: words, orderId: order.id })
+      : whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: words })),
+  });
+}
+
+/** A customer's app notification, also on WhatsApp. */
+async function whatsappForCustomerNotification(db, userId, row) {
+  if (!row) return null;
+  const orderId = orderIdOf(row);
+  const order = orderId ? db.get('SELECT * FROM orders WHERE id = ?', [orderId]) : null;
+  return whatsappToCustomer(db, order, {
+    key: `customer:${row.id}`,
+    type: row.type,
+    userId,
+    title: { en: row.title_en, ar: row.title_ar || row.title_en },
+    body: { en: row.body_en || row.title_en, ar: row.body_ar || row.body_en || row.title_ar || row.title_en },
+  });
+}
+
+/** Guests have no app: their order messages go only to WhatsApp. */
+function whatsappToGuest(db, order, userId, msg) {
+  if (userId) return Promise.resolve(null); // the app notification sends it
+  return whatsappToCustomer(db, order, { ...msg, userId: null }).catch(logError('WhatsApp guest'));
+}
+
+/**
+ * 1.44.0 (owner): a store's new order on WhatsApp: the PDF of its own part,
+ * the customer's name and mobile (to reach them on WhatsApp), the pieces and
+ * its total. Same switch as "New order (to the store)".
+ */
+async function whatsappStoreOrder(db, order, vendorId, mine) {
+  if (!config.whatsappVendorAlerts || !whatsappWanted(db, 'vendor', 'new_order')) return null;
+  const vendor = db.get('SELECT phone, contact_number FROM vendors WHERE id = ?', [vendorId]);
+  const to = normalizePhone(vendor?.phone) || normalizePhone(vendor?.contact_number);
+  if (!to) return null;
+  const lang = config.whatsappVendorLang;
+  const ar = lang === 'ar';
+  let how = {};
+  try { how = (JSON.parse(order.fulfillment || '{}') || {})[vendorId] || {}; } catch { how = {}; }
+  const amount = mine.reduce((s, i) => s + (Number(i.line_total) || 0), 0) + (Number(how.fee) || 0);
+  const items = mine.map((i) => `${Number(i.quantity) || 1} × ${i.product_name || (ar ? 'قطعة' : 'Item')}${[i.size, i.color].filter(Boolean).length ? ` (${[i.size, i.color].filter(Boolean).join(', ')})` : ''}`)
+    .join(ar ? '، ' : ', ');
+  const name = orderInvoice.customerName(db, order) || (ar ? 'عميل' : 'Customer');
+  const giftFor = order.is_gift ? (ar ? ` (هدية لـ ${order.gift_recipient_name || ''})` : ` (gift for ${order.gift_recipient_name || 'someone'})`) : '';
+  const pickup = how.mode === 'pickup' ? (ar ? ' · استلام من المتجر' : ' · pickup') : '';
+  return sendWhatsappOnce(db, {
+    key: `store-order:${order.id}:${vendorId}`, orderId: order.id, to, template: config.whatsappStoreOrderTemplate, lang,
+    send: () => whatsapp.sendStoreOrder({
+      to, lang, ref: `#${shortId(order.id)}`,
+      customer: `${name}${giftFor}`,
+      mobile: normalizePhone(order.customer_phone) || '-',
+      items: `${items}${pickup}`,
+      total: ar ? omrAr(amount) : omr(amount),
+      link: orderInvoice.invoiceLink(order.id, vendorId), filename: orderInvoice.invoiceFileName(order.id, vendorId),
+    }),
+  });
+}
+
+/**
+ * 1.44.0: the invoice PDF on WhatsApp once an order is paid (buyer only,
+ * gifts too). Off with WHATSAPP_INVOICES=off.
+ */
+async function whatsappInvoice(db, order, userId) {
+  if (!whatsapp.enabled() || !config.whatsappInvoices || order.payment_status !== 'paid') return null;
+  const to = customerPhone(db, userId, order);
+  if (!to) return null;
+  const lang = customerLang(db, userId, order);
+  const total = lang === 'ar' ? omrAr(order.total) : omr(order.total);
+  return sendWhatsappOnce(db, {
+    key: `invoice:${order.id}`, orderId: order.id, to, template: config.whatsappInvoiceTemplate, lang,
+    send: () => whatsapp.sendInvoice({
+      to, lang, ref: `#${shortId(order.id)}`, total,
+      link: orderInvoice.invoiceLink(order.id), filename: orderInvoice.invoiceFileName(order.id),
+    }),
+  });
 }
 
 function orderItemsWithNames(db, orderId) {
@@ -138,6 +327,8 @@ async function orderPaid(db, orderId) {
       data: { orderId: order.id },
     });
   }
+  await whatsappToGuest(db, order, userId, { key: `order-placed:${order.id}`, type: 'order_placed', ...placed });
+  await whatsappInvoice(db, order, userId).catch(logError('WhatsApp invoice'));
 
   create(db, {
     audience: 'admin', type: 'new_order', dedupeKey: `new-order:${order.id}:admin`,
@@ -185,6 +376,7 @@ async function tellStores(db, order, items) {
         data: { orderId: order.id },
       });
     }
+    whatsappStoreOrder(db, order, vId, mine).catch(logError('WhatsApp store order'));
   });
 
   // Customers get no email (owner, 2026-12-12): only the phone app.
@@ -325,8 +517,11 @@ async function giftPaid(db, order) {
   db.run('UPDATE orders SET gift_whatsapp_status = ? WHERE id = ?', [result.status, order.id]);
 
   const buyerId = customerUserId(db, order);
-  if (!buyerId) return;
   const sent = result.status === 'sent';
+  if (sent) {
+    await whatsappToGuest(db, order, buyerId, { key: `gift-sent:${order.id}`, type: 'gift_sent', ...texts.render(db, 'gift_sent', { name }) });
+  }
+  if (!buyerId) return;
   if (!texts.isOn(db, sent ? 'gift_sent' : 'gift_share', 'app')) return;
   create(db, {
     audience: 'customer', userId: buyerId, type: 'gift_sent', dedupeKey: `gift-sent:${order.id}`,
@@ -351,8 +546,9 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
     en: { order: `#${ref}`, store, from_store: store ? ` from ${store}` : '' },
     ar: { order: `#${ref}`, store, from_store: store ? ` من ${store}` : '' },
   });
+  const extra = note ? ` (${note})` : '';
+  const step = { title: msg.title, body: { en: msg.body.en + extra, ar: msg.body.ar + extra } };
   if (userId && texts.isOn(db, `order_${status}`, 'app')) {
-    const extra = note ? ` (${note})` : '';
     create(db, {
       audience: 'customer', userId, type: `order_${status}`,
       title: msg.title,
@@ -360,6 +556,7 @@ async function orderStepChanged(db, { order, vendorId, status, note }) {
       data: { orderId: order.id, status, vendorId: vendorId || null },
     });
   }
+  await whatsappToGuest(db, order, userId, { key: `order-${status}:${order.id}:${vendorId || 'all'}`, type: `order_${status}`, ...step });
   // No email to the customer (owner, 2026-12-12): the phone app only.
 }
 
@@ -380,7 +577,7 @@ async function deliveryStep(db, { order, shipment, step, linesChanged, who }) {
   const store = vendorCount > 1 ? (db.get('SELECT name FROM vendors WHERE id = ?', [shipment.vendor_id])?.name || '') : '';
   const userId = customerUserId(db, order);
   const key = step === 'on_the_way' ? 'delivery_on_way' : step === 'failed' ? 'delivery_failed' : null;
-  if (key && userId && texts.isOn(db, key, 'app')) {
+  if (key && (!userId || texts.isOn(db, key, 'app'))) {
     const reason = (shipment.fail_reason || 'other').split(':')[0];
     const vals = (lang) => ({
       order: `#${ref}`,
@@ -391,10 +588,14 @@ async function deliveryStep(db, { order, shipment, step, linesChanged, who }) {
       reason: reasonLabel(reason, lang),
     });
     const msg = texts.render(db, key, { en: vals('en'), ar: vals('ar') });
-    create(db, {
-      audience: 'customer', userId, type: key, title: msg.title, body: msg.body,
-      data: { orderId: order.id, vendorId: shipment.vendor_id, shipmentId: shipment.id, status: step },
-    });
+    if (userId) {
+      create(db, {
+        audience: 'customer', userId, type: key, title: msg.title, body: msg.body,
+        data: { orderId: order.id, vendorId: shipment.vendor_id, shipmentId: shipment.id, status: step },
+      });
+    } else {
+      await whatsappToGuest(db, order, null, { key: `${key}:${shipment.id}:${shipment.updated_at || Date.now()}`, type: key, ...msg });
+    }
   }
   if (who === 'driver' && ['picked_up', 'delivered', 'failed'].includes(step) && texts.isOn(db, 'store_delivery_update', 'app')) {
     const note = step === 'failed'
@@ -522,7 +723,7 @@ async function payoutPaid(db, payout) {
  * Admin message to many people at once (1.19.0): all customers (phone app
  * list + push), all stores (dashboard bell) or everyone. Returns the counts.
  */
-async function broadcast(db, { to, title, body, link = '' }) {
+async function broadcast(db, { to, title, body, link = '', viaWhatsapp = false }) {
   const id = uuid();
   const now = new Date().toISOString();
   const data = JSON.stringify(link ? { broadcastId: id, link } : { broadcastId: id });
@@ -559,7 +760,89 @@ async function broadcast(db, { to, title, body, link = '' }) {
       }
     }
   }
-  return { customers: customers.length, stores: stores.length, phones };
+  // 1.44.0: also on WhatsApp from the Lavish Look number (Marketing template).
+  const wa = viaWhatsapp && whatsapp.enabled() ? broadcastWhatsapp(db, id, { customers, stores, title, body }) : 0;
+  return { broadcastId: id, customers: customers.length, stores: stores.length, phones, ...(viaWhatsapp ? { whatsapp: wa } : {}) };
+}
+
+/** Who "Send to many" reaches on WhatsApp: customers with a mobile, stores with a phone. */
+function broadcastPhones(db, { customers = [], stores = [] }) {
+  const seen = new Set();
+  const out = [];
+  customers.forEach((uid) => {
+    const to = normalizePhone(db.get('SELECT phone FROM users WHERE id = ?', [uid])?.phone);
+    if (to && !seen.has(to)) { seen.add(to); out.push({ to, lang: customerLang(db, uid, null) }); }
+  });
+  stores.forEach((vid) => {
+    const v = db.get('SELECT phone, contact_number FROM vendors WHERE id = ?', [vid]);
+    const to = normalizePhone(v?.phone) || normalizePhone(v?.contact_number);
+    if (to && !seen.has(to)) { seen.add(to); out.push({ to, lang: config.whatsappVendorLang }); }
+  });
+  return out;
+}
+
+/**
+ * The admin's message on WhatsApp: every number is put in a queue (saved in
+ * the database, so a restart loses nothing) and `runWhatsappQueue` sends them
+ * at a steady pace within Meta's daily limit. Returns how many are queued.
+ */
+function broadcastWhatsapp(db, id, { customers, stores, title, body }) {
+  const list = broadcastPhones(db, { customers, stores });
+  const now = new Date().toISOString();
+  db.transaction((exec) => {
+    list.forEach(({ to, lang }) => exec(
+      `INSERT OR IGNORE INTO whatsapp_messages (id, dedupe_key, to_phone, template, lang, status, payload, broadcast_id, created_at)
+       VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
+      [uuid(), `broadcast:${id}:${to}`, to, config.whatsappAnnouncementTemplate, lang,
+        JSON.stringify({ title: (lang === 'ar' && title.ar) || title.en, body: (lang === 'ar' && body.ar) || body.en || title.en }), id, now],
+    ));
+  });
+  setImmediate(() => runWhatsappQueue(db).catch(logError('WhatsApp queue')));
+  return list.length;
+}
+
+/** Different people we started a WhatsApp chat with in the last 24 hours. */
+function whatsappPeopleToday(db, now = new Date()) {
+  const since = new Date(now.getTime() - 24 * 3600000).toISOString();
+  return db.get("SELECT COUNT(DISTINCT to_phone) AS n FROM whatsapp_messages WHERE status = 'sent' AND sent_at > ?", [since])?.n || 0;
+}
+
+let queueRunning = false;
+/**
+ * Sends queued "Send to many" messages, about 5 a second, and never more than
+ * the daily limit of different people (orders and gifts count too and always
+ * go first). What is left waits for the next run (every minute). Server load
+ * is tiny: one small web request per message.
+ */
+async function runWhatsappQueue(db, { now = new Date(), pauseMs = 200 } = {}) {
+  if (queueRunning || !whatsapp.enabled()) return 0;
+  queueRunning = true;
+  let sent = 0;
+  try {
+    const room = Math.max(0, config.whatsappDailyLimit - whatsappPeopleToday(db, now));
+    if (!room) return 0;
+    const rows = db.all("SELECT * FROM whatsapp_messages WHERE status = 'queued' ORDER BY created_at LIMIT ?", [Math.min(room, 600)]);
+    for (const row of rows) {
+      let p = {};
+      try { p = JSON.parse(row.payload || '{}'); } catch { p = {}; }
+      db.run("UPDATE whatsapp_messages SET status = 'sending' WHERE id = ? AND status = 'queued'", [row.id]);
+      const result = await whatsapp.sendAnnouncement({ to: row.to_phone, lang: row.lang, title: p.title, body: p.body });
+      db.run('UPDATE whatsapp_messages SET status = ?, error = ?, meta_id = ?, sent_at = ? WHERE id = ?',
+        [result.status, result.error || null, result.id || null, new Date().toISOString(), row.id]);
+      sent += 1;
+      if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
+    }
+  } finally {
+    queueRunning = false;
+  }
+  return sent;
+}
+
+/** How a "Send to many" is doing on WhatsApp: sent, waiting, failed. */
+function broadcastProgress(db, broadcastId) {
+  const rows = db.all('SELECT status, COUNT(*) AS n FROM whatsapp_messages WHERE broadcast_id = ? GROUP BY status', [broadcastId]);
+  const by = Object.fromEntries(rows.map((r) => [r.status, r.n]));
+  return { sent: by.sent || 0, waiting: (by.queued || 0) + (by.sending || 0), failed: by.failed || 0 };
 }
 
 /**
@@ -821,6 +1104,13 @@ module.exports = {
   giftPaid,
   catchUpGifts,
   customersWithPhone,
+  whatsappToCustomer,
+  whatsappInvoice,
+  whatsappStoreOrder,
+  broadcastPhones,
+  broadcastProgress,
+  runWhatsappQueue,
+  whatsappToVendor,
   orderStepChanged,
   deliveryStep,
   payoutReminders,

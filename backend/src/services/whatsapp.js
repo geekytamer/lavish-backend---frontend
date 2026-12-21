@@ -11,7 +11,23 @@
 //   or the full link as body {{4}} instead of a button           [WHATSAPP_GIFT_LINK=body]
 const config = require('../config');
 
-const enabled = () => Boolean(config.whatsappToken && config.whatsappPhoneNumberId);
+// Two ways to reach WhatsApp, same message format (Cloud API):
+//   meta       straight to Meta: WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID
+//   360dialog  through the partner 360dialog (needed to keep the number in the
+//              WhatsApp Business app on the phone, "coexistence"): WHATSAPP_TOKEN
+//              is the 360dialog API key; no phone number ID needed.
+const via360 = () => config.whatsappProvider === '360dialog';
+const enabled = () => Boolean(config.whatsappToken && (via360() || config.whatsappPhoneNumberId));
+
+function endpoint() {
+  if (via360()) {
+    return { url: `${config.whatsapp360Url}/messages`, auth: { 'D360-API-KEY': config.whatsappToken } };
+  }
+  return {
+    url: `https://graph.facebook.com/${config.whatsappApiVersion}/${config.whatsappPhoneNumberId}/messages`,
+    auth: { Authorization: `Bearer ${config.whatsappToken}` },
+  };
+}
 
 // Template values may not contain new lines, tabs or more than 4 spaces in a
 // row, and may not be empty.
@@ -52,32 +68,143 @@ function giftTemplatePayload({ to, lang, recipientName, senderName, message, tok
 }
 
 /**
- * Tell a gift's recipient on WhatsApp. Never throws.
- * Returns { status: 'sent' | 'off' | 'failed', id?, error? }.
+ * Order update template (1.18.0), the same words as the app notification:
+ *   body {{1}} title (e.g. "Your order is on its way"), {{2}} the message.
  */
-async function sendGift(gift) {
+function orderUpdatePayload({ to, lang, title, body }) {
+  const ar = lang === 'ar';
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: String(to).replace(/\D/g, ''),
+    type: 'template',
+    template: {
+      name: config.whatsappOrderTemplate,
+      language: { code: ar ? config.whatsappLangAr : config.whatsappLangEn },
+      components: [{
+        type: 'body',
+        parameters: [param(title, ar ? 'تحديث طلبك' : 'Order update', 100), param(body, ar ? 'تحديث على طلبك' : 'Your order was updated', 600)],
+      }],
+    },
+  };
+}
+
+/** Send a template message. Never throws. Returns { status: 'sent' | 'off' | 'failed', id?, error? }. */
+async function send(payload, what) {
   if (!enabled()) return { status: 'off' };
   try {
+    const { url, auth } = endpoint();
     const res = await fetch(
-      `https://graph.facebook.com/${config.whatsappApiVersion}/${config.whatsappPhoneNumberId}/messages`,
+      url,
       {
         method: 'POST',
-        headers: { Authorization: `Bearer ${config.whatsappToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(giftTemplatePayload(gift)),
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(15000),
       },
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const error = data?.error?.message || `HTTP ${res.status}`;
-      console.error('[whatsapp] gift message failed:', error);
+      console.error(`[whatsapp] ${what} message failed:`, error);
       return { status: 'failed', error: String(error).slice(0, 200) };
     }
     return { status: 'sent', id: data?.messages?.[0]?.id || null };
   } catch (e) {
-    console.error('[whatsapp] gift message failed:', e.message);
+    console.error(`[whatsapp] ${what} message failed:`, e.message);
     return { status: 'failed', error: String(e.message).slice(0, 200) };
   }
 }
 
-module.exports = { enabled, sendGift, giftTemplatePayload };
+/** Tell a gift's recipient on WhatsApp. Never throws. */
+const sendGift = (gift) => send(giftTemplatePayload(gift), 'gift');
+
+/**
+ * Customer order message with a button (1.44.0): same body as the update
+ * template ({{1}} title, {{2}} text) and a URL button
+ * https://api.lavishlook.app/open/order/{{1}} that opens the app on the order.
+ */
+function orderStatusPayload({ to, lang, title, body, orderId }) {
+  const p = orderUpdatePayload({ to, lang, title, body });
+  p.template.name = config.whatsappOrderStatusTemplate;
+  p.template.components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(orderId) }] });
+  return p;
+}
+
+/** Admin message to many (1.44.0, Marketing template): {{1}} title, {{2}} text. */
+function announcementPayload({ to, lang, title, body }) {
+  const p = orderUpdatePayload({ to, lang, title, body });
+  p.template.name = config.whatsappAnnouncementTemplate;
+  return p;
+}
+
+const sendOrderStatus = (msg) => send(orderStatusPayload(msg), 'order status');
+const sendAnnouncement = (msg) => send(announcementPayload(msg), 'announcement');
+
+/** Send an order update (same text as the app notification) to a customer. Never throws. */
+const sendOrderUpdate = (msg) => send(orderUpdatePayload(msg), 'order update');
+
+/**
+ * Invoice template (1.44.0): a PDF document header with the order's invoice,
+ *   body {{1}} the order number (e.g. "#A1B2C3D4"), {{2}} the total (e.g. "12.500 OMR").
+ */
+function invoicePayload({ to, lang, ref, total, link, filename }) {
+  const ar = lang === 'ar';
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: String(to).replace(/\D/g, ''),
+    type: 'template',
+    template: {
+      name: config.whatsappInvoiceTemplate,
+      language: { code: ar ? config.whatsappLangAr : config.whatsappLangEn },
+      components: [
+        { type: 'header', parameters: [{ type: 'document', document: { link, filename } }] },
+        { type: 'body', parameters: [param(ref, '#', 20), param(total, ar ? 'طلبك' : 'your order', 40)] },
+      ],
+    },
+  };
+}
+
+/**
+ * Store's new order (1.44.0): a PDF of its part (document header), and
+ *   body {{1}} order number, {{2}} customer name, {{3}} customer mobile,
+ *        {{4}} the pieces, {{5}} the store's total.
+ */
+function storeOrderPayload({ to, lang, ref, customer, mobile, items, total, link, filename }) {
+  const ar = lang === 'ar';
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: String(to).replace(/\D/g, ''),
+    type: 'template',
+    template: {
+      name: config.whatsappStoreOrderTemplate,
+      language: { code: ar ? config.whatsappLangAr : config.whatsappLangEn },
+      components: [
+        { type: 'header', parameters: [{ type: 'document', document: { link, filename } }] },
+        {
+          type: 'body',
+          parameters: [
+            param(ref, '#', 20),
+            param(customer, ar ? 'عميل' : 'Customer', 60),
+            param(mobile, '-', 30),
+            param(items, ar ? 'انظر الملف' : 'see the file', 300),
+            param(total, '-', 40),
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/** Send a store its new order with the PDF. Never throws. */
+const sendStoreOrder = (msg) => send(storeOrderPayload(msg), 'store order');
+
+/** Send the customer's invoice PDF. Never throws. */
+const sendInvoice = (msg) => send(invoicePayload(msg), 'invoice');
+
+module.exports = {
+  enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, sendStoreOrder, sendOrderStatus, sendAnnouncement,
+  giftTemplatePayload, orderUpdatePayload, invoicePayload, storeOrderPayload, orderStatusPayload, announcementPayload,
+};

@@ -41,7 +41,10 @@ const config = {
   // buyer can still share the gift link from the app. See docs/WHATSAPP_GIFTS.md.
   whatsappToken: process.env.WHATSAPP_TOKEN || "",
   whatsappPhoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
-  whatsappApiVersion: process.env.WHATSAPP_API_VERSION || "v21.0",
+  whatsappApiVersion: process.env.WHATSAPP_API_VERSION || "v24.0",
+  // "meta" (default) or "360dialog" (partner, keeps the number in the phone app too).
+  whatsappProvider: (process.env.WHATSAPP_PROVIDER || "meta").toLowerCase(),
+  whatsapp360Url: (process.env.WHATSAPP_360_URL || "https://waba-v2.360dialog.io").replace(/\/+$/, ""),
   whatsappGiftTemplate: process.env.WHATSAPP_GIFT_TEMPLATE || "lavish_gift",
   whatsappLangEn: process.env.WHATSAPP_GIFT_LANG_EN || "en",
   whatsappLangAr: process.env.WHATSAPP_GIFT_LANG_AR || "ar",
@@ -52,6 +55,29 @@ const config = {
   // 1.34.0: site that serves the driver's /d/<code> delivery pages. Defaults
   // to GIFT_LINK_BASE, then PUBLIC_URL, then the API host.
   deliveryLinkBase: process.env.DELIVERY_LINK_BASE || "",
+  // Order updates on WhatsApp (1.18.0): the same order messages the app shows
+  // (placed, preparing, on its way, delivered, cancelled, gift sent) also go to
+  // the customer's WhatsApp number. Needs WHATSAPP_TOKEN too. "off" turns it off.
+  whatsappOrderUpdates: (process.env.WHATSAPP_ORDER_UPDATES || "on").toLowerCase() !== "off",
+  // Store alerts (1.18.0): every store notification also goes to the store's phone.
+  whatsappVendorAlerts: (process.env.WHATSAPP_VENDOR_ALERTS || "on").toLowerCase() !== "off",
+  whatsappVendorLang: (process.env.WHATSAPP_VENDOR_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
+  whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_order_update",
+  // 1.44.0: the customer's invoice PDF on WhatsApp once an order is paid.
+  whatsappInvoices: (process.env.WHATSAPP_INVOICES || "on").toLowerCase() !== "off",
+  whatsappInvoiceTemplate: process.env.WHATSAPP_INVOICE_TEMPLATE || "lavish_order_invoice",
+  // 1.44.0: a store's new order: its own PDF + the customer's name and mobile.
+  whatsappStoreOrderTemplate: process.env.WHATSAPP_STORE_ORDER_TEMPLATE || "lavish_store_order",
+  // 1.44.0: customer order messages with a "See my order" button (opens the app on the order).
+  whatsappOrderStatusTemplate: process.env.WHATSAPP_ORDER_STATUS_TEMPLATE || "lavish_order_status",
+  // 1.44.0: admin "Send to many" on WhatsApp (a Marketing template).
+  whatsappAnnouncementTemplate: process.env.WHATSAPP_ANNOUNCEMENT_TEMPLATE || "lavish_announcement",
+  // Meta lets a number start chats with this many different people a day
+  // (250 until the business is verified, then 1,000, 10,000, ...). "Send to many"
+  // stays under it; the rest goes the next day. Raise it when Meta raises yours.
+  whatsappDailyLimit: Number(process.env.WHATSAPP_DAILY_LIMIT || 250),
+  // Language for WhatsApp when we don't know the customer's app language.
+  whatsappDefaultLang: (process.env.WHATSAPP_DEFAULT_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   // Payout reminders are checked on this interval (minutes). 0 = off.
   // 1.21.0: followers hear about new products once the store has stopped
   // adding for FOLLOW_ALERT_WAIT_MINUTES, and at most once every FOLLOW_ALERT_GAP_HOURS.

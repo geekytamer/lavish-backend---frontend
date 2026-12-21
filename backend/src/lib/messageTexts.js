@@ -19,8 +19,12 @@ const MAX_BODY = 400;
 
 const FROM_STORE = '{from_store}';
 
-// WhatsApp is off until the owner turns it on (owner, 2026-12-12).
-const WHATSAPP_ON = false;
+// WhatsApp (1.44.0): on once WHATSAPP_TOKEN is in the server .env (owner,
+// 2026-12-21: "connect my application with the WhatsApp"). Each message can be
+// switched off in the dashboard "Messages" (stored as waOff). Messages with
+// `waOffByDefault` (advert-like ones) only go when the admin switches them on.
+// WhatsApp sends the phone app's title and text inside one approved template.
+const whatsapp = require('../services/whatsapp');
 
 const MESSAGES = [
   {
@@ -139,6 +143,8 @@ const MESSAGES = [
     // 1.21.0: to customers who follow a store and keep its bell on.
     key: 'store_new_products',
     who: 'customer',
+    // WhatsApp counts "New in" as an advert: off unless the admin turns it on.
+    waOffByDefault: true,
     vars: ['store', 'count', 'products'],
     title: { en: '{store} · New in', ar: '{store} · وصل حديثًا' },
     body: {
@@ -291,6 +297,8 @@ function cleanCustom(input) {
     // "Send" switches: stored only when switched off.
     if (t.appOff === true) entry.appOff = true;
     if (t.emailOff === true && BY_KEY[key].email) entry.emailOff = true;
+    if (t.waOff === true && !BY_KEY[key].waOffByDefault) entry.waOff = true;
+    if (t.waOn === true && BY_KEY[key].waOffByDefault) entry.waOn = true;
     if (Object.keys(entry).length) out[key] = entry;
   });
   return out;
@@ -351,10 +359,15 @@ function renderEmail(db, key, values = {}) {
 function isOn(db, key, channel) {
   const msg = BY_KEY[key];
   if (!msg) return false;
-  if (channel === 'whatsapp') return WHATSAPP_ON;
   const c = loadCustom(db)[key] || {};
+  if (channel === 'whatsapp') return whatsappWanted(msg, c) && whatsapp.enabled();
   if (channel === 'email') return Boolean(msg.email) && !c.emailOff;
   return !c.appOff;
+}
+
+/** The admin's WhatsApp switch for a message (ignores whether WhatsApp is set up). */
+function whatsappWanted(msg, c) {
+  return msg.waOffByDefault ? c.waOn === true : !c.waOff;
 }
 
 /** For the dashboard: every message with its defaults, channels and the admin's text. */
@@ -364,7 +377,9 @@ function listForAdmin(db) {
     key: m.key,
     who: m.who,
     vars: m.vars,
-    channels: { app: true, email: Boolean(m.email), whatsapp: m.who === 'customer' },
+    channels: { app: true, email: Boolean(m.email), whatsapp: true },
+    whatsappOn: whatsappWanted(m, custom[m.key] || {}),
+    waOffByDefault: Boolean(m.waOffByDefault),
     defaults: {
       titleEn: m.title.en, titleAr: m.title.ar, bodyEn: m.body.en, bodyAr: m.body.ar,
       ...(m.email ? {
@@ -379,4 +394,4 @@ function listForAdmin(db) {
   }));
 }
 
-module.exports = { MESSAGES, WHATSAPP_ON, render, renderEmail, isOn, fill, listForAdmin, saveCustom, cleanCustom };
+module.exports = { MESSAGES, render, renderEmail, isOn, fill, listForAdmin, saveCustom, cleanCustom };

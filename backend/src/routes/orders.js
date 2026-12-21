@@ -16,6 +16,7 @@ const fees = require('../lib/fees');
 const subs = require('../lib/subscriptions');
 const loyalty = require('../lib/loyalty');
 const problems = require('../lib/problems');
+const orderInvoice = require('../lib/orderInvoice');
 
 const router = express.Router();
 
@@ -496,6 +497,32 @@ function timeline(db, orderId, forVendorId) {
 // Full order for admins, the customer who placed it, or (their lines only) a
 // vendor in it. Anyone else holding the order id (e.g. a guest returning from
 // payment) only gets the payment/fulfilment status.
+/**
+ * 1.44.0: the customer's invoice as a PDF. Opened by the customer (signed in),
+ * an admin, or anyone with the secret `key` from the WhatsApp message.
+ * Only for paid orders.
+ */
+router.get('/:id/invoice.pdf', optionalAuth, v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
+  // A store's copy (?store=<vendorId>): its own key, or the store signed in.
+  const store = req.query.store ? String(req.query.store) : null;
+  const storeSignedIn = store && req.user?.role === 'vendor' && req.user.vendorId === store;
+  const allowed = order && (store
+    ? (isAdmin(req) || storeSignedIn || orderInvoice.keyMatches(order.id, req.query.key, store))
+    : (isAdmin(req) || ownsOrder(req.user, order) || orderInvoice.keyMatches(order.id, req.query.key)));
+  if (!allowed) return res.status(404).json({ error: 'Not found' });
+  if (store && !db.get('SELECT 1 FROM order_items WHERE order_id = ? AND vendor_id = ?', [order.id, store])) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (order.payment_status !== 'paid') return res.status(409).json({ error: 'The order is not paid yet', code: 'INVOICE_NOT_PAID' });
+  const pdf = await orderInvoice.buildOrderInvoice(db, order, { vendorId: store });
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `inline; filename="${orderInvoice.invoiceFileName(order.id, store)}"`);
+  res.set('Cache-Control', 'private, max-age=300');
+  return res.send(pdf);
+}));
+
 router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const orderRow = db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);

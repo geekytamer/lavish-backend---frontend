@@ -5,6 +5,8 @@ const { getSetting, setSetting, defaultCommissionRate } = require('../lib/settin
 const notify = require('../services/notify');
 const v = require('../lib/validate');
 const messageTexts = require('../lib/messageTexts');
+const whatsappService = require('../services/whatsapp');
+const config = require('../config');
 const plans = require('../lib/plans');
 const prices = require('../lib/prices');
 const expenses = require('../lib/expenses');
@@ -134,7 +136,7 @@ router.put('/prices', v.handle(async (req, res) => {
 // Message texts (1.17.0): the words of the notifications, phone pushes and
 // customer emails, in English and Arabic. Empty = our default text.
 router.get('/messages', v.handle(async (req, res) => {
-  res.json({ messages: messageTexts.listForAdmin(req.app.locals.db) });
+  res.json({ messages: messageTexts.listForAdmin(req.app.locals.db), whatsappReady: whatsappService.enabled() });
 }));
 
 router.put('/messages', v.handle(async (req, res) => {
@@ -144,7 +146,7 @@ router.put('/messages', v.handle(async (req, res) => {
     throw new v.ValidationError('texts', 'texts must be an object');
   }
   messageTexts.saveCustom(db, input);
-  res.json({ messages: messageTexts.listForAdmin(db) });
+  res.json({ messages: messageTexts.listForAdmin(db), whatsappReady: whatsappService.enabled() });
 }));
 
 // Send one message to many people (1.19.0): all customers (phone app),
@@ -163,6 +165,7 @@ router.post('/broadcast', v.handle(async (req, res) => {
     title: { en: titleEn, ar: v.text('titleAr', body.titleAr, 80) || '' },
     body: { en: v.text('bodyEn', body.bodyEn, 300) || '', ar: v.text('bodyAr', body.bodyAr, 300) || '' },
     link,
+    viaWhatsapp: body.whatsapp === true,
   };
   const result = await notify.broadcast(db, msg);
   let log = [];
@@ -172,7 +175,7 @@ router.post('/broadcast', v.handle(async (req, res) => {
   // the admin can send any past message again from "Sent before".
   const resendOf = v.text('resendOf', body.resendOf, 40) || '';
   const entry = {
-    at: new Date().toISOString(), to: msg.to, titleEn, titleAr: msg.title.ar, bodyEn: msg.body.en, bodyAr: msg.body.ar, link,
+    at: new Date().toISOString(), to: msg.to, ...(msg.viaWhatsapp ? { viaWhatsapp: true } : {}), titleEn, titleAr: msg.title.ar, bodyEn: msg.body.en, bodyAr: msg.body.ar, link,
     ...(resendOf ? { resendOf } : {}), ...result,
   };
   setSetting(db, 'broadcast_log', JSON.stringify([entry, ...log].slice(0, 20)));
@@ -185,12 +188,22 @@ router.get('/broadcast', v.handle(async (req, res) => {
   try { log = JSON.parse(getSetting(db, 'broadcast_log', '[]')); } catch (e) { log = []; }
   const count = (sql) => db.get(sql)?.n || 0;
   res.json({
-    sent: Array.isArray(log) ? log : [],
+    // 1.44.0: WhatsApp progress of each send (sent, waiting for tomorrow's limit, failed).
+    sent: (Array.isArray(log) ? log : []).map((s) => (s.viaWhatsapp && s.broadcastId ? { ...s, whatsappProgress: notify.broadcastProgress(db, s.broadcastId) } : s)),
     reach: {
       customers: count("SELECT COUNT(*) AS n FROM users WHERE role = 'customer' AND COALESCE(status, 'active') != 'disabled' AND email NOT LIKE '%@demo.lavishlook.app'"),
       stores: count("SELECT COUNT(*) AS n FROM vendors WHERE (status IS NULL OR status = 'active') AND id NOT LIKE 'v-demo-%'"),
       phones: count("SELECT COUNT(*) AS n FROM device_tokens"),
+      // 1.44.0: how many WhatsApp numbers "Send to many" would reach.
+      whatsappCustomers: notify.broadcastPhones(db, {
+        customers: db.all("SELECT id FROM users WHERE role = 'customer' AND COALESCE(status, 'active') != 'disabled' AND email NOT LIKE '%@demo.lavishlook.app'").map((r) => r.id),
+      }).length,
+      whatsappStores: notify.broadcastPhones(db, {
+        stores: db.all("SELECT id FROM vendors WHERE (status IS NULL OR status = 'active') AND id NOT LIKE 'v-demo-%'").map((r) => r.id),
+      }).length,
     },
+    whatsappReady: whatsappService.enabled(),
+    whatsappDailyLimit: config.whatsappDailyLimit,
   });
 }));
 

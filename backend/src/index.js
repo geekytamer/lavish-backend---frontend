@@ -148,6 +148,10 @@ function createApp() {
   app.get('/open/product/:id', (req, res) => {
     openInAppPage(res, `lavish://product/${encodeURIComponent(req.params.id)}`, 'product');
   });
+  // 1.44.0: "See my order" button in the customer's WhatsApp order messages.
+  app.get('/open/order/:id', (req, res) => {
+    openInAppPage(res, `lavish://order/${encodeURIComponent(req.params.id)}`, 'order');
+  });
 
   // Gift page linked from the recipient's WhatsApp message.
   app.get('/gift/:token', (req, res) => {
@@ -273,6 +277,8 @@ async function start() {
   // 1.37.0: problems the customer left alone after the store answered close by themselves.
   const closeProblems = () => { try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); } };
   setInterval(closeProblems, 60 * 60000).unref();
+  // 1.44.0: "Send to many" on WhatsApp goes out from its queue, within Meta's daily limit.
+  setInterval(() => notify.runWhatsappQueue(db).catch((e) => console.error('WhatsApp queue failed', e?.message || e)), 60000).unref();
   // 1.21.0: tell followers about stores' new products (one alert per batch).
   if (config.followAlertCheckMinutes > 0) {
     const alerts = () => notify.runFollowAlerts(db).catch((e) => console.error('Follow alerts failed', e?.message || e));

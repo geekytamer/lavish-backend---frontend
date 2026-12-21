@@ -1,4 +1,28 @@
-# Gifts on WhatsApp (server 1.10.0)
+# WhatsApp from the Lavish Look number (server 1.10.0 gifts, 1.44.0 everything)
+
+Every message goes from **one number: the Lavish Look WhatsApp number**
+(+968 7752 3523, through 360dialog). Nothing is sent until the server `.env`
+has the WhatsApp key (section 3). The admin can switch any message off in the
+dashboard page **Messages → WhatsApp**.
+
+Kinds of WhatsApp messages:
+
+1. **Gifts** (1.10.0): the person receiving a gift is told (template `lavish_gift`).
+2. **Order updates** (1.18.0): the same messages the app shows the customer
+   (order placed, being prepared, on its way, delivered, cancelled, gift sent)
+   also go to the customer's mobile on the order (template `lavish_order_update`).
+   Guest orders get them too. Turn off with `WHATSAPP_ORDER_UPDATES=off`.
+3. **Store alerts** (1.44.0): every store notification (new order, new problem /
+   complaint and its messages, delivery steps, payouts) also goes to the store's
+   Phone (else Contact number), same template.
+   Turn off with `WHATSAPP_VENDOR_ALERTS=off`; Arabic with `WHATSAPP_VENDOR_LANG=ar`.
+4. **Every other customer notification** (1.44.0): problem answers, refunds,
+   delivery on the way, gift chosen, ... same template, to the mobile on the
+   customer's account (else the order's mobile). "New in" from followed stores
+   is off unless the admin switches it on (WhatsApp counts it as an advert).
+5. **Invoice** (1.44.0): when an order is paid the buyer gets the invoice as a
+   PDF (template `lavish_order_invoice`). Turn off with `WHATSAPP_INVOICES=off`.
+
 
 When a customer sends a gift from the app and the payment goes through, the
 person receiving it gets a WhatsApp message **from the Lavish Look business
@@ -18,8 +42,10 @@ works the same.
    add the **WhatsApp** product.
 3. WhatsApp → **API Setup** → **Add phone number** → add the Lavish Look
    number and verify it by SMS/call.
-   - A number already used in the normal WhatsApp or WhatsApp Business *app*
-     must be removed from that app first (or migrated), it can't be in both.
+   - A number already used in the WhatsApp Business *app* can stay there:
+     choose "Connect your existing WhatsApp Business app" (coexistence) and
+     scan the QR code with the phone. A number in the normal WhatsApp app
+     must be removed from it first.
    - Set the display name "Lavish Look" (Meta reviews it).
 4. Copy the **Phone number ID** (not the phone number itself) →
    `WHATSAPP_PHONE_NUMBER_ID`.
@@ -77,7 +103,144 @@ The message language follows the app language of the buyer at checkout.
 When the buyer leaves the message empty `{{3}}` is "🎁"; when there is no
 sender name it is "someone special" / "شخص يحبك".
 
+## 2a. The order status template with a button (1.44.0)
+
+Same as `lavish_order_update` below (same words, same {{1}} {{2}}), named
+`lavish_order_status`, plus a **Visit website** button, Dynamic URL
+`https://api.lavishlook.app/open/order/{{1}}` (the server fills in the order id),
+text "See my order" / "شاهد طلبي". Last line of the body: "Tap below to see your
+order." / "اضغط بالأسفل لمشاهدة طلبك." Used for every customer message about an order.
+
+## 2e. The announcement template (admin "Send to many", optional)
+
+`lavish_announcement`, category **Marketing**, {{1}} title, {{2}} text. Only
+needed if the admin ticks "Also send on WhatsApp". At most
+`WHATSAPP_DAILY_LIMIT` (default 250) different people a day; the rest waits.
+
+## 2b. The update template (1.18.0, used for everything since 1.44.0)
+
+WhatsApp Manager → **Message templates → Create template**:
+
+- Name: `lavish_order_update` (or set `WHATSAPP_ORDER_TEMPLATE`)
+- Category: **Utility**
+- Languages: English (`en`) and Arabic (`ar`), same name
+- Body variables: `{{1}}` the title (e.g. "Your order is on its way"),
+  `{{2}}` the message (e.g. "Your order #A1B2C3D4 is on its way to you.")
+- No button.
+
+English body:
+
+```
+Lavish Look update: *{{1}}*
+
+{{2}}
+
+Open Lavish Look for details.
+```
+Example values: `{{1}}` = `Your order is on its way`, `{{2}}` = `Your order #A1B2C3D4 is on its way to you.`
+
+Arabic body:
+
+```
+تحديث من لافيش لوك: *{{1}}*
+
+{{2}}
+
+افتح لافيش لوك للتفاصيل.
+```
+
+The same template carries store messages ("New order #A1B2C3D4"), so its words
+stay general.
+
+## 2c. The invoice template (1.44.0)
+
+- Name: `lavish_order_invoice` (or set `WHATSAPP_INVOICE_TEMPLATE`)
+- Category: **Utility**
+- Languages: English (`en`) and Arabic (`ar`)
+- Header: **Document** (upload any sample PDF as the example)
+- Body variables: `{{1}}` the order number (`#A1B2C3D4`), `{{2}}` the total (`OMR 12.500`)
+
+English body:
+
+```
+Thank you for your order {{1}} from Lavish Look. Total paid: {{2}}. Your invoice is attached.
+```
+
+Arabic body:
+
+```
+شكرًا لطلبك {{1}} من لافيش لوك. المبلغ المدفوع: {{2}}. الفاتورة مرفقة.
+```
+
+(Meta refuses a variable at the very end, so the total is in the middle.)
+
+## 2d. The store's new order template (1.44.0)
+
+Each store in an order gets its own message: a PDF of its part, the
+customer's name and mobile (tap the number to chat on WhatsApp), the pieces
+and its total. This replaces the plain "New order" WhatsApp for stores.
+
+- Name: `lavish_store_order` (or set `WHATSAPP_STORE_ORDER_TEMPLATE`)
+- Category: **Utility**, English (`en`) and Arabic (`ar`)
+- Header: **Document**
+- Body: `{{1}}` order number, `{{2}}` customer name (gifts: "(gift for Maryam)"),
+  `{{3}}` customer mobile, `{{4}}` the pieces, `{{5}}` the store's total
+
+English body:
+
+```
+New Lavish Look order {{1}} 🛍️
+
+Customer: {{2}}
+Mobile: {{3}}
+Pieces: {{4}}
+Total: {{5}}
+
+The order details are attached. Open your Lavish Look dashboard to prepare it.
+```
+
+Arabic body:
+
+```
+طلب جديد من لافيش لوك {{1}} 🛍️
+
+العميل: {{2}}
+الجوال: {{3}}
+القطع: {{4}}
+المجموع: {{5}}
+
+تفاصيل الطلب مرفقة. افتح لوحة لافيش لوك لتجهيزه.
+```
+
+The store's PDF is `GET /api/orders/<id>/invoice.pdf?store=<storeId>&key=...`
+(its own key; it never shows other stores or the customer's discount).
+
+The PDF is made by the server (`GET /api/orders/<id>/invoice.pdf?key=...`, the
+key is secret and only in the WhatsApp message). It is in English; Arabic
+product names show as "Item" (the PDF font has no Arabic letters).
+
+
+The language follows the customer's app language (their phone), else the
+gift's language, else `WHATSAPP_DEFAULT_LANG` (default `en`). Every message
+is saved in the `whatsapp_messages` table with `sent` / `failed` and Meta's
+reason, and is sent only once.
+
 ## 3. Turn it on
+
+### Keeping the number in the WhatsApp Business app (coexistence, used by Lavish Look)
+
+Meta only lets one number work in the phone app *and* the API through a Meta
+partner. We use **360dialog**: sign up at <https://hub.360dialog.com>, choose
+"connect your existing WhatsApp Business app", scan the QR code with the phone,
+then create an **API key** for the number in the 360dialog hub. Templates are
+made in the hub or in WhatsApp Manager (same names as above). In `.env`:
+
+```
+WHATSAPP_PROVIDER=360dialog
+WHATSAPP_TOKEN=<the 360dialog API key>
+```
+
+### Straight to Meta (number not in any phone app)
 
 In the server `.env`:
 
@@ -86,6 +249,12 @@ WHATSAPP_TOKEN=EAAG...
 WHATSAPP_PHONE_NUMBER_ID=123456789012345
 # only if different from the defaults:
 # WHATSAPP_GIFT_TEMPLATE=lavish_gift
+# WHATSAPP_ORDER_TEMPLATE=lavish_order_update
+# WHATSAPP_ORDER_TEMPLATE / WHATSAPP_INVOICE_TEMPLATE=lavish_order_invoice
+# WHATSAPP_ORDER_UPDATES=off      (no customer messages except gifts)
+# WHATSAPP_INVOICES=off           (no invoice PDF)
+# WHATSAPP_VENDOR_ALERTS=off      (no store messages)
+# WHATSAPP_DEFAULT_LANG=ar
 # GIFT_LINK_BASE=https://api.lavishlook.app
 ```
 

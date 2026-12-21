@@ -226,6 +226,21 @@ db.run = (sql) => db.exec(sql);
       updated_at TEXT NOT NULL
     );
   `);
+  // WhatsApp messages sent to customers (1.18.0): each one once, with Meta's answer.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS whatsapp_messages (
+      id TEXT PRIMARY KEY,
+      dedupe_key TEXT UNIQUE,
+      order_id TEXT,
+      to_phone TEXT NOT NULL,
+      template TEXT NOT NULL,
+      lang TEXT,
+      status TEXT NOT NULL,
+      error TEXT,
+      meta_id TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
   // Every order step a store (or admin) sets, with its optional note.
   db.run(`
     CREATE TABLE IF NOT EXISTS order_status_history (
@@ -768,6 +783,13 @@ function ensureColumns() {
     "ALTER TABLE vendors ADD COLUMN fees_until TEXT",
     "ALTER TABLE store_payments ADD COLUMN covers_until TEXT",
     "CREATE INDEX IF NOT EXISTS idx_store_payments_status ON store_payments(status, created_at)",
+    // 1.44.0: admin "Send to many" on WhatsApp waits in a queue (status 'queued')
+    // and goes out at a steady pace within Meta's daily limit.
+    "ALTER TABLE whatsapp_messages ADD COLUMN payload TEXT",
+    "ALTER TABLE whatsapp_messages ADD COLUMN broadcast_id TEXT",
+    "ALTER TABLE whatsapp_messages ADD COLUMN sent_at TEXT",
+    "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_status ON whatsapp_messages(status, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_broadcast ON whatsapp_messages(broadcast_id)",
     // 1.45.0: Lavish Look's own running costs and the payments made for them.
     `CREATE TABLE IF NOT EXISTS expenses (
       id TEXT PRIMARY KEY,
