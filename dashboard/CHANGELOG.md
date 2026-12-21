@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.44.0 (2026-12-21)
+Needs backend 1.44.0.
+- **Messages → WhatsApp works** (owner, 2026-12-21). Once the Lavish Look number is connected on the server the tab says "WhatsApp is on". Pick **To customers** or **To stores**, and each message has its own **Send** switch. The words are the phone app words (change them in Phone app); the example shows the WhatsApp message as it arrives. "New products from a store the customer follows" is off until you switch it on.
+- "Who gets what" shows the WhatsApp column, with the new customer invoice (PDF) and store complaints.
+- English and Arabic.
+
 ## 1.42.0 (2026-12-21)
 Needs backend 1.42.0.
 - **The admin menu is in sections** (owner, 2026-12-21). The menu shows 5 sections: Overview, Sales, Stores, App, People, each with its icon and how many pages it has. Tap a section to open its pages under it; tap it again to close. One section is open at a time, and the section of the page you are on opens by itself. The store dashboard menu is unchanged.

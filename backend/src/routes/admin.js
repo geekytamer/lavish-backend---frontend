@@ -5,6 +5,7 @@ const { getSetting, setSetting, defaultCommissionRate } = require('../lib/settin
 const notify = require('../services/notify');
 const v = require('../lib/validate');
 const messageTexts = require('../lib/messageTexts');
+const whatsappService = require('../services/whatsapp');
 const plans = require('../lib/plans');
 const prices = require('../lib/prices');
 
@@ -98,7 +99,7 @@ router.put('/prices', v.handle(async (req, res) => {
 // Message texts (1.17.0): the words of the notifications, phone pushes and
 // customer emails, in English and Arabic. Empty = our default text.
 router.get('/messages', v.handle(async (req, res) => {
-  res.json({ messages: messageTexts.listForAdmin(req.app.locals.db) });
+  res.json({ messages: messageTexts.listForAdmin(req.app.locals.db), whatsappReady: whatsappService.enabled() });
 }));
 
 router.put('/messages', v.handle(async (req, res) => {
@@ -108,7 +109,7 @@ router.put('/messages', v.handle(async (req, res) => {
     throw new v.ValidationError('texts', 'texts must be an object');
   }
   messageTexts.saveCustom(db, input);
-  res.json({ messages: messageTexts.listForAdmin(db) });
+  res.json({ messages: messageTexts.listForAdmin(db), whatsappReady: whatsappService.enabled() });
 }));
 
 // Send one message to many people (1.19.0): all customers (phone app),

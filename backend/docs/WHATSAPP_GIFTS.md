@@ -1,16 +1,27 @@
-# WhatsApp from the Lavish Look number (server 1.10.0 gifts, 1.18.0 order updates)
+# WhatsApp from the Lavish Look number (server 1.10.0 gifts, 1.44.0 everything)
 
-Two kinds of WhatsApp messages, both off until `WHATSAPP_TOKEN` and
-`WHATSAPP_PHONE_NUMBER_ID` are set:
+Every message goes from **one number: the Lavish Look WhatsApp number**
+(+968 7752 3523, through 360dialog). Nothing is sent until the server `.env`
+has the WhatsApp key (section 3). The admin can switch any message off in the
+dashboard page **Messages → WhatsApp**.
+
+Kinds of WhatsApp messages:
 
 1. **Gifts** (1.10.0): the person receiving a gift is told (template `lavish_gift`).
 2. **Order updates** (1.18.0): the same messages the app shows the customer
    (order placed, being prepared, on its way, delivered, cancelled, gift sent)
    also go to the customer's mobile on the order (template `lavish_order_update`).
    Guest orders get them too. Turn off with `WHATSAPP_ORDER_UPDATES=off`.
-3. **Store alerts** (1.18.0): every store notification (new order, payouts)
-   also goes to the store's Phone (else Contact number), same template.
+3. **Store alerts** (1.44.0): every store notification (new order, new problem /
+   complaint and its messages, delivery steps, payouts) also goes to the store's
+   Phone (else Contact number), same template.
    Turn off with `WHATSAPP_VENDOR_ALERTS=off`; Arabic with `WHATSAPP_VENDOR_LANG=ar`.
+4. **Every other customer notification** (1.44.0): problem answers, refunds,
+   delivery on the way, gift chosen, ... same template, to the mobile on the
+   customer's account (else the order's mobile). "New in" from followed stores
+   is off unless the admin switches it on (WhatsApp counts it as an advert).
+5. **Invoice** (1.44.0): when an order is paid the buyer gets the invoice as a
+   PDF (template `lavish_order_invoice`). Turn off with `WHATSAPP_INVOICES=off`.
 
 
 When a customer sends a gift from the app and the payment goes through, the
@@ -92,7 +103,7 @@ The message language follows the app language of the buyer at checkout.
 When the buyer leaves the message empty `{{3}}` is "🎁"; when there is no
 sender name it is "someone special" / "شخص يحبك".
 
-## 2b. The order update template (1.18.0)
+## 2b. The update template (1.18.0, used for everything since 1.44.0)
 
 WhatsApp Manager → **Message templates → Create template**:
 
@@ -106,23 +117,51 @@ WhatsApp Manager → **Message templates → Create template**:
 English body:
 
 ```
-Lavish Look order update: *{{1}}*
+Lavish Look update: *{{1}}*
 
 {{2}}
 
-Open the Lavish Look app to see your order.
+Open Lavish Look for details.
 ```
 Example values: `{{1}}` = `Your order is on its way`, `{{2}}` = `Your order #A1B2C3D4 is on its way to you.`
 
 Arabic body:
 
 ```
-تحديث طلبك من لافيش لوك: *{{1}}*
+تحديث من لافيش لوك: *{{1}}*
 
 {{2}}
 
-افتح تطبيق لافيش لوك لمشاهدة طلبك.
+افتح لافيش لوك للتفاصيل.
 ```
+
+The same template carries store messages ("New order #A1B2C3D4"), so its words
+stay general.
+
+## 2c. The invoice template (1.44.0)
+
+- Name: `lavish_order_invoice` (or set `WHATSAPP_INVOICE_TEMPLATE`)
+- Category: **Utility**
+- Languages: English (`en`) and Arabic (`ar`)
+- Header: **Document** (upload any sample PDF as the example)
+- Body variables: `{{1}}` the order number (`#A1B2C3D4`), `{{2}}` the total (`OMR 12.500`)
+
+English body:
+
+```
+Thank you for your order {{1}} from Lavish Look. Your invoice is attached. Total paid: {{2}}.
+```
+
+Arabic body:
+
+```
+شكرًا لطلبك {{1}} من لافيش لوك. الفاتورة مرفقة. المبلغ المدفوع: {{2}}.
+```
+
+The PDF is made by the server (`GET /api/orders/<id>/invoice.pdf?key=...`, the
+key is secret and only in the WhatsApp message). It is in English; Arabic
+product names show as "Item" (the PDF font has no Arabic letters).
+
 
 The language follows the customer's app language (their phone), else the
 gift's language, else `WHATSAPP_DEFAULT_LANG` (default `en`). Every message
@@ -154,7 +193,10 @@ WHATSAPP_PHONE_NUMBER_ID=123456789012345
 # only if different from the defaults:
 # WHATSAPP_GIFT_TEMPLATE=lavish_gift
 # WHATSAPP_ORDER_TEMPLATE=lavish_order_update
-# WHATSAPP_ORDER_UPDATES=off      (to stop order updates, keep gifts)
+# WHATSAPP_ORDER_TEMPLATE / WHATSAPP_INVOICE_TEMPLATE=lavish_order_invoice
+# WHATSAPP_ORDER_UPDATES=off      (no customer messages except gifts)
+# WHATSAPP_INVOICES=off           (no invoice PDF)
+# WHATSAPP_VENDOR_ALERTS=off      (no store messages)
 # WHATSAPP_DEFAULT_LANG=ar
 # GIFT_LINK_BASE=https://api.lavishlook.app
 ```

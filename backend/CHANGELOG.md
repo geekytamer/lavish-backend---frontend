@@ -2,6 +2,16 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.44.0 — 2026-12-21
+For dashboard 1.44.0. Built on 1.43.0. Brings in the WhatsApp work of PR #19 (was numbered 1.18.0; #17 is replaced too). Adds table `whatsapp_messages`, made automatically at start. No app change; every app version works.
+- **WhatsApp from the Lavish Look number** (owner, 2026-12-21: "the vendor … receives it immediately in his WhatsApp … from my number"). Everything is sent from the one number in the server `.env` (`WHATSAPP_PROVIDER=360dialog`, `WHATSAPP_TOKEN`), so it keeps working in the WhatsApp Business app on the phone (coexistence). Until the key is there nothing is sent and everything works as before.
+- **Stores:** every store notification also goes to the store's Phone (else Contact number) on WhatsApp: new order (after a gift's size/address is in), new problem/complaint and every chat message on it, Lavish's decision, delivery steps from the driver, payouts and package payments.
+- **Customers:** every app notification also goes to WhatsApp (order placed, being prepared, on its way, delivered, cancelled, delivery on the way / couldn't deliver, gift sent / chosen / address added, problem answers, refunds, chat messages), to the mobile on the account (else the mobile typed at checkout). Guests (no app account) get the order messages on the order's mobile. The gift receiver still gets the gift template (`lavish_gift`), never the buyer's messages. "New in" from followed stores is off on WhatsApp unless the admin turns it on.
+- **Invoice:** when an order is paid the buyer gets the invoice as a PDF on WhatsApp (template `lavish_order_invoice`). New `GET /orders/:id/invoice.pdf`: the customer (signed in), an admin, or anyone with the secret `key` from the WhatsApp message. English PDF; Arabic product names show as "Item".
+- **Dashboard switches:** `GET/PUT /admin/messages` send `whatsappReady` and, per message, `whatsappOn` and `waOffByDefault`; save `waOff: true` to stop a message on WhatsApp (`waOn: true` for "New in"). WhatsApp sends the phone app words inside the approved template `lavish_order_update` ({{1}} title, {{2}} text).
+- Each WhatsApp message is saved once in `whatsapp_messages` with `sent` / `failed` and Meta's reason. A failed send never stops an order.
+- Server must have: the 360dialog API key and the two new templates approved (`lavish_order_update`, `lavish_order_invoice`, English + Arabic; words in `docs/WHATSAPP_GIFTS.md`).
+
 ## 1.43.0 — 2026-12-21
 For app 2.39.0. Built on 1.42.0. No new tables; no dashboard change (dashboard stays 1.42.0).
 - **Only the gift's receiver can finish a gift** (owner, 2026-12-21: the sender opened the link and typed an address). Picking size/colour (`POST /gifts/:token/choose`) and typing the address (`POST /gifts/:token/address`) now need the customer signed in with the mobile the gift was sent to. Otherwise 403 with `code` `GIFT_SIGN_IN` (not signed in), `GIFT_ADD_MOBILE` (account has no mobile) or `GIFT_NOT_RECEIVER` (another mobile, e.g. the sender's).

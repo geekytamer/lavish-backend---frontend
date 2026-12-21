@@ -53,7 +53,7 @@ after(() => {
 test('a paid guest order gets the "Order placed" message on WhatsApp, once', async () => {
   await notify.orderPaid(db, 'order-guest-1');
   await notify.orderPaid(db, 'order-guest-1'); // payment reported twice
-  const mine = sent.filter((m) => m.body.to === '96891234567');
+  const mine = sent.filter((m) => m.body.to === '96891234567' && m.body.template.name === 'lavish_order_update');
   assert.strictEqual(mine.length, 1);
   const msg = mine[0];
   assert.match(msg.url, /\/1234567890\/messages$/);
@@ -72,7 +72,8 @@ test('order steps follow the app language of the customer (Arabic) and each step
   const order = db.get("SELECT * FROM orders WHERE id = 'order-ar-1'");
   await notify.orderStepChanged(db, { order, vendorId: 'v-a', status: 'shipped' });
   await notify.orderStepChanged(db, { order, vendorId: 'v-a', status: 'delivered' });
-  const mine = sent.filter((m) => m.body.to === '96891112222');
+  await new Promise((r) => setTimeout(r, 20));
+  const mine = sent.filter((m) => m.body.to === '96891112222' && m.body.template.name === 'lavish_order_update');
   assert.strictEqual(mine.length, 2);
   assert.strictEqual(mine[0].body.template.language.code, 'ar');
   assert.strictEqual(mine[0].body.template.components[0].parameters[0].text, 'طلبك في الطريق إليك');
@@ -139,4 +140,91 @@ test('stores get their notifications on WhatsApp too (new order), once, on the s
   assert.match(body, /Dress/);
   const row = db.get("SELECT * FROM whatsapp_messages WHERE to_phone = '+96895556666' OR to_phone = '96895556666'");
   assert.ok(row && row.order_id === 'order-vb');
+});
+
+// --- 1.44.0 ------------------------------------------------------------------
+const wait = () => new Promise((r) => setTimeout(r, 20));
+
+test('1.44.0: the paid order\'s invoice PDF goes to the customer on WhatsApp, once', async () => {
+  const inv = sent.filter((m) => m.body.to === '96891234567' && m.body.template.name === 'lavish_order_invoice');
+  assert.strictEqual(inv.length, 1); // orderPaid ran twice in the first test
+  const [header, body] = inv[0].body.template.components;
+  assert.strictEqual(header.type, 'header');
+  const { link, filename } = header.parameters[0].document;
+  assert.match(link, /\/api\/orders\/order-guest-1\/invoice\.pdf\?key=[0-9a-f]{32}$/);
+  assert.strictEqual(filename, 'Lavish-Look-invoice-ORDER-GU.pdf');
+  assert.deepStrictEqual(body.parameters.map((p) => p.text), ['#ORDER-GU', 'OMR 10.500']);
+});
+
+test('1.44.0: the invoice PDF opens with the WhatsApp key, not without it', async () => {
+  const express = require('express');
+  const app = express();
+  app.locals.db = db;
+  app.use('/api/orders', require('../src/routes/orders'));
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}/api/orders/order-guest-1/invoice.pdf`;
+  try {
+    const { invoiceKey } = require('../src/lib/orderInvoice');
+    const ok = await realFetch(`${base}?key=${invoiceKey('order-guest-1')}`);
+    assert.strictEqual(ok.status, 200);
+    assert.strictEqual(ok.headers.get('content-type'), 'application/pdf');
+    const pdf = Buffer.from(await ok.arrayBuffer());
+    assert.strictEqual(pdf.subarray(0, 5).toString(), '%PDF-');
+    assert.strictEqual((await realFetch(`${base}?key=${'0'.repeat(32)}`)).status, 404);
+    assert.strictEqual((await realFetch(base)).status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test('1.44.0: a complaint reaches the store on WhatsApp', async () => {
+  notify.create(db, {
+    audience: 'vendor', vendorId: 'v-b', type: 'problem_new', dedupeKey: 'problem-new:t1',
+    title: { en: 'New problem on order #ABC', ar: 'مشكلة جديدة' }, body: { en: 'Damaged', ar: 'تالف' },
+  });
+  await wait();
+  const msg = sent.filter((m) => m.body.to === '96895556666').pop();
+  assert.strictEqual(msg.body.template.components[0].parameters[0].text, 'New problem on order #ABC');
+});
+
+test('1.44.0: other customer messages (a problem answer) go to the account\'s mobile', async () => {
+  const before = sent.length;
+  notify.create(db, {
+    audience: 'customer', userId: 'u-ar', type: 'problem_answered', dedupeKey: 'problem-answered:t1',
+    title: { en: 'The store answered', ar: 'ردّ المتجر' }, body: { en: 'We will refund', ar: 'سنعيد المبلغ' },
+  });
+  await wait();
+  assert.strictEqual(sent.length, before + 1);
+  assert.strictEqual(sent[sent.length - 1].body.to, '96891112222');
+});
+
+test('1.44.0: a gift receiver is never sent the buyer\'s messages, and gift_received skips WhatsApp', async () => {
+  const now = new Date().toISOString();
+  db.run("INSERT INTO users (id, email, password_hash, role, name, created_at) VALUES ('u-rcv', 'rcv@t.dev', 'x', 'customer', 'Mona', ?)", [now]);
+  const before = sent.length;
+  notify.create(db, {
+    audience: 'customer', userId: 'u-rcv', type: 'gift_chosen', dedupeKey: 'x:1',
+    title: { en: 'Hi' }, body: { en: 'x' }, data: { orderId: 'order-guest-1' },
+  });
+  notify.create(db, {
+    audience: 'customer', userId: 'u-ar', type: 'gift_received', dedupeKey: 'x:2', title: { en: 'A gift' }, body: { en: 'x' },
+  });
+  await wait();
+  assert.strictEqual(sent.length, before); // u-rcv has no mobile; not the buyer's order
+});
+
+test('1.44.0: the admin can switch WhatsApp off per message; "New in" is off unless switched on', async () => {
+  const texts = require('../src/lib/messageTexts');
+  assert.strictEqual(texts.isOn(db, 'order_shipped', 'whatsapp'), true);
+  assert.strictEqual(texts.isOn(db, 'store_new_products', 'whatsapp'), false);
+  texts.saveCustom(db, { store_new_order: { waOff: true }, store_new_products: { waOn: true } });
+  assert.strictEqual(texts.isOn(db, 'store_new_order', 'whatsapp'), false);
+  assert.strictEqual(texts.isOn(db, 'store_new_products', 'whatsapp'), true);
+  const before = sent.length;
+  notify.create(db, {
+    audience: 'vendor', vendorId: 'v-b', type: 'new_order', dedupeKey: 'new-order:t9:v-b', title: { en: 'New order' }, body: { en: 'x' },
+  });
+  await wait();
+  assert.strictEqual(sent.length, before);
+  texts.saveCustom(db, {});
 });

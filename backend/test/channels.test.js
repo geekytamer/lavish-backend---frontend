@@ -94,7 +94,7 @@ test('the "Send" switch stops a message', async () => {
   const mine = (await call('GET', '/notifications', customer)).body.notifications.map((n) => n.type);
   assert.ok(!mine.includes('order_delivered'));
   const list = (await call('GET', '/admin/messages', admin)).body.messages;
-  assert.deepStrictEqual(list.find((m) => m.key === 'store_new_order').channels, { app: true, email: true, whatsapp: false });
+  assert.deepStrictEqual(list.find((m) => m.key === 'store_new_order').channels, { app: true, email: true, whatsapp: true });
   await call('PUT', '/admin/messages', admin, { texts: {} });
 });
 

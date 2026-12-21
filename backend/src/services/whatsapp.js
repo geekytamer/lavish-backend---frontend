@@ -122,4 +122,29 @@ const sendGift = (gift) => send(giftTemplatePayload(gift), 'gift');
 /** Send an order update (same text as the app notification) to a customer. Never throws. */
 const sendOrderUpdate = (msg) => send(orderUpdatePayload(msg), 'order update');
 
-module.exports = { enabled, endpoint, sendGift, sendOrderUpdate, giftTemplatePayload, orderUpdatePayload };
+/**
+ * Invoice template (1.44.0): a PDF document header with the order's invoice,
+ *   body {{1}} the order number (e.g. "#A1B2C3D4"), {{2}} the total (e.g. "12.500 OMR").
+ */
+function invoicePayload({ to, lang, ref, total, link, filename }) {
+  const ar = lang === 'ar';
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: String(to).replace(/\D/g, ''),
+    type: 'template',
+    template: {
+      name: config.whatsappInvoiceTemplate,
+      language: { code: ar ? config.whatsappLangAr : config.whatsappLangEn },
+      components: [
+        { type: 'header', parameters: [{ type: 'document', document: { link, filename } }] },
+        { type: 'body', parameters: [param(ref, '#', 20), param(total, ar ? 'طلبك' : 'your order', 40)] },
+      ],
+    },
+  };
+}
+
+/** Send the customer's invoice PDF. Never throws. */
+const sendInvoice = (msg) => send(invoicePayload(msg), 'invoice');
+
+module.exports = { enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, giftTemplatePayload, orderUpdatePayload, invoicePayload };

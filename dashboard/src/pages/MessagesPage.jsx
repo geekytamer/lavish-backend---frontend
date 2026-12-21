@@ -1,7 +1,8 @@
 // Admin "Messages" (dashboard 1.19.0, server 1.19.0).
 //   Phone app     the words of every notification (phone + app list / bell)
 //   Email         only the 2 store emails: new order, and "we paid you" + PDF invoice
-//   WhatsApp      off for now; the words are kept for Meta's approval later
+//   WhatsApp      (1.44.0) from the Lavish Look number once the server has the
+//                 WhatsApp key; sends the phone app words; a switch per message
 //   Send to many  one message to all customers, all stores or everyone; 5 s to
 //                 cancel before it goes out, and Resend for past ones (1.27.0)
 // Each message has a "Send" switch. An empty field keeps our default words.
@@ -60,7 +61,8 @@ const WORDS = {
 const CHANNEL_FIELDS = {
   app: [['title', t("Title"), false, 120], ['body', t("Text"), true, 400]],
   email: [['emailSubject', t("Subject"), false, 120], ['emailHeading', t("Heading"), false, 120], ['emailBody', t("Text"), true, 800]],
-  whatsapp: [['waBody', t("WhatsApp text"), true, 400]],
+  // 1.44.0: WhatsApp sends the phone app words (one template approved by Meta).
+  whatsapp: [],
 };
 
 function fill(template, lang) {
@@ -97,22 +99,30 @@ function PhonePreview({ title, body, lang }) {
 }
 
 const WHO_ROWS = [
-  [t("Customer: order steps"), '✓', '—'],
-  [t("Customer: gifts"), '✓', '—'],
-  [t("Store: new order"), t("✓ bell"), '✓'],
-  [t("Store: we paid you + PDF invoice"), t("✓ bell"), '✓'],
-  [t("Admin: new orders, stores to pay"), t("✓ bell"), '—'],
+  [t("Customer: order steps"), '✓', '—', '✓'],
+  [t("Customer: invoice (PDF)"), '—', '—', '✓'],
+  [t("Customer: gifts"), '✓', '—', '✓'],
+  [t("Customer: problems"), '✓', '—', '✓'],
+  [t("Store: new order"), t("✓ bell"), '✓', '✓'],
+  [t("Store: problems (complaints)"), t("✓ bell"), '—', '✓'],
+  [t("Store: we paid you + PDF invoice"), t("✓ bell"), '✓', '✓'],
+  [t("Admin: new orders, stores to pay"), t("✓ bell"), '—', '—'],
 ];
 
-function WhoGetsWhat() {
+function WhoGetsWhat({ whatsappReady }) {
   return (
     <div className="card">
       <h3>{t("Who gets what")}</h3>
       <table className="data-table" style={{ marginTop: 8 }}>
         <thead><tr><th>{t("Message")}</th><th>{t("Phone app")}</th><th>{t("Email")}</th><th>WhatsApp</th></tr></thead>
         <tbody>
-          {WHO_ROWS.map(([name, app, mail]) => (
-            <tr key={name}><td>{name}</td><td className="font-bold" style={{ color: '#1a8f4c' }}>{app}</td><td className="font-bold" style={{ color: mail === '—' ? '#bbb' : '#1a8f4c' }}>{mail}</td><td className="muted">{t("off")}</td></tr>
+          {WHO_ROWS.map(([name, app, mail, wa]) => (
+            <tr key={name}>
+              <td>{name}</td>
+              <td className="font-bold" style={{ color: app === '—' ? '#bbb' : '#1a8f4c' }}>{app}</td>
+              <td className="font-bold" style={{ color: mail === '—' ? '#bbb' : '#1a8f4c' }}>{mail}</td>
+              {whatsappReady ? <td className="font-bold" style={{ color: wa === '—' ? '#bbb' : '#1a8f4c' }}>{wa}</td> : <td className="muted">{t("off")}</td>}
+            </tr>
           ))}
         </tbody>
       </table>
@@ -270,8 +280,9 @@ export function MessagesPage() {
   // null = nothing changed yet (show what the server has).
   const [draft, setDraft] = useState(null);
 
-  const query = useQuery({ queryKey: ['admin-messages', api.base], queryFn: () => api.get('/admin/messages').then((d) => d.messages || []) });
-  const messages = useMemo(() => query.data || [], [query.data]);
+  const query = useQuery({ queryKey: ['admin-messages', api.base], queryFn: () => api.get('/admin/messages') });
+  const messages = useMemo(() => query.data?.messages || [], [query.data]);
+  const whatsappReady = Boolean(query.data?.whatsappReady);
   const saved = useMemo(() => Object.fromEntries(messages.map((m) => [m.key, { ...m.custom }])), [messages]);
   const texts = draft ?? saved;
   const dirty = draft !== null;
@@ -281,7 +292,7 @@ export function MessagesPage() {
     onSuccess: (data) => {
       notify({ type: 'success', message: t("Messages saved. New notifications use these words.") });
       setDraft(null);
-      qc.setQueryData(['admin-messages', api.base], data.messages || []);
+      qc.setQueryData(['admin-messages', api.base], data);
     },
     onError: (err) => notify({ type: 'error', message: errorMessage(err) }),
   });
@@ -300,7 +311,7 @@ export function MessagesPage() {
   });
 
   const fields = CHANNEL_FIELDS[channel] || [];
-  const shown = messages.filter((m) => m.channels?.[channel] && (channel !== 'app' || m.who === who));
+  const shown = messages.filter((m) => m.channels?.[channel] && (channel === 'email' || m.who === who));
 
   return (
     <div className="stack gap-lg">
@@ -324,7 +335,7 @@ export function MessagesPage() {
           options={[
             { value: 'app', label: t("Phone app"), icon: Smartphone },
             { value: 'email', label: t("Email"), icon: Mail },
-            { value: 'whatsapp', label: t("WhatsApp (off)"), icon: MessageCircle },
+            { value: 'whatsapp', label: whatsappReady ? t("WhatsApp") : t("WhatsApp (off)"), icon: MessageCircle },
             { value: 'send', label: t("Send to many"), icon: Send },
           ]}
         />
@@ -333,7 +344,7 @@ export function MessagesPage() {
       {channel === 'send' ? <Broadcast /> : (
         <div className="row gap-lg" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <div className="stack gap-lg" style={{ flex: '2 1 520px', minWidth: 0 }}>
-            {channel === 'app' ? (
+            {channel === 'app' || channel === 'whatsapp' ? (
               <Segmented ariaLabel={t("Who gets the message")} value={who} onChange={setWho}
                 options={[{ value: 'customer', label: t("To customers") }, { value: 'store', label: t("To stores") }]} />
             ) : null}
@@ -341,10 +352,17 @@ export function MessagesPage() {
               <p className="muted xs">{t("Only stores get emails: a new order, and “we paid you” with the payment invoice as a PDF. Customers get no emails, only the phone app.")}</p>
             ) : null}
             {channel === 'whatsapp' ? (
-              <div className="card" style={{ background: '#fffdf3', borderColor: '#f1e3b0' }}>
-                <strong>{t("WhatsApp is off.")}</strong>
-                <p className="muted xs">{t("Nothing is sent on WhatsApp now. You can write the texts already: when WhatsApp is turned on, these texts are sent to Meta, who must approve each one before it can be used.")}</p>
-              </div>
+              whatsappReady ? (
+                <div className="card" style={{ background: '#effaf3', borderColor: '#bfe5cc' }}>
+                  <strong>{t("WhatsApp is on.")}</strong>
+                  <p className="muted xs">{t("Messages go from the Lavish Look WhatsApp number, with the same words as the phone app (change them in Phone app). Customers also get the invoice as a PDF when an order is paid. Switch off any message you don't want on WhatsApp.")}</p>
+                </div>
+              ) : (
+                <div className="card" style={{ background: '#fffdf3', borderColor: '#f1e3b0' }}>
+                  <strong>{t("WhatsApp is off.")}</strong>
+                  <p className="muted xs">{t("Nothing is sent on WhatsApp until the Lavish Look number is connected on the server. You can already choose which messages will go.")}</p>
+                </div>
+              )
             ) : null}
             {query.isLoading ? (
               <SkeletonRows rows={4} height={140} />
@@ -358,9 +376,11 @@ export function MessagesPage() {
                 const changed = fields.some(([f]) => mine[`${f}En`] || mine[`${f}Ar`]);
                 const bad = [...new Set(fields.flatMap(([f]) => [...unknownWords(value(`${f}En`), m.vars), ...unknownWords(value(`${f}Ar`), m.vars)]))];
                 const offField = channel === 'email' ? 'emailOff' : 'appOff';
-                const on = channel === 'whatsapp' ? false : !mine[offField];
+                // WhatsApp: "New in" (waOffByDefault) is off until switched on (waOn).
+                const waField = m.waOffByDefault ? 'waOn' : 'waOff';
+                const on = channel === 'whatsapp' ? (m.waOffByDefault ? mine.waOn === true : !mine.waOff) : !mine[offField];
                 return (
-                  <div key={m.key} className={clsx('card', !on && channel !== 'whatsapp' && 'muted')}>
+                  <div key={m.key} className={clsx('card', !on && 'muted')}>
                     <div className="card-head">
                       <div>
                         <h3>{NAMES[m.key] || m.key}</h3>
@@ -373,8 +393,8 @@ export function MessagesPage() {
                       </div>
                       <div className="row gap-sm" style={{ alignItems: 'center' }}>
                         {changed ? <button type="button" className="btn" onClick={() => reset(m.key, fields.map(([f]) => f))}><RotateCcw size={15} /> {t("Use our words")}</button> : null}
-                        <SendSwitch on={on} disabled={channel === 'whatsapp'} label={channel === 'whatsapp' ? t("Off") : t("Send")}
-                          onChange={(v) => edit(m.key, offField, !v)} />
+                        <SendSwitch on={on} label={t("Send")}
+                          onChange={(v) => (channel === 'whatsapp' ? edit(m.key, waField, m.waOffByDefault ? v : !v) : edit(m.key, offField, !v))} />
                       </div>
                     </div>
                     <div className="form two">
@@ -407,7 +427,13 @@ export function MessagesPage() {
                             </div>
                           );
                         }
-                        return <div key={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="xs" style={{ background: '#e7f8ec', padding: 10, borderRadius: 10, whiteSpace: 'pre-line' }}>{fill(final(`waBody${L}`), lang)}</div>;
+                        // The approved template `lavish_order_update` around the phone app words.
+                        const title = fill(final(`title${L}`), lang);
+                        const body = fill(final(`body${L}`), lang);
+                        const text = lang === 'ar'
+                          ? `تحديث من لافيش لوك: *${title}*\n\n${body}\n\nافتح لافيش لوك للتفاصيل.`
+                          : `Lavish Look update: *${title}*\n\n${body}\n\nOpen Lavish Look for details.`;
+                        return <div key={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="xs" style={{ background: '#e7f8ec', padding: 10, borderRadius: 10, whiteSpace: 'pre-line' }}>{text}</div>;
                       })}
                     </div>
                   </div>
@@ -415,7 +441,7 @@ export function MessagesPage() {
               })
             )}
           </div>
-          <div style={{ flex: '1 1 300px' }}><WhoGetsWhat /></div>
+          <div style={{ flex: '1 1 300px' }}><WhoGetsWhat whatsappReady={whatsappReady} /></div>
         </div>
       )}
     </div>
