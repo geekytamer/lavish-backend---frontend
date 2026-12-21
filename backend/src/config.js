@@ -66,6 +66,8 @@ const config = {
   // 1.44.0: the customer's invoice PDF on WhatsApp once an order is paid.
   whatsappInvoices: (process.env.WHATSAPP_INVOICES || "on").toLowerCase() !== "off",
   whatsappInvoiceTemplate: process.env.WHATSAPP_INVOICE_TEMPLATE || "lavish_order_invoice",
+  // 1.44.0: a store's new order: its own PDF + the customer's name and mobile.
+  whatsappStoreOrderTemplate: process.env.WHATSAPP_STORE_ORDER_TEMPLATE || "lavish_store_order",
   // Language for WhatsApp when we don't know the customer's app language.
   whatsappDefaultLang: (process.env.WHATSAPP_DEFAULT_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   // Payout reminders are checked on this interval (minutes). 0 = off.

@@ -111,6 +111,13 @@ function create(db, { audience, userId = null, vendorId = null, type, title, bod
 // the template `lavish_order_update` ({{1}} title, {{2}} text), and the invoice
 // inside `lavish_order_invoice` (PDF). See docs/WHATSAPP_GIFTS.md.
 
+// 1.44.0 (owner): customers learn on WhatsApp that problems are reported in the app.
+const COMPLAIN_IN_APP = {
+  en: 'Anything wrong? Report it in the Lavish Look app: Orders, then your order, then Report a problem.',
+  ar: 'هل هناك مشكلة؟ أبلغ عنها في تطبيق لافيش لوك: الطلبات ثم طلبك ثم الإبلاغ عن مشكلة.',
+};
+const WITH_COMPLAIN_NOTE = new Set(['order_placed', 'order_delivered']);
+
 // Customer notifications that never go to WhatsApp: the receiver already got
 // the gift template message (`lavish_gift`).
 const WHATSAPP_SKIP = new Set(['gift_received']);
@@ -156,6 +163,8 @@ const orderIdOf = (row) => {
  */
 async function whatsappToVendor(db, vendorId, row) {
   if (!row || !config.whatsappVendorAlerts || !whatsappWanted(db, 'vendor', row.type)) return null;
+  // A new order has its own message with the PDF and the customer's mobile (whatsappStoreOrder).
+  if (row.type === 'new_order') return null;
   const vendor = db.get('SELECT phone, contact_number FROM vendors WHERE id = ?', [vendorId]);
   const to = normalizePhone(vendor?.phone) || normalizePhone(vendor?.contact_number);
   if (!to) return null;
@@ -203,9 +212,11 @@ async function whatsappToCustomer(db, order, { key, type, title, body, userId })
   const to = customerPhone(db, userId, order);
   if (!to) return null;
   const lang = customerLang(db, userId, order);
+  const text = body[lang] || body.en;
+  const words = WITH_COMPLAIN_NOTE.has(type) ? `${text} ${COMPLAIN_IN_APP[lang]}` : text;
   return sendWhatsappOnce(db, {
     key, orderId: order?.id || null, to, template: config.whatsappOrderTemplate, lang,
-    send: () => whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: body[lang] || body.en }),
+    send: () => whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: words }),
   });
 }
 
@@ -227,6 +238,39 @@ async function whatsappForCustomerNotification(db, userId, row) {
 function whatsappToGuest(db, order, userId, msg) {
   if (userId) return Promise.resolve(null); // the app notification sends it
   return whatsappToCustomer(db, order, { ...msg, userId: null }).catch(logError('WhatsApp guest'));
+}
+
+/**
+ * 1.44.0 (owner): a store's new order on WhatsApp: the PDF of its own part,
+ * the customer's name and mobile (to reach them on WhatsApp), the pieces and
+ * its total. Same switch as "New order (to the store)".
+ */
+async function whatsappStoreOrder(db, order, vendorId, mine) {
+  if (!config.whatsappVendorAlerts || !whatsappWanted(db, 'vendor', 'new_order')) return null;
+  const vendor = db.get('SELECT phone, contact_number FROM vendors WHERE id = ?', [vendorId]);
+  const to = normalizePhone(vendor?.phone) || normalizePhone(vendor?.contact_number);
+  if (!to) return null;
+  const lang = config.whatsappVendorLang;
+  const ar = lang === 'ar';
+  let how = {};
+  try { how = (JSON.parse(order.fulfillment || '{}') || {})[vendorId] || {}; } catch { how = {}; }
+  const amount = mine.reduce((s, i) => s + (Number(i.line_total) || 0), 0) + (Number(how.fee) || 0);
+  const items = mine.map((i) => `${Number(i.quantity) || 1} × ${i.product_name || (ar ? 'قطعة' : 'Item')}${[i.size, i.color].filter(Boolean).length ? ` (${[i.size, i.color].filter(Boolean).join(', ')})` : ''}`)
+    .join(ar ? '، ' : ', ');
+  const name = orderInvoice.customerName(db, order) || (ar ? 'عميل' : 'Customer');
+  const giftFor = order.is_gift ? (ar ? ` (هدية لـ ${order.gift_recipient_name || ''})` : ` (gift for ${order.gift_recipient_name || 'someone'})`) : '';
+  const pickup = how.mode === 'pickup' ? (ar ? ' · استلام من المتجر' : ' · pickup') : '';
+  return sendWhatsappOnce(db, {
+    key: `store-order:${order.id}:${vendorId}`, orderId: order.id, to, template: config.whatsappStoreOrderTemplate, lang,
+    send: () => whatsapp.sendStoreOrder({
+      to, lang, ref: `#${shortId(order.id)}`,
+      customer: `${name}${giftFor}`,
+      mobile: normalizePhone(order.customer_phone) || '-',
+      items: `${items}${pickup}`,
+      total: ar ? omrAr(amount) : omr(amount),
+      link: orderInvoice.invoiceLink(order.id, vendorId), filename: orderInvoice.invoiceFileName(order.id, vendorId),
+    }),
+  });
 }
 
 /**
@@ -327,6 +371,7 @@ async function tellStores(db, order, items) {
         data: { orderId: order.id },
       });
     }
+    whatsappStoreOrder(db, order, vId, mine).catch(logError('WhatsApp store order'));
   });
 
   // Customers get no email (owner, 2026-12-12): only the phone app.
@@ -974,6 +1019,7 @@ module.exports = {
   customersWithPhone,
   whatsappToCustomer,
   whatsappInvoice,
+  whatsappStoreOrder,
   whatsappToVendor,
   orderStepChanged,
   deliveryStep,

@@ -149,14 +149,57 @@ stay general.
 English body:
 
 ```
-Thank you for your order {{1}} from Lavish Look. Your invoice is attached. Total paid: {{2}}.
+Thank you for your order {{1}} from Lavish Look. Total paid: {{2}}. Your invoice is attached.
 ```
 
 Arabic body:
 
 ```
-شكرًا لطلبك {{1}} من لافيش لوك. الفاتورة مرفقة. المبلغ المدفوع: {{2}}.
+شكرًا لطلبك {{1}} من لافيش لوك. المبلغ المدفوع: {{2}}. الفاتورة مرفقة.
 ```
+
+(Meta refuses a variable at the very end, so the total is in the middle.)
+
+## 2d. The store's new order template (1.44.0)
+
+Each store in an order gets its own message: a PDF of its part, the
+customer's name and mobile (tap the number to chat on WhatsApp), the pieces
+and its total. This replaces the plain "New order" WhatsApp for stores.
+
+- Name: `lavish_store_order` (or set `WHATSAPP_STORE_ORDER_TEMPLATE`)
+- Category: **Utility**, English (`en`) and Arabic (`ar`)
+- Header: **Document**
+- Body: `{{1}}` order number, `{{2}}` customer name (gifts: "(gift for Maryam)"),
+  `{{3}}` customer mobile, `{{4}}` the pieces, `{{5}}` the store's total
+
+English body:
+
+```
+New Lavish Look order {{1}} 🛍️
+
+Customer: {{2}}
+Mobile: {{3}}
+Pieces: {{4}}
+Total: {{5}}
+
+The order details are attached. Open your Lavish Look dashboard to prepare it.
+```
+
+Arabic body:
+
+```
+طلب جديد من لافيش لوك {{1}} 🛍️
+
+العميل: {{2}}
+الجوال: {{3}}
+القطع: {{4}}
+المجموع: {{5}}
+
+تفاصيل الطلب مرفقة. افتح لوحة لافيش لوك لتجهيزه.
+```
+
+The store's PDF is `GET /api/orders/<id>/invoice.pdf?store=<storeId>&key=...`
+(its own key; it never shows other stores or the customer's discount).
 
 The PDF is made by the server (`GET /api/orders/<id>/invoice.pdf?key=...`, the
 key is secret and only in the WhatsApp message). It is in English; Arabic

@@ -103,7 +103,7 @@ const WHO_ROWS = [
   [t("Customer: invoice (PDF)"), '—', '—', '✓'],
   [t("Customer: gifts"), '✓', '—', '✓'],
   [t("Customer: problems"), '✓', '—', '✓'],
-  [t("Store: new order"), t("✓ bell"), '✓', '✓'],
+  [t("Store: new order + PDF + customer mobile"), t("✓ bell"), '✓', '✓'],
   [t("Store: problems (complaints)"), t("✓ bell"), '—', '✓'],
   [t("Store: we paid you + PDF invoice"), t("✓ bell"), '✓', '✓'],
   [t("Admin: new orders, stores to pay"), t("✓ bell"), '—', '—'],

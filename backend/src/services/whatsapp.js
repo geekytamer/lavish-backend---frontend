@@ -144,7 +144,45 @@ function invoicePayload({ to, lang, ref, total, link, filename }) {
   };
 }
 
+/**
+ * Store's new order (1.44.0): a PDF of its part (document header), and
+ *   body {{1}} order number, {{2}} customer name, {{3}} customer mobile,
+ *        {{4}} the pieces, {{5}} the store's total.
+ */
+function storeOrderPayload({ to, lang, ref, customer, mobile, items, total, link, filename }) {
+  const ar = lang === 'ar';
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: String(to).replace(/\D/g, ''),
+    type: 'template',
+    template: {
+      name: config.whatsappStoreOrderTemplate,
+      language: { code: ar ? config.whatsappLangAr : config.whatsappLangEn },
+      components: [
+        { type: 'header', parameters: [{ type: 'document', document: { link, filename } }] },
+        {
+          type: 'body',
+          parameters: [
+            param(ref, '#', 20),
+            param(customer, ar ? 'عميل' : 'Customer', 60),
+            param(mobile, '-', 30),
+            param(items, ar ? 'انظر الملف' : 'see the file', 300),
+            param(total, '-', 40),
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/** Send a store its new order with the PDF. Never throws. */
+const sendStoreOrder = (msg) => send(storeOrderPayload(msg), 'store order');
+
 /** Send the customer's invoice PDF. Never throws. */
 const sendInvoice = (msg) => send(invoicePayload(msg), 'invoice');
 
-module.exports = { enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, giftTemplatePayload, orderUpdatePayload, invoicePayload };
+module.exports = {
+  enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, sendStoreOrder,
+  giftTemplatePayload, orderUpdatePayload, invoicePayload, storeOrderPayload,
+};

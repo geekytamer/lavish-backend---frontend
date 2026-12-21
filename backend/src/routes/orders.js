@@ -505,12 +505,20 @@ function timeline(db, orderId, forVendorId) {
 router.get('/:id/invoice.pdf', optionalAuth, v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const order = db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
-  const allowed = order && (isAdmin(req) || ownsOrder(req.user, order) || orderInvoice.keyMatches(order.id, req.query.key));
+  // A store's copy (?store=<vendorId>): its own key, or the store signed in.
+  const store = req.query.store ? String(req.query.store) : null;
+  const storeSignedIn = store && req.user?.role === 'vendor' && req.user.vendorId === store;
+  const allowed = order && (store
+    ? (isAdmin(req) || storeSignedIn || orderInvoice.keyMatches(order.id, req.query.key, store))
+    : (isAdmin(req) || ownsOrder(req.user, order) || orderInvoice.keyMatches(order.id, req.query.key)));
   if (!allowed) return res.status(404).json({ error: 'Not found' });
+  if (store && !db.get('SELECT 1 FROM order_items WHERE order_id = ? AND vendor_id = ?', [order.id, store])) {
+    return res.status(404).json({ error: 'Not found' });
+  }
   if (order.payment_status !== 'paid') return res.status(409).json({ error: 'The order is not paid yet', code: 'INVOICE_NOT_PAID' });
-  const pdf = await orderInvoice.buildOrderInvoice(db, order);
+  const pdf = await orderInvoice.buildOrderInvoice(db, order, { vendorId: store });
   res.set('Content-Type', 'application/pdf');
-  res.set('Content-Disposition', `inline; filename="${orderInvoice.invoiceFileName(order.id)}"`);
+  res.set('Content-Disposition', `inline; filename="${orderInvoice.invoiceFileName(order.id, store)}"`);
   res.set('Cache-Control', 'private, max-age=300');
   return res.send(pdf);
 }));

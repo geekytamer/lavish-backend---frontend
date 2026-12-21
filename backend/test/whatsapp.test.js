@@ -63,6 +63,7 @@ test('a paid guest order gets the "Order placed" message on WhatsApp, once', asy
   const [title, body] = msg.body.template.components[0].parameters.map((p) => p.text);
   assert.strictEqual(title, 'Order placed');
   assert.match(body, /Your order #ORDER-GU/);
+  assert.match(body, /Report it in the Lavish Look app/); // 1.44.0: complaints go through the app
   const row = db.get("SELECT * FROM whatsapp_messages WHERE dedupe_key = 'order-placed:order-guest-1'");
   assert.strictEqual(row.status, 'sent');
   assert.strictEqual(row.meta_id, 'wamid.1');
@@ -135,10 +136,17 @@ test('stores get their notifications on WhatsApp too (new order), once, on the s
   await new Promise((r) => setTimeout(r, 20));
   const mine = sent.filter((m) => m.body.to === '96895556666');
   assert.strictEqual(mine.length, 1);
-  const [title, body] = mine[0].body.template.components[0].parameters.map((p) => p.text);
-  assert.match(title, /^New order #/);
-  assert.match(body, /Dress/);
-  const row = db.get("SELECT * FROM whatsapp_messages WHERE to_phone = '+96895556666' OR to_phone = '96895556666'");
+  // 1.44.0: its own template with the store's PDF, the customer's name and mobile.
+  assert.strictEqual(mine[0].body.template.name, 'lavish_store_order');
+  const [header, body] = mine[0].body.template.components;
+  assert.match(header.parameters[0].document.link, /\/api\/orders\/order-vb\/invoice\.pdf\?store=v-b&key=[0-9a-f]{32}$/);
+  const [ref, customer, mobile, items, total] = body.parameters.map((p) => p.text);
+  assert.match(ref, /^#ORDER-VB$/);
+  assert.strictEqual(customer, 'Customer'); // guest: no account name
+  assert.strictEqual(mobile, '-'); // this guest typed no mobile
+  assert.strictEqual(items, '1 × Dress');
+  assert.strictEqual(total, 'OMR 20.000');
+  const row = db.get("SELECT * FROM whatsapp_messages WHERE dedupe_key = 'store-order:order-vb:v-b'");
   assert.ok(row && row.order_id === 'order-vb');
 });
 
@@ -172,6 +180,13 @@ test('1.44.0: the invoice PDF opens with the WhatsApp key, not without it', asyn
     assert.strictEqual(pdf.subarray(0, 5).toString(), '%PDF-');
     assert.strictEqual((await realFetch(`${base}?key=${'0'.repeat(32)}`)).status, 404);
     assert.strictEqual((await realFetch(base)).status, 404);
+    // A store's copy opens only with the store's own key, and only for its order.
+    const storeKey = invoiceKey('order-guest-1', 'v-a');
+    assert.strictEqual((await realFetch(`${base}?store=v-a&key=${storeKey}`)).status, 200);
+    assert.strictEqual((await realFetch(`${base}?store=v-a&key=${invoiceKey('order-guest-1')}`)).status, 404);
+    assert.strictEqual((await realFetch(`${base}?key=${storeKey}`)).status, 404);
+    const other = `http://127.0.0.1:${server.address().port}/api/orders/order-guest-1/invoice.pdf?store=v-b&key=${invoiceKey('order-guest-1', 'v-b')}`;
+    assert.strictEqual((await realFetch(other)).status, 404); // v-b has nothing in this order
   } finally {
     server.close();
   }

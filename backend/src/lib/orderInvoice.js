@@ -20,40 +20,62 @@ const day = (iso) => {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 };
 
-/** Secret key in the WhatsApp link, so only someone with the link opens the PDF. */
-function invoiceKey(orderId) {
-  return crypto.createHmac('sha256', `${config.jwtSecret}:order-invoice`).update(String(orderId)).digest('hex').slice(0, 32);
+/**
+ * Secret key in the WhatsApp link, so only someone with the link opens the PDF.
+ * A store's copy (1.44.0) has its own key: it opens only that store's part.
+ */
+function invoiceKey(orderId, vendorId = null) {
+  const scope = vendorId ? `${orderId}:store:${vendorId}` : String(orderId);
+  return crypto.createHmac('sha256', `${config.jwtSecret}:order-invoice`).update(scope).digest('hex').slice(0, 32);
 }
 
-function keyMatches(orderId, key) {
-  const want = Buffer.from(invoiceKey(orderId));
+function keyMatches(orderId, key, vendorId = null) {
+  const want = Buffer.from(invoiceKey(orderId, vendorId));
   const got = Buffer.from(String(key || ''));
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
-/** Public link to the invoice PDF (for the WhatsApp document). */
-function invoiceLink(orderId) {
+/** Public link to the invoice PDF (for the WhatsApp document). `vendorId` = a store's copy. */
+function invoiceLink(orderId, vendorId = null) {
   const base = (config.publicUrl || 'https://api.lavishlook.app').replace(/\/$/, '');
-  return `${base}/api/orders/${encodeURIComponent(orderId)}/invoice.pdf?key=${invoiceKey(orderId)}`;
+  const store = vendorId ? `store=${encodeURIComponent(vendorId)}&` : '';
+  return `${base}/api/orders/${encodeURIComponent(orderId)}/invoice.pdf?${store}key=${invoiceKey(orderId, vendorId)}`;
 }
 
-const invoiceFileName = (orderId) => `Lavish-Look-invoice-${shortId(orderId)}.pdf`;
+const invoiceFileName = (orderId, vendorId = null) => `Lavish-Look-${vendorId ? 'order' : 'invoice'}-${shortId(orderId)}.pdf`;
+
+/** The customer's name: their account name, else the email. */
+function customerName(db, order) {
+  const user = order.user_id ? db.get('SELECT name FROM users WHERE id = ?', [order.user_id]) : null;
+  return String(user?.name || '').trim();
+}
 
 /** The invoice lines: one per item, with the store name. */
-function invoiceLines(db, orderId) {
+function invoiceLines(db, orderId, vendorId = null) {
   return db.all(
-    `SELECT oi.quantity, oi.size, oi.color, oi.line_total, oi.status, p.name AS product_name, v.name AS vendor_name
+    `SELECT oi.quantity, oi.size, oi.color, oi.line_total, oi.status, oi.note, p.name AS product_name, v.name AS vendor_name
        FROM order_items oi
        LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN vendors v ON v.id = oi.vendor_id
-      WHERE oi.order_id = ? ORDER BY oi.id`,
-    [orderId],
+      WHERE oi.order_id = ? ${vendorId ? 'AND oi.vendor_id = ?' : ''} ORDER BY oi.id`,
+    vendorId ? [orderId, vendorId] : [orderId],
   );
 }
 
-/** Builds the PDF and resolves to a Buffer. */
-function buildOrderInvoice(db, order) {
-  const lines = invoiceLines(db, order.id);
+/** This store's delivery choice on the order: { mode, fee }. */
+function storeFulfillment(order, vendorId) {
+  try { return (JSON.parse(order.fulfillment || '{}') || {})[vendorId] || {}; } catch { return {}; }
+}
+
+/**
+ * Builds the PDF and resolves to a Buffer. With `vendorId`: the store's copy
+ * (1.44.0), only its own pieces, with the customer's name and mobile so the
+ * store can reach them, and no other store or Lavish discount.
+ */
+function buildOrderInvoice(db, order, { vendorId = null } = {}) {
+  const lines = invoiceLines(db, order.id, vendorId);
+  const storeCopy = Boolean(vendorId);
+  const how = storeCopy ? storeFulfillment(order, vendorId) : {};
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: 'Lavish Look invoice', Author: 'Lavish Look' } });
     const chunks = [];
@@ -66,10 +88,10 @@ function buildOrderInvoice(db, order) {
     doc.lineWidth(2).strokeColor(PURPLE).roundedRect(left, 48, 30, 30, 5).stroke();
     doc.fillColor(PURPLE).font('Helvetica-Bold').fontSize(12).text('LL', left, 57, { width: 30, align: 'center' });
     doc.fillColor(INK).fontSize(18).text('LAVISH LOOK', left + 42, 54, { characterSpacing: 2 });
-    doc.font('Helvetica-Bold').fontSize(11).text(`Invoice #${shortId(order.id)}`, left, 50, { width: right - left, align: 'right' });
+    doc.font('Helvetica-Bold').fontSize(11).text(`${storeCopy ? 'Order' : 'Invoice'} #${shortId(order.id)}`, left, 50, { width: right - left, align: 'right' });
     doc.font('Helvetica').fillColor(MUTED).fontSize(10)
       .text(`Paid ${day(order.paid_at || order.created_at)}`, left, 66, { width: right - left, align: 'right' });
-    doc.fillColor(MUTED).fontSize(10).text('Order invoice', left, 92);
+    doc.fillColor(MUTED).fontSize(10).text(storeCopy ? `Store copy · ${latin(lines[0]?.vendor_name) || 'your store'}` : 'Order invoice', left, 92);
 
     let y = 122;
     const row = (label, value) => {
@@ -79,9 +101,17 @@ function buildOrderInvoice(db, order) {
       y += 15;
     };
     row('Order', `#${shortId(order.id)}`);
-    row('Email', latin(order.customer_email));
+    if (storeCopy) row('Customer', latin(customerName(db, order)));
     row('Mobile', latin(order.customer_phone));
-    if (order.is_gift) row('Gift', 'Yes');
+    row('Email', latin(order.customer_email));
+    if (storeCopy) {
+      row('How', how.mode === 'pickup' ? 'Pickup from the store' : 'Delivery');
+      row('Address', latin(order.shipping_address).slice(0, 90));
+    }
+    if (order.is_gift) {
+      row('Gift', storeCopy ? `Yes, for ${latin(order.gift_recipient_name) || 'the receiver'}: wrap it and leave out the price` : 'Yes');
+      if (storeCopy) row('Receiver mobile', latin(order.gift_recipient_phone));
+    }
 
     y += 14;
     const cols = [left, left + 220, left + 330, right - 110];
@@ -108,8 +138,9 @@ function buildOrderInvoice(db, order) {
         .text(String(l.quantity || 1), cols[2], y)
         .text(money(l.line_total), cols[3], y, { width: 110, align: 'right' });
       y += 14;
-      if (extra || l.status === 'cancelled') {
-        doc.fontSize(8).fillColor(MUTED).text([extra, l.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(' · '), cols[0], y);
+      const note = storeCopy ? latin(l.note).slice(0, 80) : '';
+      if (extra || note || l.status === 'cancelled') {
+        doc.fontSize(8).fillColor(MUTED).text([extra, note ? `Note: ${note}` : '', l.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(' · '), cols[0], y);
         y += 12;
       }
       y += 4;
@@ -123,6 +154,15 @@ function buildOrderInvoice(db, order) {
         .text(label, cols[2] - 80, y).text(value, cols[3], y, { width: 110, align: 'right' });
       y += strong ? 22 : 16;
     };
+    if (storeCopy) {
+      total('Your pieces', money(subtotal));
+      if (Number(how.fee) > 0) total('Delivery (paid by the customer)', money(how.fee));
+      total('Order total (OMR)', money(subtotal + (Number(how.fee) || 0)), true);
+      doc.font('Helvetica').fontSize(9).fillColor(MUTED)
+        .text('Open your Lavish Look dashboard to prepare this order · lavishlook.app', left, doc.page.height - 70, { width: right - left, align: 'center' });
+      doc.end();
+      return;
+    }
     total('Subtotal', money(subtotal));
     if (Number(order.discount_amount) > 0) total(`Discount${latin(order.coupon_code) ? ` (${latin(order.coupon_code)})` : ''}`, `- ${money(order.discount_amount)}`);
     if (Number(order.loyalty_discount) > 0) total('Loyalty card', `- ${money(order.loyalty_discount)}`);
@@ -137,4 +177,4 @@ function buildOrderInvoice(db, order) {
   });
 }
 
-module.exports = { buildOrderInvoice, invoiceKey, keyMatches, invoiceLink, invoiceFileName };
+module.exports = { buildOrderInvoice, invoiceKey, keyMatches, invoiceLink, invoiceFileName, customerName };

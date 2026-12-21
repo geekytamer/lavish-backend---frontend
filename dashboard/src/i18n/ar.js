@@ -1398,6 +1398,7 @@ export default {
   "Channel": "القناة",
   "Customer: invoice (PDF)": "العميل: الفاتورة (PDF)",
   "Customer: problems": "العميل: المشاكل",
+  "Store: new order + PDF + customer mobile": "المتجر: طلب جديد + PDF + جوال العميل",
   "Store: problems (complaints)": "المتجر: المشاكل (الشكاوى)",
   "WhatsApp is on.": "واتساب يعمل.",
   "Messages go from the Lavish Look WhatsApp number, with the same words as the phone app (change them in Phone app). Customers also get the invoice as a PDF when an order is paid. Switch off any message you don't want on WhatsApp.": "تُرسل الرسائل من رقم واتساب لافيش لوك بنفس كلمات تطبيق الجوال (غيّرها من تطبيق الجوال). ويصل العميل أيضًا فاتورة PDF عند دفع الطلب. أوقف أي رسالة لا تريدها على واتساب.",
