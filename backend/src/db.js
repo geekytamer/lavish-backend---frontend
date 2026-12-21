@@ -226,6 +226,21 @@ db.run = (sql) => db.exec(sql);
       updated_at TEXT NOT NULL
     );
   `);
+  // WhatsApp messages sent to customers (1.18.0): each one once, with Meta's answer.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS whatsapp_messages (
+      id TEXT PRIMARY KEY,
+      dedupe_key TEXT UNIQUE,
+      order_id TEXT,
+      to_phone TEXT NOT NULL,
+      template TEXT NOT NULL,
+      lang TEXT,
+      status TEXT NOT NULL,
+      error TEXT,
+      meta_id TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
   // Every order step a store (or admin) sets, with its optional note.
   db.run(`
     CREATE TABLE IF NOT EXISTS order_status_history (
