@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { measurementName } from '../lib/tailoring.js';
 import { Link } from 'react-router-dom';
 import { FileText, Gift, History, LifeBuoy, Mail, MapPin, Phone, Printer, Split, Store, Truck } from 'lucide-react';
 import { stepLabel } from '../lib/orderSteps.js';
@@ -109,9 +110,19 @@ export function OrderDetails({ order, onClose, isAdmin, mode = 'order', footerEx
                   <td className="font-bold">
                     {it.product_name}
                     {it.note ? <div className="customer-note"><b>{t("Customer note:")}</b> {it.note}</div> : null}
+                    {Array.isArray(it.measurements) && it.measurements.length ? (
+                      <div className="measurements" aria-label={t("Tailoring")}>
+                        {it.measurements.map((m) => (
+                          <span key={m.key} style={{ display: 'contents' }}>
+                            <span>{measurementName(m)}</span>
+                            <b>{m.value} {t("cm")}</b>
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </td>
                   {isAdmin ? <td className="truncate">{it.vendor_name}</td> : null}
-                  <td className="muted">{[it.color, it.size].filter(Boolean).join(' / ') || '—'}</td>
+                  <td className="muted">{[it.color, it.size, Array.isArray(it.measurements) && it.measurements.length ? t("Tailoring") : null].filter(Boolean).join(' / ') || '—'}</td>
                   <td className="num">{it.quantity}</td>
                   <td className="num">{formatCurrency(it.line_total)}</td>
                 </tr>

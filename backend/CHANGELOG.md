@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.52.0 — 2026-12-21
+For dashboard 1.52.0 and app 2.44.0. Older apps keep working (they see tailored products without sizes). Numbers 1.48.0–1.51.0 are kept for store plans, Google/Apple sign-in, discount codes and the loyalty rule. Adds columns `products.tailoring`, `order_items.measurements`, `order_items.tailoring_price`, made automatically at start.
+- **Tailoring (تفصيل)** (owner, 2026-12-21). A store sells a product either in fixed sizes, as before, or made to measure. For tailoring it picks the measurements it needs from a ready list (full length, shoulder width, sleeve length, chest, waist, hips, shoulder to waist, sleeve opening) or adds its own (English + Arabic name), with the smallest and largest it accepts in cm, and one tailoring price added to the product price. Rules in `src/lib/tailoring.js`.
+- Products send `tailoring: { measurements: [{ key, nameEn, nameAr, min, max }], price }` (null = fixed sizes; a tailored product sends `sizes: []`).
+- `POST /orders` lines send `measurements: { key: cm }`. Every measurement must be there and inside the store's range, else 400 `MEASUREMENTS_NEEDED`. The line costs price + tailoring price and keeps `measurements` (name + value) and `tailoring_price`. Discount codes and loyalty previews count the tailoring price too.
+- The store sees the measurements on the order (`items[].measurements`), the invoice PDF (both copies), the store email and the store WhatsApp message.
+
 ## 1.51.0 — 2026-12-21
 For dashboard 1.51.0 and app 2.43.0. Built on 1.50.0 (discount codes). No new table.
 - **Lavish loyalty card: smallest order** (owner, 2026-12-21: "5 invoices … each invoice more than 10 reals", reward 15%, "I can modify it from the admin page"). New Lavish card setting `minOrder` (OMR, products only, not delivery; null = any amount). Only paid orders over it add a stamp, and the reward is used only on an order over it. `PUT /loyalty/admin` takes `lavish.minOrder` (number, or null / "" for any amount). `GET /loyalty/me` sends `lavish.minOrder`.
@@ -55,6 +62,7 @@ For dashboard 1.46.0. Built on 1.45.0 (Expenses); was prepared as 1.44.0. Brings
 - **Dashboard switches:** `GET/PUT /admin/messages` send `whatsappReady` and, per message, `whatsappOn` and `waOffByDefault`; save `waOff: true` to stop a message on WhatsApp (`waOn: true` for "New in"). WhatsApp sends the phone app words inside the approved template `lavish_order_update` ({{1}} title, {{2}} text).
 - Each WhatsApp message is saved once in `whatsapp_messages` with `sent` / `failed` and Meta's reason. A failed send never stops an order.
 - Server must have: the 360dialog API key and the new templates approved (`lavish_order_update`, `lavish_order_invoice`, `lavish_store_order`, English + Arabic; words in `docs/WHATSAPP_GIFTS.md`).
+
 ## 1.45.0 — 2026-12-21
 For dashboard 1.45.0. Built on 1.43.0 (1.44.0 is kept for WhatsApp, PR #51, not merged). Adds tables `expenses` and `expense_payments`, made automatically at start. No app change.
 - **Lavish Look's own expenses** (owner, 2026-12-21: "a page for expense, when I should pay, when it renews, what it costs, and add a new expense, e.g. marketing, Claude"). Admin only, under `/api/admin`:
@@ -212,6 +220,7 @@ For app 2.14.0 and dashboard 1.21.0. Older apps keep working (fields are only ad
 - The words are in the dashboard "Messages" page (`store_new_products`).
 - Store stats (`GET /vendors/:id/stats`) have `followers: { total, withAlerts, newInPeriod }`.
 - Database: new table `store_follows`, new column `vendors.followers_notified_at`. Added automatically; nothing existing changes.
+
 ## 1.20.0 — 2026-12-12
 For dashboard 1.20.0 and app 2.13.0. Older apps keep working (they show the usual white words).
 - **Banner colours.** Ad banners (promos) have `text_color`, `cover_color`, `cover_strength` (0-100) and `button_color` (new columns, added on start). Set with `textColor`, `coverColor`, `coverStrength`, `buttonColor` on POST/PATCH (`#RRGGBB`; anything else = the usual colour). `/content/home` and `/content/promos` send them as `style: {textColor, coverColor, coverStrength, buttonColor}` with the defaults filled in (white words, black cover at 68, white button).
