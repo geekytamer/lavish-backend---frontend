@@ -250,6 +250,9 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   let discountAmount = 0;
   let appliedCoupon = null;
   let couponLines = null;
+  if (couponCode && coupons.moreThanOneCode(couponCode)) {
+    return res.status(400).json({ error: coupons.ONE_CODE_MESSAGE, code: 'ONE_CODE_ONLY' });
+  }
   if (couponCode) {
     const coupon = db.get('SELECT * FROM coupons WHERE code = ?', [String(couponCode).trim().toUpperCase()]);
     const lines = Object.values(vendorReceipts).flatMap((r) => r.items);
@@ -262,8 +265,9 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     if (result.ok && result.discount > 0) {
       discountAmount = result.discount;
       appliedCoupon = coupon.code;
-      // A store's code is paid by the store, on the lines it covers.
-      if (result.vendorId) couponLines = result.lines;
+      // A store's code is paid by the store, on the lines it covers; a Lavish
+      // code (all stores or chosen stores) is paid by Lavish (1.50.0).
+      if (result.storePays && Array.isArray(result.lines)) couponLines = result.lines;
     }
   }
 

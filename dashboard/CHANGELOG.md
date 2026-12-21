@@ -5,6 +5,17 @@ Needs backend 1.52.0.
 - **Tailoring (تفصيل)** in Products → New / Edit product → Sizes: choose **Fixed sizes** (as before) or **Tailoring (made to measure)**. Tick the measurements you need, set the smallest and largest (cm), add your own measurement with an English and Arabic name, and set the tailoring price added to the product price. The garment picture customers see shows each chosen measurement with its number, and lights up the one you are editing.
 - Orders: a tailored line shows "Tailoring" and every measurement (name and cm) under the product, also on the printed invoice.
 
+## 1.51.0 (2026-12-21)
+Needs backend 1.51.0.
+- **Loyalty cards → Lavish card: "Each order must be over ___ OMR"** (owner, 2026-12-21). Only orders over this amount (products, not delivery) add a stamp and get the reward. Empty = any amount. The title says the whole rule, e.g. "Buy 5 times (each over 10 OMR), get 15% off order 6". English and Arabic.
+
+## 1.50.0 (2026-12-21)
+Needs backend 1.50.0. (1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in.)
+- **Discount codes (admin):** "Which stores and products" is now **All stores** or **Stores I choose** (tick the stores, with a search). Lavish Look pays the discount on its own codes. With one chosen store you can also pick its products. Older codes made for one store say "Older code: the store pays".
+- **Who can use it:** All customers, Only returning customers, or **Customers I choose** (search by name, email or mobile; shows how many orders each person has). Stores only see people who bought from them.
+- **Times each customer can use it:** Once, A set number, or As many as they like (this replaces the "Once per customer" switch).
+- The list shows the stores, the chosen customers, the times per customer and who pays. The form says that one order takes one code, never two together.
+- English and Arabic. Pictures: `/mnt/project-files/discount-codes/`.
 ## 1.48.0 (2026-12-21)
 Needs backend 1.48.0.
 - **Two store plans: Basic and Pro** (owner, 2026-12-21), no product limits. Every package card lists "Store page, orders, invoices and payouts" and "WhatsApp, email and app alerts".

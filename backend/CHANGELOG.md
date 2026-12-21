@@ -9,6 +9,19 @@ For dashboard 1.52.0 and app 2.44.0. Older apps keep working (they see tailored 
 - `POST /orders` lines send `measurements: { key: cm }`. Every measurement must be there and inside the store's range, else 400 `MEASUREMENTS_NEEDED`. The line costs price + tailoring price and keeps `measurements` (name + value) and `tailoring_price`. Discount codes and loyalty previews count the tailoring price too.
 - The store sees the measurements on the order (`items[].measurements`), the invoice PDF (both copies), the store email and the store WhatsApp message.
 
+## 1.51.0 — 2026-12-21
+For dashboard 1.51.0 and app 2.43.0. Built on 1.50.0 (discount codes). No new table.
+- **Lavish loyalty card: smallest order** (owner, 2026-12-21: "5 invoices … each invoice more than 10 reals", reward 15%, "I can modify it from the admin page"). New Lavish card setting `minOrder` (OMR, products only, not delivery; null = any amount). Only paid orders over it add a stamp, and the reward is used only on an order over it. `PUT /loyalty/admin` takes `lavish.minOrder` (number, or null / "" for any amount). `GET /loyalty/me` sends `lavish.minOrder`.
+- `POST /loyalty/preview` also returns `lavishNote`: `{ note: "no_stamp" | "reward_needs_more", minOrder, percent }` when the order is not over the amount, else null. Older apps ignore it.
+- To set the owner's rule: admin page Loyalty cards → orders 5, each order over 10 OMR, reward 15%.
+
+## 1.50.0 — 2026-12-21
+For dashboard 1.50.0 and app 2.42.0 (older apps work; they show the server's English words for the two new messages). 1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in. New columns on `coupons` (`vendor_ids`, `customer_ids`, `per_customer_limit`, `paid_by`), added automatically at start.
+- **Lavish codes for all stores or chosen stores** (owner, 2026-12-21). A code made by the admin works on every store's products, or only on the stores the admin picks (`vendor_ids`). Lavish Look pays the discount; the stores get their full share.
+- **Store codes stay on the store's own products** and the store pays, as before. Older admin codes tied to one store keep the store paying (nothing changes for them).
+- **All customers, returning customers, or chosen customers.** New `audience: 'chosen'` with `customer_ids`: only those signed-in accounts can use the code (`NOT_FOR_YOU` for others). A store can only choose people who paid for an order from it. New `GET /coupons/customers?q=` (search name, email, mobile) and `?ids=`.
+- **Times per customer: once, a set number, or as many as they like** (`per_customer_limit`; empty = no limit). The old "once per customer" switch still works and means 1.
+- **One code per order, never two together.** Two codes sent at once are refused (`ONE_CODE_ONLY`) on `/coupons/validate` and `POST /orders`. Codes and loyalty rewards still never go together.
 ## 1.49.0 — 2026-12-21
 For app 2.41.0. Built on 1.48.0 (store plans). Adds table `user_logins`, made automatically at start. No dashboard change. Older apps work as before.
 - **Continue with Google / Apple** (owner, 2026-12-21: "sign in or sign up by his account in Google or in Apple"). Customers only; stores and admins keep the password.

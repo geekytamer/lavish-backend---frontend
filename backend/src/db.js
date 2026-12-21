@@ -838,6 +838,15 @@ function ensureColumns() {
       PRIMARY KEY (provider, subject)
     )`,
     "CREATE INDEX IF NOT EXISTS idx_user_logins_user ON user_logins(user_id)",
+    // 1.50.0: Lavish codes for chosen stores and chosen customers, how many
+    // times each customer may use a code, and who pays the discount. Older
+    // codes keep what they did: a code tied to one store is paid by that store.
+    "ALTER TABLE coupons ADD COLUMN vendor_ids TEXT",
+    "ALTER TABLE coupons ADD COLUMN customer_ids TEXT",
+    "ALTER TABLE coupons ADD COLUMN per_customer_limit INTEGER",
+    "ALTER TABLE coupons ADD COLUMN paid_by TEXT",
+    "UPDATE coupons SET paid_by = CASE WHEN vendor_id IS NOT NULL THEN 'store' ELSE 'lavish' END WHERE paid_by IS NULL",
+    "UPDATE coupons SET per_customer_limit = 1 WHERE once_per_customer = 1 AND per_customer_limit IS NULL",
   ];
   statements.forEach((sql) => {
     try {
