@@ -379,4 +379,19 @@ function listForAdmin(db) {
   }));
 }
 
-module.exports = { MESSAGES, WHATSAPP_ON, render, renderEmail, isOn, fill, listForAdmin, saveCustom, cleanCustom };
+/**
+ * 1.40.0 (owner, 2026-12-21): stores hear about new orders in the Lavish
+ * Business app, so the only email a store gets is "we paid you". Done once:
+ * the admin can switch the new-order email back on in the Messages page.
+ */
+const ONCE_1_40 = 'once_1_40_store_order_email_off';
+function storeEmailsOnlyForPayments(db) {
+  if (getSetting(db, ONCE_1_40, null)) return false;
+  const custom = loadCustom(db);
+  custom.store_new_order = { ...(custom.store_new_order || {}), emailOff: true };
+  saveCustom(db, custom);
+  setSetting(db, ONCE_1_40, new Date().toISOString());
+  return true;
+}
+
+module.exports = { MESSAGES, storeEmailsOnlyForPayments, WHATSAPP_ON, render, renderEmail, isOn, fill, listForAdmin, saveCustom, cleanCustom };

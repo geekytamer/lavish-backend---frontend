@@ -145,6 +145,18 @@ export function AppProvider({ children }) {
     return acceptLogin(data, loginEmail, remember);
   }, [post, acceptLogin]);
 
+  // 1.40.0: after a password change the server signs other devices out and
+  // gives this tab a fresh sign-in; keep "keep me signed in" if it was on.
+  const replaceToken = useCallback((newToken) => {
+    setSession((current) => {
+      if (!current.token || !newToken) return current;
+      const next = { ...current, token: newToken };
+      const remembered = readJson(localStorage, rememberKey(portal));
+      if (remembered && remembered.token === current.token) writeJson(localStorage, rememberKey(portal), next);
+      return next;
+    });
+  }, [portal]);
+
   const logout = useCallback(() => {
     setSignOutReason('');
     clearSession();
@@ -173,9 +185,10 @@ export function AppProvider({ children }) {
       login,
       confirmCode,
       logout,
+      replaceToken,
       handleUnauthorized,
     }),
-    [portal, token, role, vendorId, email, signOutReason, login, confirmCode, logout, handleUnauthorized],
+    [portal, token, role, vendorId, email, signOutReason, login, confirmCode, logout, replaceToken, handleUnauthorized],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
