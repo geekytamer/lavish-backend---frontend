@@ -7,12 +7,12 @@ const { v4: uuid } = require('uuid');
 const v = require('./validate');
 
 const CATEGORIES = ['server', 'domain', 'whatsapp', 'email', 'marketing', 'ai', 'apps', 'design', 'other'];
-const CYCLES = ['monthly', 'quarterly', 'yearly', '2years', '3years', '5years', 'once'];
+const CYCLES = ['monthly', 'quarterly', 'halfyearly', 'yearly', '2years', '3years', '5years', 'once'];
 const CURRENCIES = ['OMR', 'USD'];
 // The Omani rial is pegged to the US dollar: 1 OMR = 2.6008 USD.
 const USD_TO_OMR = 0.3845;
 // A domain or plan can be paid for several years at once.
-const MONTHS = { monthly: 1, quarterly: 3, yearly: 12, '2years': 24, '3years': 36, '5years': 60 };
+const MONTHS = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12, '2years': 24, '3years': 36, '5years': 60 };
 
 const toOmr = (amount, currency) => (currency === 'USD' ? amount * USD_TO_OMR : amount);
 const round3 = (n) => Math.round(n * 1000) / 1000;

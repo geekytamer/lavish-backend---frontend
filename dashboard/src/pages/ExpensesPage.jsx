@@ -32,6 +32,7 @@ const CATEGORY_LABELS = {
 const CYCLE_LABELS = {
   monthly: t("Every month"),
   quarterly: t("Every 3 months"),
+  halfyearly: t("Every 6 months"),
   yearly: t("Every year"),
   '2years': t("Every 2 years"),
   '3years': t("Every 3 years"),
@@ -65,7 +66,7 @@ const money = (amount, currency) => (currency === 'OMR'
 
 // Same day one cycle later (31st -> month end), to show what "Paid" will do.
 function nextDate(ymd, cycle) {
-  const months = { monthly: 1, quarterly: 3, yearly: 12, '2years': 24, '3years': 36, '5years': 60 }[cycle];
+  const months = { monthly: 1, quarterly: 3, halfyearly: 6, yearly: 12, '2years': 24, '3years': 36, '5years': 60 }[cycle];
   if (!ymd || !months) return null;
   const [y, m, d] = ymd.split('-').map(Number);
   const first = new Date(Date.UTC(y, m - 1 + months, 1));
