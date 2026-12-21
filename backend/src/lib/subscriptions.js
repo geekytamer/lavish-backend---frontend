@@ -8,11 +8,16 @@
 //   paid      money received (card via Thawani, or recorded by the admin)
 //   applied   the admin turned it on
 //   cancelled given up / replaced by a newer request
+// 1.41.0: the admin can also give a store free time on its package (method
+// 'gift', amount 0, straight to "applied"), and each package payment keeps
+// the day it covers until (covers_until). Prices come from lib/fees, so a
+// store with its own package price pays that.
 // Per-order services (delivery, packing) cost nothing up front: they are taken
 // from the store's weekly payment, so they go straight to "paid".
 const { v4: uuid } = require('uuid');
 const plans = require('./plans');
 const prices = require('./prices');
+const fees = require('./fees');
 const { ValidationError } = require('./validate');
 
 const KINDS = ['plan', 'service', 'feature'];
@@ -87,16 +92,45 @@ function paymentOut(row) {
     createdAt: row.created_at,
     paidAt: row.paid_at || null,
     appliedAt: row.applied_at || null,
+    coversUntil: row.covers_until || null,
+    ...(row.vendor_name !== undefined ? { vendorName: row.vendor_name, vendorLogo: row.vendor_logo || null } : {}),
+  };
+}
+
+/** Fees for the dashboards: what Lavish takes from this store, and why. */
+function feesOut(f) {
+  return {
+    commissionRate: f.commissionRate,
+    commissionFrom: f.commissionFrom,
+    planCommission: f.planCommission,
+    defaultRate: f.defaultRate,
+    planPrice: f.planPrice,
+    normalPlanPrice: f.normalPlanPrice,
+    planPriceFrom: f.planPriceFrom,
+    services: f.services,
+    own: {
+      commissionRate: f.own.commissionRate,
+      planPrice: f.own.planPrice,
+      services: f.own.services,
+      until: f.own.until,
+      note: f.own.note,
+      active: f.own.active,
+      expired: f.own.expired,
+    },
   };
 }
 
 /** Everything about one store's subscription (store page "My subscription" and admin). */
 function storeSubscription(db, vendorId) {
-  const row = db.get('SELECT id, name, logo_url, plan, plan_until, feature_overrides, services FROM vendors WHERE id = ?', [vendorId]);
+  const row = db.get(
+    'SELECT id, name, logo_url, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until FROM vendors WHERE id = ?',
+    [vendorId],
+  );
   if (!row) return null;
   const allPlans = plans.loadPlans(db);
   const all = prices.loadPrices(db);
   const access = plans.storeAccess(db, row, allPlans);
+  const f = fees.storeFees(db, row, { prices: all });
   const payments = db.all('SELECT * FROM store_payments WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 40', [vendorId]).map(paymentOut);
   return {
     vendorId: row.id,
@@ -109,8 +143,20 @@ function storeSubscription(db, vendorId) {
     overrides: access.overrides,
     maxProducts: access.maxProducts,
     services: servicesOf(row),
-    plans: allPlans.plans.map((p) => ({ ...p, price: all.plans[p.id] ?? 0 })),
+    // Each package's price for THIS store (its own price for the package it
+    // has), the normal price, and the commission % it comes with.
+    plans: allPlans.plans.map((p) => {
+      const own = p.id === row.plan && f.planPriceFrom === 'store';
+      const planRate = fees.planCommission(all, p.id) ?? f.defaultRate;
+      return {
+        ...p,
+        price: own ? f.planPrice : all.plans[p.id] ?? 0,
+        normalPrice: all.plans[p.id] ?? 0,
+        commissionRate: p.id === row.plan && f.commissionFrom === 'store' ? f.commissionRate : planRate,
+      };
+    }),
     prices: all,
+    fees: feesOut(f),
     payments,
   };
 }
@@ -118,7 +164,10 @@ function storeSubscription(db, vendorId) {
 /** One line per store for the admin list. */
 function listSubscriptions(db) {
   const allPlans = plans.loadPlans(db);
-  const rows = db.all('SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services FROM vendors ORDER BY name');
+  const rows = db.all(
+    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until FROM vendors ORDER BY name',
+  );
+  const all = prices.loadPrices(db);
   const open = db.all("SELECT * FROM store_payments WHERE status IN ('pending', 'paid') ORDER BY created_at DESC");
   const openBy = {};
   open.forEach((p) => { (openBy[p.vendor_id] = openBy[p.vendor_id] || []).push(paymentOut(p)); });
@@ -133,6 +182,8 @@ function listSubscriptions(db) {
       planUntil: r.plan_until || null,
       expired: !!(r.plan_until && r.plan_until < today()),
       services: servicesOf(r),
+      commissionRate: fees.storeFees(db, r, { prices: all }).commissionRate,
+      ownFees: fees.storeFees(db, r, { prices: all }).own.active,
       requests: openBy[r.id] || [],
     };
   });
@@ -146,10 +197,11 @@ function createRequest(db, vendorId, { kind, item, months } = {}, { createdBy } 
   if (!KINDS.includes(kind) || !validItem(kind, item)) {
     throw new ValidationError('item', 'Unknown package, feature or service');
   }
-  const all = prices.loadPrices(db);
+  const vendor = db.get('SELECT * FROM vendors WHERE id = ?', [vendorId]);
   const m = kind === 'service' ? 1 : Math.min(MAX_MONTHS, Math.max(1, Math.trunc(Number(months) || 1)));
   // Services are paid per order from the weekly payment: nothing to pay now.
-  const amount = kind === 'service' ? 0 : round3((priceOf(all, kind, item) || 0) * m);
+  // 1.41.0: the store's own package price when it has one (lib/fees).
+  const amount = kind === 'service' ? 0 : round3((fees.priceFor(db, vendor || {}, kind, item) || 0) * m);
   const now = new Date().toISOString();
   db.run("UPDATE store_payments SET status = 'cancelled' WHERE vendor_id = ? AND kind = ? AND item = ? AND status = 'pending'", [vendorId, kind, item]);
   const id = uuid();
@@ -187,6 +239,7 @@ function applyPayment(db, paymentId) {
     const from = vendor.plan === pay.item && vendor.plan_until && vendor.plan_until > today() ? vendor.plan_until : today();
     Object.assign(sets, plans.pickPlanInput(db, { plan: pay.item, features: {} }, vendor));
     sets.plan_until = addMonths(from, pay.months || 1);
+    sets.covers = sets.plan_until;
   } else if (pay.kind === 'feature') {
     Object.assign(sets, plans.pickPlanInput(db, { features: { [pay.item]: true } }, vendor));
   } else if (pay.kind === 'service') {
@@ -194,8 +247,9 @@ function applyPayment(db, paymentId) {
   }
   const now = new Date().toISOString();
   db.transaction((exec) => {
-    Object.entries(sets).forEach(([col, val]) => exec(`UPDATE vendors SET ${col} = ? WHERE id = ?`, [val, vendor.id])); // columns from this file / plans
-    exec("UPDATE store_payments SET status = 'applied', applied_at = ? WHERE id = ?", [now, pay.id]);
+    const { covers, ...cols } = sets;
+    Object.entries(cols).forEach(([col, val]) => exec(`UPDATE vendors SET ${col} = ? WHERE id = ?`, [val, vendor.id])); // columns from this file / plans
+    exec("UPDATE store_payments SET status = 'applied', applied_at = ?, covers_until = COALESCE(?, covers_until) WHERE id = ?", [now, covers || null, pay.id]);
   });
   plans.syncVendor(db, vendor.id);
   return { payment: paymentOut(db.get('SELECT * FROM store_payments WHERE id = ?', [pay.id])) };
@@ -215,7 +269,65 @@ function pickAdminInput(db, body, vendorRow) {
   }
   if (Object.prototype.hasOwnProperty.call(b, 'planUntil')) out.plan_until = cleanDate(b.planUntil);
   if (b.services && typeof b.services === 'object') out.services = JSON.stringify(cleanServices(b.services, servicesOf(vendorRow)));
+  // 1.41.0: this store's own fees (commission, package price, services, until).
+  Object.assign(out, fees.pickFeesInput(b, vendorRow, ValidationError));
   return out;
+}
+
+/**
+ * 1.41.0: the admin gives a store free time on its package ("extension"):
+ * `months` and/or `days`, counted from the current end date (or today when it
+ * has ended or has none). Kept in the store's payments as a free gift.
+ */
+function extendPlan(db, vendorId, { months, days, note } = {}, { createdBy } = {}) {
+  const vendor = db.get('SELECT * FROM vendors WHERE id = ?', [vendorId]);
+  if (!vendor) return { error: 'Store not found', status: 404 };
+  if (!vendor.plan) return { error: 'Give the store a package first', status: 409 };
+  const m = Math.min(MAX_MONTHS, Math.max(0, Math.trunc(Number(months) || 0)));
+  const d = Math.min(366, Math.max(0, Math.trunc(Number(days) || 0)));
+  if (!m && !d) throw new ValidationError('months', 'Give at least 1 day or 1 month');
+  const from = vendor.plan_until && vendor.plan_until > today() ? vendor.plan_until : today();
+  const until = addDays(addMonths(from, m), d);
+  const now = new Date().toISOString();
+  const id = uuid();
+  const text = typeof note === 'string' && note.trim() ? note.trim().slice(0, 300) : null;
+  db.transaction((exec) => {
+    exec('UPDATE vendors SET plan_until = ? WHERE id = ?', [until, vendor.id]);
+    exec(
+      `INSERT INTO store_payments (id, vendor_id, kind, item, months, amount, status, method, note, created_by, created_at, paid_at, applied_at, covers_until)
+       VALUES (?, ?, 'plan', ?, ?, 0, 'applied', 'gift', ?, ?, ?, ?, ?, ?)`,
+      [id, vendor.id, vendor.plan, m, text || (d ? `+${d} day(s)` : null), createdBy || null, now, now, now, until],
+    );
+  });
+  return { payment: paymentOut(db.get('SELECT * FROM store_payments WHERE id = ?', [id])), until, months: m, days: d };
+}
+
+function addDays(ymd, days) {
+  if (!days) return ymd;
+  const date = new Date(`${ymd}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+const PAYMENT_STATUSES = ['pending', 'paid', 'applied', 'cancelled'];
+
+/** 1.41.0: every store payment, newest first, for the admin "Payments" list. */
+function listPayments(db, { status, vendorId, limit = 200 } = {}) {
+  const where = [];
+  const args = [];
+  if (PAYMENT_STATUSES.includes(status)) { where.push('sp.status = ?'); args.push(status); }
+  if (vendorId) { where.push('sp.vendor_id = ?'); args.push(String(vendorId)); }
+  const rows = db.all(
+    `SELECT sp.*, v.name AS vendor_name, v.logo_url AS vendor_logo FROM store_payments sp
+       LEFT JOIN vendors v ON v.id = sp.vendor_id
+      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      ORDER BY sp.created_at DESC LIMIT ?`,
+    [...args, Math.min(500, Math.max(1, Number(limit) || 200))],
+  );
+  const counts = Object.fromEntries(PAYMENT_STATUSES.map((st) => [st, 0]));
+  db.all('SELECT status, COUNT(*) AS n FROM store_payments GROUP BY status').forEach((r) => { counts[r.status] = r.n; });
+  const received = db.get("SELECT COALESCE(SUM(amount), 0) AS total FROM store_payments WHERE status IN ('paid', 'applied')").total;
+  return { payments: rows.map(paymentOut), counts, received: round3(received) };
 }
 
 /** Lavish services a store has right now, for orders: ['delivery', 'packing']. */
@@ -237,4 +349,8 @@ module.exports = {
   paymentOut,
   priceOf,
   addMonths,
+  addDays,
+  extendPlan,
+  listPayments,
+  feesOut,
 };

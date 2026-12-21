@@ -2,6 +2,14 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.41.0 — 2026-12-21
+For dashboard 1.41.0. Built on 1.39.0 (1.40.0 is kept for the Lavish Business app, PR #47, not merged). Adds columns `vendors.fee_overrides`, `vendors.fees_until`, `store_payments.covers_until`, made automatically at start. No app change; older apps keep working.
+- **Commission per package** (owner, 2026-12-21: "I will make 3 plans"). Prices now has `commission: {basic, plus, pro}` (% of each sale, `null` = the normal commission). A store's commission is: its own rate, else its package's, else the normal one (`lib/fees.js`). New orders freeze it as before.
+- **A store's own fees** ("extension for fees"): `PUT /subscriptions/:vendorId` takes `fees: {commissionRate, planPrice, services: {delivery, packing}, until, note}`. Empty = the normal fee. `until` is the last day they apply; after it the store pays its package's normal fees again. Its own package price is charged when it renews that package; delivery/packing use its own price on new orders. The store gets "Your Lavish fees changed" when they change.
+- **Free time on a package:** `POST /subscriptions/:vendorId/extend` `{months, days, note}` moves "paid until" forward (from the current end, or today). It is kept in the store's payments as `method: gift`, amount 0. The store is told.
+- **Payments list for the admin:** `GET /subscriptions/payments?status=pending|paid|applied|cancelled` = every store payment with store name, what it is for, amount, how, status, `coversUntil`, plus `counts` and `received`. Card payments still waiting are checked with Thawani first.
+- `GET /subscriptions/me` (and the admin's) now has `fees` (commission and where it comes from, package price and normal price, service prices, own fees with until/note); each package carries `normalPrice` and `commissionRate`. Package payments keep `coversUntil` once turned on.
+
 ## 1.39.0 — 2026-12-20
 For dashboard 1.39.0 and app 2.36.0. Built on 1.38.0. Adds table `problem_messages`, made automatically at start. Older apps keep working.
 - **Each problem is a chat** (owner, 2026-12-20: "the customer's messages on one side, the store's on the other"). `POST /problems/:id/messages` `{text, photos}` from the customer, the store or the admin (shown as Lavish). Text up to 1000 letters, up to 4 photos uploaded to `/upload` first, 60 messages an hour. The customer and the store can write while the problem is open; Lavish can always write.

@@ -12,6 +12,7 @@ const v = require('../lib/validate');
 const subs = require('../lib/subscriptions');
 const plans = require('../lib/plans');
 const prices = require('../lib/prices');
+const fees = require('../lib/fees');
 
 const router = express.Router();
 
@@ -168,6 +169,20 @@ router.get('/', requireAuth(['admin']), v.handle(async (req, res) => {
   });
 }));
 
+// 1.41.0: every store payment with what it is for and where it stands.
+// Card payments still waiting are checked with Thawani first (newest 10).
+router.get('/payments', requireAuth(['admin']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const waiting = db.all(
+    "SELECT * FROM store_payments WHERE status = 'pending' AND session_id IS NOT NULL ORDER BY created_at DESC LIMIT 10",
+  );
+  for (const p of waiting) await checkCardPayment(db, p).catch(() => false);
+  res.json({
+    ...subs.listPayments(db, { status: req.query.status, vendorId: req.query.vendorId }),
+    plans: plans.loadPlans(db).plans,
+  });
+}));
+
 router.get('/:vendorId', requireAuth(['admin']), v.handle(async (req, res) => {
   const data = subs.storeSubscription(req.app.locals.db, req.params.vendorId);
   if (!data) return res.status(404).json({ error: 'Store not found' });
@@ -179,10 +194,14 @@ router.put('/:vendorId', requireAuth(['admin']), v.handle(async (req, res) => {
   const row = db.get('SELECT * FROM vendors WHERE id = ?', [req.params.vendorId]);
   if (!row) return res.status(404).json({ error: 'Store not found' });
   const sets = subs.pickAdminInput(db, req.body || {}, row);
+  const before = feeWords(fees.storeFees(db, row));
   db.transaction((exec) => {
-    Object.entries(sets).forEach(([col, val]) => exec(`UPDATE vendors SET ${col} = ? WHERE id = ?`, [val, row.id])); // columns from lib/subscriptions + lib/plans
+    Object.entries(sets).forEach(([col, val]) => exec(`UPDATE vendors SET ${col} = ? WHERE id = ?`, [val, row.id])); // columns from lib/subscriptions + lib/plans + lib/fees
   });
   plans.syncVendor(db, row.id);
+  const after = fees.storeFees(db, db.get('SELECT * FROM vendors WHERE id = ?', [row.id]));
+  // The store is told when what Lavish takes from it changes.
+  if (feeWords(after) !== before) tellStoreFeesChanged(db, row.id, after);
   res.json(subs.storeSubscription(db, row.id));
 }));
 
@@ -209,6 +228,39 @@ router.post('/:vendorId/payments', requireAuth(['admin']), v.handle(async (req, 
   if (out.error) return res.status(out.status).json({ error: out.error });
   if (body.apply) tellStoreTurnedOn(db, out.payment);
   res.status(201).json({ ...out, subscription: subs.storeSubscription(db, vendorId) });
+}));
+
+// A short fingerprint of what the store pays, to see if it changed.
+function feeWords(f) {
+  return JSON.stringify([f.commissionRate, f.planPrice, prices.SERVICES.map((s) => f.services[s].price), f.own.until, f.own.note]);
+}
+
+function tellStoreFeesChanged(db, vendorId, f) {
+  const until = f.own.active && f.own.until ? f.own.until : null;
+  notify.create(db, {
+    audience: 'vendor', vendorId, type: 'store_payment', dedupeKey: `store_fees:${vendorId}:${Date.now()}`,
+    title: { en: 'Your Lavish fees changed', ar: 'تغيّرت رسوم لافيش لمتجرك' },
+    body: {
+      en: `Commission ${f.commissionRate}% of each sale${until ? ` until ${until}` : ''}. See "My subscription" for the details.`,
+      ar: `العمولة ${f.commissionRate}% من كل بيع${until ? ` حتى ${until}` : ''}. التفاصيل في صفحة "اشتراكي".`,
+    },
+    data: { link: '/subscription' },
+  });
+}
+
+// 1.41.0: free time on the store's package (an "extension"), e.g. 1 month free.
+router.post('/:vendorId/extend', requireAuth(['admin']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const body = req.body || {};
+  const out = subs.extendPlan(db, req.params.vendorId, { months: body.months, days: body.days, note: v.text('note', body.note, 300) }, { createdBy: req.user.id });
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  notify.create(db, {
+    audience: 'vendor', vendorId: req.params.vendorId, type: 'store_payment', dedupeKey: `store_extend:${out.payment.id}`,
+    title: { en: 'Free time on your package', ar: 'مدة مجانية لباقتك' },
+    body: { en: `Lavish Look added free time. Your package now runs until ${out.until}.`, ar: `أضافت لافيش لوك مدة مجانية. باقتك الآن حتى ${out.until}.` },
+    data: { link: '/subscription' },
+  });
+  res.status(201).json({ ...out, subscription: subs.storeSubscription(db, req.params.vendorId) });
 }));
 
 function tellStoreTurnedOn(db, payment) {

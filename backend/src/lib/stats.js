@@ -5,6 +5,7 @@ const ORDER_STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancel
 const LOW_STOCK = 5;
 
 const { defaultCommissionRate } = require('./settings');
+const fees = require('./fees');
 const { estimateSpend, derivePromoStatus } = require('./ads');
 
 const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -39,9 +40,9 @@ function effectiveRate(row, fallback) {
   return r == null || r === '' || !Number.isFinite(Number(r)) ? fallback : Number(r);
 }
 
+// 1.41.0: store's own rate, else its package's, else the default (lib/fees).
 function commissionRateFor(db, vendorId) {
-  const row = db.get('SELECT commission_rate FROM vendors WHERE id = ?', [vendorId]);
-  return effectiveRate(row, defaultCommissionRate(db));
+  return fees.commissionFor(db, vendorId);
 }
 
 function vendorStats(db, vendorId, { days = 30, now = new Date() } = {}) {
@@ -391,6 +392,7 @@ function adminInsights(db, { days = 30, now = new Date() } = {}) {
   ) || {};
 
   const vendorRows = db.all('SELECT id, name, status, logo_url, commission_rate, clicks, views FROM vendors ORDER BY name');
+  const rateFor = fees.currentRates(db);
   const salesBy = (where, params) => Object.fromEntries(db.all(
     `SELECT oi.vendor_id AS id, SUM(oi.line_total) AS sales, SUM(oi.quantity) AS items,
             COUNT(DISTINCT oi.order_id) AS orders
@@ -446,7 +448,7 @@ function adminInsights(db, { days = 30, now = new Date() } = {}) {
   let periodCommission = 0;
   let allCommission = 0;
   const stores = vendorRows.map((v) => {
-    const rate = effectiveRate(v, defaultRate);
+    const rate = rateFor(v.id);
     const ps = periodSales[v.id] || {};
     const as = allSales[v.id] || {};
     const sales = round3(ps.sales);

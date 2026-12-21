@@ -15,7 +15,7 @@ import { t } from '../i18n/index.js';
 
 const asText = (n) => (n == null ? '' : String(n));
 
-function PriceRow({ title, help, value, onChange, unit, step = '0.001', max }) {
+function PriceRow({ title, help, value, onChange, unit, step = '0.001', max, placeholder }) {
   return (
     <div className="price-row">
       <span className="sub-main">
@@ -30,6 +30,7 @@ function PriceRow({ title, help, value, onChange, unit, step = '0.001', max }) {
         step={step}
         inputMode="decimal"
         value={value}
+        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         aria-label={title}
       />
@@ -50,7 +51,10 @@ export function PricesPage() {
     setLoadedFrom(query.data);
     const d = query.data;
     const map = (o) => Object.fromEntries(Object.entries(o).map(([k, val]) => [k, asText(val)]));
-    setDraft({ giftFee: asText(d.giftFee), commissionRate: asText(d.commissionRate), plans: map(d.plans), services: map(d.services), extras: map(d.extras) });
+    setDraft({
+      giftFee: asText(d.giftFee), commissionRate: asText(d.commissionRate), plans: map(d.plans), services: map(d.services), extras: map(d.extras),
+      commission: map(d.commission || {}),
+    });
   }
 
   const save = useMutation({
@@ -148,15 +152,30 @@ export function PricesPage() {
 
           <div className="card">
             <p className="eyebrow">{t("Lavish keeps")}</p>
+            <h3>{t("Commission on each sale")}</h3>
+            <p className="muted xs">{t("Taken from the store's weekly payment. A store can also have its own rate (Subscriptions, Manage).")}</p>
             <PriceRow
-              title={t("Commission on each sale")}
-              help={t("For stores without their own rate")}
+              title={t("Normal commission")}
+              help={t("For stores without a package, or a package without its own rate")}
               value={draft.commissionRate}
               onChange={(commissionRate) => setDraft((d) => ({ ...d, commissionRate }))}
               unit={t("% of sales")}
               step="0.1"
               max="100"
             />
+            {(plans.length ? plans : [{ id: 'basic', name: 'Basic' }, { id: 'plus', name: 'Plus' }, { id: 'pro', name: 'Pro' }]).map((p) => (
+              <PriceRow
+                key={p.id}
+                title={t("{0} package", { 0: planName(p) })}
+                help={t("Empty = normal commission")}
+                value={draft.commission[p.id] ?? ''}
+                placeholder={draft.commissionRate}
+                onChange={set('commission', p.id)}
+                unit={t("% of sales")}
+                step="0.1"
+                max="100"
+              />
+            ))}
             <div className="price-row">
               <span className="sub-main"><b>{t("Pay stores")}</b><span className="muted xs">{t("Lavish pays each store at the end of every week.")}</span></span>
               <Link to="/payouts" className="btn small">{t("Payouts")}</Link>

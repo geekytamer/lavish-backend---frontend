@@ -2,10 +2,13 @@
 // Lavish services it has. The store pays first (card, in its "My
 // subscription"); the admin then turns it on here. Money received another way
 // (bank transfer, cash) can be recorded by hand.
+// 1.41.0 (owner, 2026-12-21): a "Payments" list (every store payment, what it
+// is for, its status), each store's own fees (commission, package price,
+// service prices, until a date) and free time on a package.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeDollarSign, Check, Crown, Save, Store, X } from 'lucide-react';
+import { BadgeDollarSign, CalendarPlus, Check, Crown, Percent, Receipt, Save, Store, X } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { Switch } from '../components/ProductEditor.jsx';
@@ -14,7 +17,7 @@ import { Modal } from '../components/Modal.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, planFeatures } from '../lib/plans.js';
 import {
-  EXTRA_FEATURES, METHOD_LABEL, SERVICE_INFO, STATUS_PILL, isEndingSoon, itemLabel, priceText,
+  EXTRA_FEATURES, METHOD_LABEL, SERVICE_INFO, STATUS_HELP, STATUS_PILL, isEndingSoon, itemLabel, pctText, priceText,
 } from '../lib/subscriptions.js';
 import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
 import { t } from '../i18n/index.js';
@@ -55,10 +58,12 @@ export function SubscriptionsPage() {
             { value: 'all', label: t("All {0}", { 0: stores.length }) },
             { value: 'waiting', label: t("Asked or paid {0}", { 0: waiting.length }) },
             { value: 'ending', label: t("Ends this month {0}", { 0: ending.length }) },
+            { value: 'payments', label: t("Payments") },
           ]}
         />
       </div>
 
+      {filter === 'payments' ? <PaymentsList plans={plans} onOpenStore={setOpenId} /> : (
       <div className="card">
         {shown.length === 0 ? (
           <EmptyState icon={Store} title={t("No stores here")} compact />
@@ -80,6 +85,9 @@ export function SubscriptionsPage() {
                     </span>
                   </span>
                   <span className="sub-tags">
+                    <span className={`pill ${s.ownFees ? 'amber' : 'subtle'}`} title={s.ownFees ? t("This store has its own fees") : t("Commission on each sale")}>
+                      <Percent size={12} /> {pctText(s.commissionRate)}{s.ownFees ? ` · ${t("Own fees")}` : ''}
+                    </span>
                     {SERVICE_INFO.filter((x) => s.services[x.key]).map((x) => (
                       <span key={x.key} className="pill brand"><x.icon size={12} /> {x.key === 'delivery' ? t("Delivery") : t("Packing")}</span>
                     ))}
@@ -93,6 +101,7 @@ export function SubscriptionsPage() {
           </div>
         )}
       </div>
+      )}
 
       {openId ? <ManageStore vendorId={openId} plans={plans} onClose={() => setOpenId(null)} /> : null}
     </div>
@@ -108,15 +117,31 @@ function ManageStore({ vendorId, plans, onClose }) {
   const [draft, setDraft] = useState(null);
   const [loadedFrom, setLoadedFrom] = useState(null);
   const [recording, setRecording] = useState(false);
+  const [extending, setExtending] = useState(false);
   if (query.data && loadedFrom !== query.data) {
     setLoadedFrom(query.data);
-    setDraft({ plan: query.data.plan || '', planUntil: query.data.planUntil || '', features: { ...query.data.features }, services: { ...query.data.services } });
+    const own = query.data.fees?.own || {};
+    const str = (n) => (n == null ? '' : String(n));
+    setDraft({
+      plan: query.data.plan || '',
+      planUntil: query.data.planUntil || '',
+      features: { ...query.data.features },
+      services: { ...query.data.services },
+      fees: {
+        commissionRate: str(own.commissionRate),
+        planPrice: str(own.planPrice),
+        services: Object.fromEntries(SERVICE_INFO.map((x) => [x.key, str(own.services?.[x.key])])),
+        until: own.until || '',
+        note: own.note || '',
+      },
+    });
   }
 
   const refresh = (data) => {
     if (data) qc.setQueryData(key, data);
     qc.invalidateQueries({ queryKey: ['subscriptions'] });
     qc.invalidateQueries({ queryKey: ['vendors'] });
+    qc.invalidateQueries({ queryKey: ['store-payments'] });
   };
   const onError = (err) => notify({ type: 'error', message: err?.data?.error || err.message });
 
@@ -152,6 +177,9 @@ function ManageStore({ vendorId, plans, onClose }) {
       onClose={onClose}
       footer={draft ? (
         <>
+          <button type="button" className="btn" disabled={!data?.plan} title={data?.plan ? undefined : t("Give the store a package first")} onClick={() => setExtending(true)}>
+            <CalendarPlus size={15} /> {t("Give free time")}
+          </button>
           <button type="button" className="btn" onClick={() => setRecording(true)}>{t("Record a payment")}</button>
           <button type="button" className="btn brand" disabled={save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? <span className="spinner" /> : <Save size={15} />} {t("Save")}
@@ -228,21 +256,35 @@ function ManageStore({ vendorId, plans, onClose }) {
             </div>
           </div>
 
+          <StoreFeesEditor data={data} draft={draft} setDraft={setDraft} plans={plans} />
+
           <div className="stack gap-sm">
             <p className="eyebrow">{t("Payments from this store")}</p>
             {history.length === 0 ? <p className="muted small-text">{t("No payments yet.")}</p> : history.map((p) => (
               <div key={p.id} className="sub-line">
                 <span className="sub-main">
                   <b>{itemLabel(p.kind, p.item, plans)}</b>
-                  <span className="muted xs">{formatDate(p.appliedAt || p.paidAt)} · {METHOD_LABEL[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ''}</span>
+                  <span className="muted xs">
+                    {formatDate(p.appliedAt || p.paidAt)} · {METHOD_LABEL[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ''}
+                    {p.coversUntil ? ` · ${t("until {0}", { 0: formatDate(p.coversUntil) })}` : ''}{p.note ? ` · ${p.note}` : ''}
+                  </span>
                 </span>
-                <b>{p.kind === 'service' ? t("per order") : formatCurrencyStr(p.amount)}</b>
+                <b>{p.kind === 'service' ? t("per order") : p.method === 'gift' ? t("Free") : formatCurrencyStr(p.amount)}</b>
               </div>
             ))}
           </div>
         </div>
       )}
     </Modal>
+      {extending && data ? (
+        <GiveFreeTime
+          vendorId={vendorId}
+          data={data}
+          plans={plans}
+          onClose={() => setExtending(false)}
+          onDone={(sub) => { refresh(sub); setExtending(false); }}
+        />
+      ) : null}
       {recording && data ? (
         <RecordPayment
           vendorId={vendorId}
@@ -315,5 +357,181 @@ function RecordPayment({ vendorId, plans, prices, onClose, onDone }) {
         <Switch checked={form.apply} onChange={(apply) => setForm((f) => ({ ...f, apply }))} title={t("Turn it on now")} />
       </div>
     </Modal>
+  );
+}
+
+// 1.41.0: what Lavish takes from this store. Empty = the normal fee of its
+// package (shown greyed in the box). Own fees can end on a date.
+function StoreFeesEditor({ data, draft, setDraft, plans }) {
+  const f = data.fees;
+  const fees = draft.fees;
+  const set = (patch) => setDraft((d) => ({ ...d, fees: { ...d.fees, ...patch } }));
+  const planRate = (() => {
+    const pid = draft.plan;
+    const own = pid ? data.prices.commission?.[pid] : null;
+    return own == null ? f.defaultRate : own;
+  })();
+  const planPrice = draft.plan ? data.prices.plans[draft.plan] || 0 : null;
+  const planLabel = draft.plan ? itemLabel('plan', draft.plan, plans) : t("No package");
+  return (
+    <div className="sub-box stack gap-sm">
+      <div className="row gap-sm" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <p className="eyebrow">{t("What Lavish takes from this store")}</p>
+        {f.own.active ? <span className="pill amber">{t("Own fees")}{f.own.until ? ` · ${t("until {0}", { 0: formatDate(f.own.until) })}` : ''}</span> : null}
+        {f.own.expired ? <span className="pill subtle">{t("Own fees ended {0}", { 0: formatDate(f.own.until) })}</span> : null}
+      </div>
+      <p className="muted xs">{t("Empty = the normal fee of {0}. Type a number to give this store its own fee.", { 0: planLabel })}</p>
+      <div className="form two">
+        <label className="label">
+          {t("Commission on each sale (%)")}
+          <input className="input" type="number" min="0" max="100" step="0.1" placeholder={String(planRate)} value={fees.commissionRate} onChange={(e) => set({ commissionRate: e.target.value })} />
+          <span className="field-hint">{t("Normal: {0}", { 0: pctText(planRate) })}</span>
+        </label>
+        <label className="label">
+          {t("Package price a month (OMR)")}
+          <input className="input" type="number" min="0" step="0.001" disabled={!draft.plan} placeholder={planPrice == null ? '' : planPrice.toFixed(3)} value={fees.planPrice} onChange={(e) => set({ planPrice: e.target.value })} />
+          <span className="field-hint">{draft.plan ? t("Normal: {0}", { 0: formatCurrencyStr(planPrice) }) : t("Give the store a package first")}</span>
+        </label>
+        {SERVICE_INFO.map((x) => (
+          <label key={x.key} className="label">
+            {t("{0}, per order (OMR)", { 0: x.label })}
+            <input
+              className="input" type="number" min="0" step="0.001"
+              placeholder={(data.prices.services[x.key] || 0).toFixed(3)}
+              value={fees.services[x.key]}
+              onChange={(e) => set({ services: { ...fees.services, [x.key]: e.target.value } })}
+            />
+            <span className="field-hint">{t("Normal: {0}", { 0: formatCurrencyStr(data.prices.services[x.key] || 0) })}</span>
+          </label>
+        ))}
+        <label className="label">
+          {t("Own fees until (optional)")}
+          <input className="input" type="date" value={fees.until} onChange={(e) => set({ until: e.target.value })} />
+          <span className="field-hint">{t("Last day. After it the store pays the normal fees. Empty = no end.")}</span>
+        </label>
+        <label className="label">
+          {t("Note the store reads (optional)")}
+          <input className="input" maxLength={200} placeholder={t("For example: Launch offer")} value={fees.note} onChange={(e) => set({ note: e.target.value })} />
+        </label>
+      </div>
+      <p className="muted xs">{t("New orders use the new commission. Orders already placed keep theirs. The store gets a notification when its fees change.")}</p>
+    </div>
+  );
+}
+
+// 1.41.0: free time on the store's package ("extension"), kept in its payments.
+function GiveFreeTime({ vendorId, data, plans, onClose, onDone }) {
+  const api = useApiClient();
+  const { notify } = useToast();
+  const [form, setForm] = useState({ months: '1', days: '', note: '' });
+  const save = useMutation({
+    mutationFn: () => api.post(`/subscriptions/${encodeURIComponent(vendorId)}/extend`, form),
+    onSuccess: (res) => { notify({ type: 'success', message: t("Free time given. The package now runs until {0}.", { 0: formatDate(res.until) }) }); onDone(res.subscription); },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
+  });
+  const from = data.planUntil && !data.expired ? data.planUntil : null;
+  return (
+    <Modal
+      open
+      title={t("Give free time")}
+      subtitle={`${itemLabel('plan', data.plan, plans)} · ${from ? t("now until {0}", { 0: formatDate(from) }) : t("counted from today")}`}
+      onClose={onClose}
+      footer={<button type="button" className="btn brand" disabled={save.isPending} onClick={() => save.mutate()}><CalendarPlus size={15} /> {t("Give free time")}</button>}
+    >
+      <div className="form">
+        <div className="form two">
+          <label className="label">
+            {t("Months")}
+            <input className="input" type="number" min="0" max="12" value={form.months} onChange={(e) => setForm((f) => ({ ...f, months: e.target.value }))} />
+          </label>
+          <label className="label">
+            {t("Days")}
+            <input className="input" type="number" min="0" max="366" placeholder="0" value={form.days} onChange={(e) => setForm((f) => ({ ...f, days: e.target.value }))} />
+          </label>
+        </div>
+        <label className="label">
+          {t("Note (optional)")}
+          <input className="input" maxLength={300} placeholder={t("For example: Sorry for the wait")} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+        </label>
+        <p className="muted small-text">{t("The store pays nothing for it and gets a notification.")}</p>
+      </div>
+    </Modal>
+  );
+}
+
+// 1.41.0: every store payment: who, what it is for, how much, how, status.
+function PaymentsList({ plans, onOpenStore }) {
+  const api = useApiClient();
+  const [status, setStatus] = useState('');
+  const query = useQuery({
+    queryKey: ['store-payments', api.base, status],
+    queryFn: () => api.get(`/subscriptions/payments${status ? `?status=${status}` : ''}`),
+  });
+  const counts = query.data?.counts || {};
+  const list = query.data?.payments || [];
+  const forWhat = (p) => {
+    const name = itemLabel(p.kind, p.item, plans);
+    if (p.kind === 'plan' && p.method === 'gift') return t("{0}: free time", { 0: name });
+    if (p.kind === 'plan') return `${name} · ${t("{0} month(s)", { 0: p.months })}`;
+    if (p.kind === 'feature') return `${name} · ${t("{0} month(s)", { 0: p.months })}`;
+    return name;
+  };
+  return (
+    <div className="card stack gap-sm">
+      <div className="card-head">
+        <div>
+          <p className="eyebrow">{t("Payments")}</p>
+          <h3>{t("Store payments")}</h3>
+          <p className="muted small-text">{t("Received so far: {0}", { 0: formatCurrencyStr(query.data?.received || 0) })}</p>
+        </div>
+      </div>
+      <Segmented
+        ariaLabel={t("Status")}
+        value={status}
+        onChange={setStatus}
+        options={[
+          { value: '', label: t("All") },
+          { value: 'paid', label: `${STATUS_PILL.paid[1]} ${counts.paid || 0}` },
+          { value: 'pending', label: `${STATUS_PILL.pending[1]} ${counts.pending || 0}` },
+          { value: 'applied', label: `${STATUS_PILL.applied[1]} ${counts.applied || 0}` },
+          { value: 'cancelled', label: `${STATUS_PILL.cancelled[1]} ${counts.cancelled || 0}` },
+        ]}
+      />
+      {status ? <p className="muted xs">{STATUS_HELP[status]}</p> : null}
+      {query.isLoading ? <SkeletonRows rows={5} /> : query.isError ? <ErrorState error={query.error} compact onRetry={() => query.refetch()} /> : list.length === 0 ? (
+        <EmptyState icon={Receipt} title={t("No payments here")} compact />
+      ) : (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{t("Date")}</th>
+                <th>{t("Store")}</th>
+                <th>{t("For")}</th>
+                <th>{t("Amount")}</th>
+                <th>{t("How")}</th>
+                <th>{t("Status")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id}>
+                  <td className="nowrap">{formatDate(p.createdAt)}</td>
+                  <td><button type="button" className="link-btn" onClick={() => onOpenStore(p.vendorId)}>{p.vendorName || p.vendorId}</button></td>
+                  <td>
+                    {forWhat(p)}
+                    {p.coversUntil ? <div className="muted xs">{t("until {0}", { 0: formatDate(p.coversUntil) })}</div> : null}
+                    {p.note ? <div className="muted xs">{p.note}</div> : null}
+                  </td>
+                  <td className="nowrap"><b>{p.kind === 'service' ? t("per order") : p.method === 'gift' ? t("Free") : formatCurrencyStr(p.amount)}</b></td>
+                  <td className="muted small-text">{METHOD_LABEL[p.method] || p.method || '—'}{p.reference ? ` · ${p.reference}` : ''}</td>
+                  <td><span className={`pill ${STATUS_PILL[p.status]?.[0] || 'subtle'}`} title={STATUS_HELP[p.status]}>{STATUS_PILL[p.status]?.[1] || p.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

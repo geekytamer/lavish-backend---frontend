@@ -5,6 +5,8 @@
 //   services        Lavish services a store can have, charged per order and
 //                   taken from the store's weekly payment (delivery, packing)
 //   extras          monthly price of one feature bought outside a package
+//   commission      1.41.0: commission % of each package (null = the platform
+//                   commission below). A store may have its own (lib/fees).
 //
 // All amounts are OMR with 3 decimals. The commission stays in its own
 // setting (`commission_rate`); the Prices page edits it too.
@@ -22,6 +24,7 @@ const DEFAULT_PRICES = {
   plans: { basic: 0, plus: 0, pro: 0 },
   services: { delivery: 0, packing: 0 },
   extras: { page_builder: 0, promo_codes: 0, follower_alerts: 0, delete_reviews: 0, analytics: 0, loyalty_cards: 0 },
+  commission: { basic: null, plus: null, pro: null },
 };
 
 const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -38,6 +41,20 @@ function cleanGroup(input, keys, fallback) {
   return Object.fromEntries(keys.map((k) => [k, money(src[k], fallback[k] ?? 0)]));
 }
 
+// Commission % of each package: a number 0-100, or null (platform commission).
+function percent(value, fallback) {
+  if (value === '' || value === null) return null;
+  if (value === undefined) return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 100) return fallback;
+  return Math.round(n * 100) / 100;
+}
+
+function cleanCommission(input, fallback) {
+  const src = input && typeof input === 'object' ? input : {};
+  return Object.fromEntries(PLAN_IDS.map((k) => [k, percent(src[k], fallback[k] ?? null)]));
+}
+
 function loadPrices(db) {
   let saved = {};
   try {
@@ -50,6 +67,7 @@ function loadPrices(db) {
     plans: cleanGroup(saved.plans, PLAN_IDS, DEFAULT_PRICES.plans),
     services: cleanGroup(saved.services, SERVICES, DEFAULT_PRICES.services),
     extras: cleanGroup(saved.extras, EXTRA_FEATURES, DEFAULT_PRICES.extras),
+    commission: cleanCommission(saved.commission, DEFAULT_PRICES.commission),
   };
 }
 
@@ -62,6 +80,8 @@ function savePrices(db, body) {
     plans: cleanGroup({ ...cur.plans, ...(b.plans || {}) }, PLAN_IDS, cur.plans),
     services: cleanGroup({ ...cur.services, ...(b.services || {}) }, SERVICES, cur.services),
     extras: cleanGroup({ ...cur.extras, ...(b.extras || {}) }, EXTRA_FEATURES, cur.extras),
+    commission: b.commission && typeof b.commission === 'object'
+      ? cleanCommission({ ...cur.commission, ...b.commission }, cur.commission) : cur.commission,
   };
   setSetting(db, 'prices', JSON.stringify(next));
   return loadPrices(db);
