@@ -137,6 +137,14 @@ test('"Paid" saves the payment and moves the next date one cycle on', async () =
   assert.ok(!removed.body.payments.some((x) => x.name === 'Logo'));
 });
 
+test('a domain paid for 3 years counts per month and moves 3 years on', async () => {
+  const made = await call('POST', '/api/admin/expenses', { token: tokens.admin, body: { name: 'Domain 3y', category: 'domain', amount: 36, cycle: '3years', nextDue: '2027-06-01' } });
+  const d = made.body.expenses.find((e) => e.name === 'Domain 3y');
+  assert.equal(d.perMonthOmr, 1);
+  const paid = await call('POST', `/api/admin/expenses/${d.id}/paid`, { token: tokens.admin, body: { paidOn: '2027-05-30' } });
+  assert.equal(paid.body.expenses.find((e) => e.id === d.id).nextDue, '2030-06-01');
+});
+
 test('month steps keep the day and clamp to the month end', () => {
   assert.equal(addMonths('2027-01-31', 1), '2027-02-28');
   assert.equal(addMonths('2027-03-15', 12), '2028-03-15');
