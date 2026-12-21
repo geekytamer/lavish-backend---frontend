@@ -214,7 +214,7 @@ test('late renewal: yellow, orange, red flags; only the admin stops and restarts
     const list = await call('GET', '/api/subscriptions', { token: tokens.admin });
     return list.body.stores.find((s) => s.vendorId === 'v-b').late;
   };
-  assert.deepStrictEqual(await late(day(3)), { stopped: false, daysLate: 0, level: null, canStop: false, endsInDays: 3 });
+  assert.deepStrictEqual(await late(day(3)), { stopped: false, cancelled: false, daysLate: 0, level: null, canStop: false, endsInDays: 3 });
   assert.strictEqual((await late(day(20))).endsInDays, null);
   assert.strictEqual((await late(day(-2))).level, 'yellow');
   assert.strictEqual((await late(day(-9))).level, 'orange');

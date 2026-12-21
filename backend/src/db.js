@@ -783,6 +783,20 @@ function ensureColumns() {
     "ALTER TABLE vendors ADD COLUMN fee_overrides TEXT",
     "ALTER TABLE vendors ADD COLUMN fees_until TEXT",
     "ALTER TABLE store_payments ADD COLUMN covers_until TEXT",
+    // 1.53.0: a store's saved card at Thawani and its renewal choice
+    // (renew_months 1|6; cancel_at_end = the store cancelled, it stops at the
+    // end of what it paid). Automatic renewals are store_payments with
+    // auto = 1, renew_for = the day the package was due to end, intent_id.
+    "ALTER TABLE vendors ADD COLUMN thawani_customer_id TEXT",
+    "ALTER TABLE vendors ADD COLUMN card_id TEXT",
+    "ALTER TABLE vendors ADD COLUMN card_label TEXT",
+    "ALTER TABLE vendors ADD COLUMN renew_months INTEGER DEFAULT 1",
+    "ALTER TABLE vendors ADD COLUMN cancel_at_end INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN cancelled_at TEXT",
+    "ALTER TABLE store_payments ADD COLUMN auto INTEGER DEFAULT 0",
+    "ALTER TABLE store_payments ADD COLUMN renew_for TEXT",
+    "ALTER TABLE store_payments ADD COLUMN intent_id TEXT",
+    "ALTER TABLE store_payments ADD COLUMN failure TEXT",
     "CREATE INDEX IF NOT EXISTS idx_store_payments_status ON store_payments(status, created_at)",
     // 1.44.0: admin "Send to many" on WhatsApp waits in a queue (status 'queued')
     // and goes out at a steady pace within Meta's daily limit.

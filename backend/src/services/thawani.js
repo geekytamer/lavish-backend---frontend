@@ -54,6 +54,11 @@ const client = {
   createCustomer: (body) => request('POST', '/api/v1/customers', body),
   listPaymentMethods: (customerId) =>
     request('GET', `/api/v1/payment_methods?customer_id=${encodeURIComponent(customerId)}`),
+  // 1.53.0: charge a saved card (store package renewals).
+  deletePaymentMethod: (cardId) => request('DELETE', `/api/v1/payment_methods/${encodeURIComponent(cardId)}`),
+  createIntent: (body) => request('POST', '/api/v1/payment_intents', body),
+  confirmIntent: (intentId) => request('POST', `/api/v1/payment_intents/${encodeURIComponent(intentId)}/confirm`),
+  getIntent: (intentId) => request('GET', `/api/v1/payment_intents/${encodeURIComponent(intentId)}`),
 };
 
 module.exports = client;
