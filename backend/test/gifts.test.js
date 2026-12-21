@@ -203,32 +203,48 @@ test('receiver picks: stores wait, the page asks, the pick is checked and saved 
   assert.deepStrictEqual(gift.items[0].choose.colors, [{ name: 'Rose', hex: '#E8A0B4' }, { name: 'Navy', hex: null }]);
 
   const html = await (await fetch(`${origin}/gift/${token}`)).text();
-  assert.match(html, /Choose your size and colour/);
-  assert.match(html, /name="size_\d+" value="L" required disabled/);
+  assert.match(html, /Finish your gift in the app/);
+  assert.match(html, /Only you can choose your size and colour/);
+  assert.match(html, /mobile number ending in 67/);
+  assert.match(html, /Tap to open/);
+  assert.ok(!/<form/.test(html), 'no form on the web page: only the receiver, in the app');
   assert.ok(!/25\.000|OMR/.test(html), 'no price on the page');
 
+  // 1.43.0: only the receiver (signed in with the gift's mobile) may choose.
   const id = gift.items[0].id;
-  const soldOut = await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'L', color: 'Rose' }] });
-  assert.strictEqual(soldOut.status, 400);
-  assert.strictEqual(soldOut.body.code, 'GIFT_CHOICE_SOLD_OUT');
-  const missing = await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'M' }] });
-  assert.strictEqual(missing.body.code, 'GIFT_CHOICE_MISSING');
-
-  // The web page form (no app needed).
+  const pick = { items: [{ id, size: 'M', color: 'Navy' }] };
+  assert.strictEqual(gift.receiver, 'sign_in');
+  assert.strictEqual(gift.phoneEnding, '67');
+  const anon = await call('POST', `/gifts/${token}/choose`, null, pick);
+  assert.deepStrictEqual([anon.status, anon.body.code], [403, 'GIFT_SIGN_IN']);
+  const sender = await call('POST', `/gifts/${token}/choose`, buyer, pick);
+  assert.deepStrictEqual([sender.status, sender.body.code], [403, 'GIFT_NOT_RECEIVER']);
+  const noMobile = await call('POST', `/gifts/${token}/choose`, stranger, pick);
+  assert.deepStrictEqual([noMobile.status, noMobile.body.code], [403, 'GIFT_ADD_MOBILE']);
+  assert.strictEqual((await call('GET', `/gifts/${token}`, buyer)).body.gift.receiver, 'other_account');
+  assert.strictEqual((await call('GET', `/gifts/${token}`, friend)).body.gift.receiver, 'ok');
+  // A web page opened before the update can't choose either.
   const form = await fetch(`${origin}/gift/${token}/choose`, {
     method: 'POST', redirect: 'manual',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: `size_${id}=M&color_${id}=Navy`,
   });
-  assert.strictEqual(form.status, 303);
-  assert.match(form.headers.get('location'), /chosen=1/);
+  assert.strictEqual(form.status, 403);
+  assert.strictEqual(db.get("SELECT size FROM order_items WHERE order_id = 'g-pick'").size, null);
+
+  const soldOut = await call('POST', `/gifts/${token}/choose`, friend, { items: [{ id, size: 'L', color: 'Rose' }] });
+  assert.strictEqual(soldOut.status, 400);
+  assert.strictEqual(soldOut.body.code, 'GIFT_CHOICE_SOLD_OUT');
+  const missing = await call('POST', `/gifts/${token}/choose`, friend, { items: [{ id, size: 'M' }] });
+  assert.strictEqual(missing.body.code, 'GIFT_CHOICE_MISSING');
+  assert.strictEqual((await call('POST', `/gifts/${token}/choose`, friend, pick)).status, 200);
   const line = db.get("SELECT size, color FROM order_items WHERE order_id = 'g-pick'");
   assert.deepStrictEqual({ ...line }, { size: 'M', color: 'Navy' });
   assert.strictEqual(storeNotes().length, 1, 'now the store is told');
   const buyerNote = db.get("SELECT * FROM notifications WHERE dedupe_key = 'gift-chosen:g-pick'");
   assert.ok(buyerNote);
 
-  const again = await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'S', color: 'Rose' }] });
+  const again = await call('POST', `/gifts/${token}/choose`, friend, { items: [{ id, size: 'S', color: 'Rose' }] });
   assert.strictEqual(again.body.code, 'GIFT_CHOICE_DONE');
   assert.strictEqual((await call('GET', `/gifts/${token}`)).body.gift.needsChoice, false);
   assert.strictEqual((await call('PATCH', '/orders/g-pick/status', vendorA, { status: 'processing' })).status, 200);
@@ -302,12 +318,25 @@ test('receiver types the address: stores wait, page asks, saved once, then store
   assert.strictEqual(gift.needsAddress, true);
   assert.strictEqual(gift.senderName, null);
   const html = await (await fetch(`${origin}/gift/${g.token}`)).text();
-  assert.match(html, /Where should we deliver it\?/);
+  assert.match(html, /Only you can choose where to deliver it/);
+  assert.ok(!/<form/.test(html));
   assert.match(html, /From someone who thinks of you/);
 
-  const short = await call('POST', `/gifts/${g.token}/address`, null, { address: 'x', city: 'Muscat' });
+  // 1.43.0: the sender (or anyone with the link) can't type it.
+  const place = { address: 'Al Awabi, Street 1, House 2', city: 'Al Awabi' };
+  assert.strictEqual((await call('POST', `/gifts/${g.token}/address`, null, place)).body.code, 'GIFT_SIGN_IN');
+  assert.strictEqual((await call('POST', `/gifts/${g.token}/address`, buyer, place)).body.code, 'GIFT_NOT_RECEIVER');
+  const web = await fetch(`${origin}/gift/${g.token}/address`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'address=Al+Awabi+Street+1&city=Al+Awabi',
+  });
+  assert.strictEqual(web.status, 403);
+  assert.strictEqual(db.get("SELECT gift_address_at FROM orders WHERE id = 'g-addr'").gift_address_at, null);
+
+  const short = await call('POST', `/gifts/${g.token}/address`, friend, { address: 'x', city: 'Muscat' });
   assert.strictEqual(short.body.code, 'GIFT_ADDRESS_ADDRESS');
-  const ok = await call('POST', `/gifts/${g.token}/address`, null, {
+  const ok = await call('POST', `/gifts/${g.token}/address`, friend, {
     address: 'Al Mouj, Street 5, Villa 12', city: 'Muscat', latitude: 23.61, longitude: 58.29,
   });
   assert.strictEqual(ok.status, 200);
@@ -318,7 +347,7 @@ test('receiver types the address: stores wait, page asks, saved once, then store
   assert.strictEqual(storeNotes().length, 1, 'now the store is told');
   assert.ok(db.get("SELECT * FROM notifications WHERE dedupe_key = 'gift-address:g-addr'"));
 
-  const again = await call('POST', `/gifts/${g.token}/address`, null, { address: 'Somewhere else 1', city: 'Sohar' });
+  const again = await call('POST', `/gifts/${g.token}/address`, friend, { address: 'Somewhere else 1', city: 'Sohar' });
   assert.strictEqual(again.body.code, 'GIFT_ADDRESS_DONE');
   const store = (await call('GET', '/vendors/v-a/orders', vendorA)).body;
   const mine = (store.orders || store).find((o) => o.id === 'g-addr');
@@ -337,15 +366,10 @@ test('receiver picks AND types the address: stores wait for both', async () => {
   await notify.orderPaid(db, 'g-both');
   const storeNotes = () => db.all("SELECT * FROM notifications WHERE audience = 'vendor' AND dedupe_key LIKE 'new-order:g-both:%'");
   const id = (await call('GET', `/gifts/${token}`)).body.gift.items[0].id;
-  await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'M', color: 'Navy' }] });
+  await call('POST', `/gifts/${token}/choose`, friend, { items: [{ id, size: 'M', color: 'Navy' }] });
   assert.strictEqual(storeNotes().length, 0, 'still waiting for the address');
-  // The web form works too.
-  const form = await fetch(`${origin}/gift/${token}/address`, {
-    method: 'POST', redirect: 'manual',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'address=Qurum%2C+Way+3012%2C+House+4&city=Muscat',
-  });
-  assert.strictEqual(form.status, 303);
+  const saved = await call('POST', `/gifts/${token}/address`, friend, { address: 'Qurum, Way 3012, House 4', city: 'Muscat' });
+  assert.strictEqual(saved.status, 200);
   assert.strictEqual(storeNotes().length, 1);
 });
 

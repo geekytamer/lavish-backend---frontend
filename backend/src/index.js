@@ -169,17 +169,12 @@ function createApp() {
       if (!giftRoutes.chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).send('Too many requests');
       const order = giftRoutes.findGift(db, req.params.token);
       if (!order) return res.status(404).send(renderGiftNotFound(lang));
-      const ids = new Set(Object.keys(req.body || {}).map((k) => k.replace(/^(size|color)_/, '')));
-      const picks = [...ids].map((id) => ({ id, size: req.body[`size_${id}`], color: req.body[`color_${id}`] }));
-      try {
-        await giftRoutes.chooseGift(db, order, picks);
-      } catch (e) {
-        if (!(e instanceof giftRoutes.ChoiceError)) throw e;
-        const fresh = giftRoutes.findGift(db, req.params.token) || order;
-        return res.status(400).send(renderGiftPage(giftRoutes.serializeGift(db, fresh, req), { lang, error: e.message, errorCode: e.code }));
+      // 1.43.0: only the receiver, signed in to the app, may choose (a page
+      // opened before the update still posts here).
+      if (giftRoutes.waitingForChoice(order)) {
+        return res.status(403).send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang, error: 'receiver', errorCode: 'receiver' }));
       }
-      const back = `/gift/${encodeURIComponent(req.params.token)}?chosen=1${lang === 'ar' ? '&lang=ar' : ''}`;
-      res.redirect(303, back);
+      res.redirect(303, `/gift/${encodeURIComponent(req.params.token)}${lang === 'ar' ? '?lang=ar' : ''}`);
     } catch (e) {
       next(e);
     }
@@ -194,16 +189,11 @@ function createApp() {
       if (!giftRoutes.chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).send('Too many requests');
       const order = giftRoutes.findGift(db, req.params.token);
       if (!order) return res.status(404).send(renderGiftNotFound(lang));
-      try {
-        await giftRoutes.saveGiftAddress(db, order, { address: req.body?.address, city: req.body?.city });
-      } catch (e) {
-        if (!(e instanceof giftRoutes.ChoiceError)) throw e;
-        const fresh = giftRoutes.findGift(db, req.params.token) || order;
-        return res.status(400).send(renderGiftPage(giftRoutes.serializeGift(db, fresh, req), {
-          lang, error: e.message, errorCode: e.code, typed: { address: req.body?.address, city: req.body?.city },
-        }));
+      // 1.43.0: only the receiver, signed in to the app, may type the address.
+      if (giftRoutes.waitingForAddress(order)) {
+        return res.status(403).send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang, error: 'receiver', errorCode: 'receiver' }));
       }
-      res.redirect(303, `/gift/${encodeURIComponent(req.params.token)}?address=1${lang === 'ar' ? '&lang=ar' : ''}`);
+      res.redirect(303, `/gift/${encodeURIComponent(req.params.token)}${lang === 'ar' ? '?lang=ar' : ''}`);
     } catch (e) {
       next(e);
     }
