@@ -2,6 +2,12 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.51.0 — 2026-12-21
+For dashboard 1.51.0 and app 2.43.0. Built on 1.50.0 (discount codes). No new table.
+- **Lavish loyalty card: smallest order** (owner, 2026-12-21: "5 invoices … each invoice more than 10 reals", reward 15%, "I can modify it from the admin page"). New Lavish card setting `minOrder` (OMR, products only, not delivery; null = any amount). Only paid orders over it add a stamp, and the reward is used only on an order over it. `PUT /loyalty/admin` takes `lavish.minOrder` (number, or null / "" for any amount). `GET /loyalty/me` sends `lavish.minOrder`.
+- `POST /loyalty/preview` also returns `lavishNote`: `{ note: "no_stamp" | "reward_needs_more", minOrder, percent }` when the order is not over the amount, else null. Older apps ignore it.
+- To set the owner's rule: admin page Loyalty cards → orders 5, each order over 10 OMR, reward 15%.
+
 ## 1.50.0 — 2026-12-21
 For dashboard 1.50.0 and app 2.42.0 (older apps work; they show the server's English words for the two new messages). 1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in. New columns on `coupons` (`vendor_ids`, `customer_ids`, `per_customer_limit`, `paid_by`), added automatically at start.
 - **Lavish codes for all stores or chosen stores** (owner, 2026-12-21). A code made by the admin works on every store's products, or only on the stores the admin picks (`vendor_ids`). Lavish Look pays the discount; the stores get their full share.
