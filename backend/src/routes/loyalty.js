@@ -58,7 +58,9 @@ router.post('/preview', requireAuth(['customer']), v.handle(async (req, res) => 
     subtotals[p.vendor_id] = round3((subtotals[p.vendor_id] || 0) + p.price * q);
   });
   const reward = loyalty.rewardFor(db, req.user.id, subtotals);
-  res.json({ reward });
+  // 1.51.0: the Lavish card's smallest order, for a note at checkout.
+  const total = Object.values(subtotals).reduce((s, n) => s + n, 0);
+  res.json({ reward, lavishNote: loyalty.lavishNote(db, req.user.id, total) });
 }));
 
 // ---- Stores --------------------------------------------------------------

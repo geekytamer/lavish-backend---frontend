@@ -3,6 +3,9 @@
 ## 1.54.0 (2026-12-21)
 Needs backend 1.54.0.
 - **Problems:** when a problem is settled its messages and photos are deleted, and the chat shows "Settled: the messages and photos were deleted" with the date. The decision, the amounts and the refund reference stay. Chats where Lavish decided are kept 90 days first.
+## 1.51.0 (2026-12-21)
+Needs backend 1.51.0.
+- **Loyalty cards → Lavish card: "Each order must be over ___ OMR"** (owner, 2026-12-21). Only orders over this amount (products, not delivery) add a stamp and get the reward. Empty = any amount. The title says the whole rule, e.g. "Buy 5 times (each over 10 OMR), get 15% off order 6". English and Arabic.
 
 ## 1.50.0 (2026-12-21)
 Needs backend 1.50.0. (1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in.)

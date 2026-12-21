@@ -221,3 +221,46 @@ test('both cards ready: the bigger saving is used, the other waits', async () =>
   assert.equal(b.available, false);
   assert.equal(b.switchedOn, true);
 });
+
+test('1.51.0 Lavish card: only orders over the smallest amount count and get the reward', async () => {
+  db.run(`INSERT INTO products (id, vendor_id, name, price, sizes, colors, stock_quantity)
+          VALUES ('p-c', 'v-b', 'Scarf', 6.5, '[]', '[]', 100)`);
+  const noor = addUser('u-noor', 'noor@test.dev', 'customer');
+  let r = await call('PUT', '/api/loyalty/admin', tokens.admin, { lavish: { minOrder: -1 } });
+  assert.equal(r.status, 400);
+  r = await call('PUT', '/api/loyalty/admin', tokens.admin, { lavish: { enabled: true, orders: 2, percent: 15, maxDiscount: null, minOrder: 10 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.settings.lavish.minOrder, 10);
+
+  // 6.500 is not over 10: no stamp, and the checkout says so.
+  r = await call('POST', '/api/loyalty/preview', noor, { items: [{ productId: 'p-c', quantity: 1 }] });
+  assert.equal(r.body.lavishNote.note, 'no_stamp');
+  assert.equal(r.body.lavishNote.minOrder, 10);
+  await order(noor, 'p-c');
+  r = await call('GET', '/api/loyalty/me', noor);
+  assert.equal(r.body.lavish.stamps, 0);
+  assert.equal(r.body.lavish.minOrder, 10);
+
+  await order(noor, 'p-b');
+  await order(noor, 'p-b');
+  r = await call('GET', '/api/loyalty/me', noor);
+  assert.equal(r.body.lavish.ready, true);
+
+  // Ready, but a 6.500 order is not over 10: the reward waits.
+  r = await call('POST', '/api/loyalty/preview', noor, { items: [{ productId: 'p-c', quantity: 1 }] });
+  assert.equal(r.body.reward, null);
+  assert.equal(r.body.lavishNote.note, 'reward_needs_more');
+  let o = await order(noor, 'p-c');
+  assert.equal(o.loyaltyReward, null);
+
+  // Over 10: 15% of 20 = 3.
+  r = await call('POST', '/api/loyalty/preview', noor, { items: [{ productId: 'p-b', quantity: 1 }] });
+  assert.equal(r.body.lavishNote, null);
+  o = await order(noor, 'p-b');
+  assert.equal(o.loyaltyReward.kind, 'lavish');
+  assert.equal(o.discountAmount, 3);
+
+  // Empty = any amount again.
+  r = await call('PUT', '/api/loyalty/admin', tokens.admin, { lavish: { minOrder: '' } });
+  assert.equal(r.body.settings.lavish.minOrder, null);
+});

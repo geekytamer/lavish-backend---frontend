@@ -10,6 +10,12 @@ Safety review. Works with every app (app 2.46.0 adds one line of words). 1.51.0 
 - **A settled problem's chat is deleted** (owner, 2026-12-21). When the customer and the store agree (the customer accepts the store's answer, the store gives what was asked, or the customer closes the problem) the messages, the customer's report text and photos and the store's written answer are deleted at once; with a refund, when the refund is marked as sent. When Lavish decided or the customer did not reply, they are kept 90 days for disputes, then deleted. Kept always: the reason, what was asked and offered, the amounts, the outcome, the refund reference and the dates. Problems carry `chatDeletedAt`; nobody can write in a deleted chat.
 - Uploads remember who sent them (table `uploads`), so only customers' problem photos are removed from the disk.
 - The upload library (multer) is updated to 2.x, and one small library fix (`npm audit fix`).
+## 1.51.0 — 2026-12-21
+For dashboard 1.51.0 and app 2.43.0. Built on 1.50.0 (discount codes). No new table.
+- **Lavish loyalty card: smallest order** (owner, 2026-12-21: "5 invoices … each invoice more than 10 reals", reward 15%, "I can modify it from the admin page"). New Lavish card setting `minOrder` (OMR, products only, not delivery; null = any amount). Only paid orders over it add a stamp, and the reward is used only on an order over it. `PUT /loyalty/admin` takes `lavish.minOrder` (number, or null / "" for any amount). `GET /loyalty/me` sends `lavish.minOrder`.
+- `POST /loyalty/preview` also returns `lavishNote`: `{ note: "no_stamp" | "reward_needs_more", minOrder, percent }` when the order is not over the amount, else null. Older apps ignore it.
+- To set the owner's rule: admin page Loyalty cards → orders 5, each order over 10 OMR, reward 15%.
+
 ## 1.50.0 — 2026-12-21
 For dashboard 1.50.0 and app 2.42.0 (older apps work; they show the server's English words for the two new messages). 1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in. New columns on `coupons` (`vendor_ids`, `customer_ids`, `per_customer_limit`, `paid_by`), added automatically at start.
 - **Lavish codes for all stores or chosen stores** (owner, 2026-12-21). A code made by the admin works on every store's products, or only on the stores the admin picks (`vendor_ids`). Lavish Look pays the discount; the stores get their full share.
