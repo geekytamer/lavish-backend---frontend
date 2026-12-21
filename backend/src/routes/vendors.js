@@ -11,7 +11,7 @@ const { vendorStats } = require('../lib/stats');
 const { toRelative } = require('../lib/url');
 const v = require('../lib/validate');
 const { giftOf } = require('../lib/gift');
-const { PRODUCT_COLUMNS } = require('../lib/catalog');
+const { PRODUCT_COLUMNS, ACTIVE_VENDOR_SQL } = require('../lib/catalog');
 const follows = require('../lib/follows');
 const { withBannerUrls } = require('../lib/homeBlocks');
 const storePage = require('../lib/storePage');
@@ -30,7 +30,7 @@ const router = express.Router();
 const resend = new Resend(config.resendApiKey);
 
 const VENDOR_STATUSES = ['pending', 'active', 'suspended'];
-const ACTIVE_VENDOR_SQL = "(status IS NULL OR status = 'active')";
+const away = require('../lib/away');
 
 // Optional merchant profile fields: key -> validator. A key present in the body
 // is set (""/null clears it); an absent key is left unchanged.
@@ -258,7 +258,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const row = db.get('SELECT * FROM vendors WHERE id = ?', [req.params.id]);
   const full = canSeeFull(req, req.params.id);
-  if (!row || (!full && row.status && row.status !== 'active')) return res.status(404).json({ error: 'Vendor not found' });
+  if (!row || (!full && !away.isPublic(row))) return res.status(404).json({ error: 'Vendor not found' });
   // 1.21.0: follower count for everyone; following/alerts for the signed-in customer.
   const state = follows.followState(db, customerId(req), row.id);
   res.json({ vendor: { ...serializeVendor(row, req, { full }), ...state } });
@@ -338,6 +338,24 @@ function requireOwner(req, res, next) {
   if (!ownsVendor(req, req.params.id)) return res.status(403).json({ error: 'Forbidden' });
   next();
 }
+
+// 1.40.0 (Lavish Business app): the store opens, pauses or hides itself.
+// Body { mode: 'open' | 'paused' | 'hidden', hours?, until? }.
+router.put('/:id/away', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const existing = db.get('SELECT id FROM vendors WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Vendor not found' });
+  let cols;
+  try {
+    cols = away.parse(req.body);
+  } catch (err) {
+    throw new v.ValidationError(err.field || 'mode', err.message);
+  }
+  db.run('UPDATE vendors SET away_mode = ?, away_until = ?, updated_at = ? WHERE id = ?',
+    [cols.away_mode, cols.away_until, new Date().toISOString(), req.params.id]);
+  const updated = db.get('SELECT * FROM vendors WHERE id = ?', [req.params.id]);
+  res.json({ vendor: serializeVendor(updated, req, { full: true }) });
+}));
 
 router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.handle(async (req, res) => {
   const db = req.app.locals.db;

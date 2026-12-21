@@ -1,8 +1,9 @@
 // Shared visibility rules for the public catalog.
 // A product is public when it is active AND its store is active.
-const ACTIVE_VENDOR_SQL = "(status IS NULL OR status = 'active')";
+// 1.40.0: a store that hid itself (Lavish Business app) is not public either.
+const ACTIVE_VENDOR_SQL = "((status IS NULL OR status = 'active') AND COALESCE(away_mode, '') != 'hidden')";
 const PUBLIC_PRODUCT_SQL =
-  "(products.status IS NULL OR products.status = 'active') AND products.vendor_id IN (SELECT id FROM vendors WHERE status IS NULL OR status = 'active')";
+  `(products.status IS NULL OR products.status = 'active') AND products.vendor_id IN (SELECT id FROM vendors WHERE ${ACTIVE_VENDOR_SQL})`;
 
 
 // Pieces sold: paid orders, lines not cancelled/refunded. Used by the app's

@@ -627,6 +627,8 @@ export default {
   "Pending": "قيد الانتظار",
   "Pending (not sent yet)": "قيد الانتظار (لم تُحوَّل بعد)",
   "Pending approval": "بانتظار الموافقة",
+  "Paused by store": "أوقفه المتجر مؤقتاً",
+  "Hidden by store": "أخفاه المتجر",
   "People": "الأشخاص",
   "Per 1,000 views": "لكل 1,000 مشاهدة",
   "Per 1,000 views (CPM)": "لكل 1,000 مشاهدة (CPM)",

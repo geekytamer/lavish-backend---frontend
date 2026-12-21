@@ -33,9 +33,12 @@ function cameThroughAdminDoor(req) {
   return sent.length === want.length && require('crypto').timingSafeEqual(sent, want);
 }
 
-function finishLogin(db, user, res) {
+// 1.40.0: the Lavish Business app sends X-Lavish-App: business.
+const appOf = (req) => (String(req.get('X-Lavish-App') || '').toLowerCase() === 'business' ? 'business' : null);
+
+function finishLogin(db, user, res, req) {
   db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [new Date().toISOString(), user.id]);
-  const token = signToken(user);
+  const token = signToken(user, { app: req ? appOf(req) : null });
   res.json({ token, userId: user.id, role: user.role, vendorId: user.vendor_id });
 }
 
@@ -133,7 +136,7 @@ router.post('/login', v.handle(async (req, res) => {
     if (!sent) return res.status(503).json({ error: 'Could not send the sign-in code. Please try again in a minute.' });
     return res.json({ needsCode: true, challenge, sentTo: loginCodes.maskEmail(user.email) });
   }
-  finishLogin(db, user, res);
+  finishLogin(db, user, res, req);
 }));
 
 // Second step for admins: the code from the email.
@@ -150,7 +153,7 @@ router.post('/login/code', v.handle(async (req, res) => {
   if (!user || user.role !== 'admin' || user.status === 'disabled') {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
-  finishLogin(db, user, res);
+  finishLogin(db, user, res, req);
 }));
 
 router.get('/me', requireAuth(), v.handle(async (req, res) => {
@@ -194,7 +197,7 @@ router.post('/change-password', requireAuth(), v.handle(async (req, res) => {
   // Every other device is signed out; this one gets a fresh sign-in.
   revokeSessions(db, req.user.id);
   const fresh = db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
-  res.json({ ok: true, token: signToken(fresh) });
+  res.json({ ok: true, token: signToken(fresh, { app: appOf(req) }) });
 }));
 
 module.exports = router;

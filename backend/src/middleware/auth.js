@@ -11,17 +11,20 @@ function readToken(req) {
 
 // 1.23.0: dashboard accounts (admin, store) get sign-ins that end on their
 // own; customers keep the app setting (unset = stay signed in).
-function expiresFor(role) {
+// 1.40.0: stores signed in on the Lavish Business phone app stay signed in
+// longer (changing the password still signs every device out).
+function expiresFor(role, { app } = {}) {
   if (role === 'admin') return config.jwtExpiresAdmin;
-  if (role === 'vendor') return config.jwtExpiresVendor;
+  if (role === 'vendor') return app === 'business' ? config.jwtExpiresVendorApp : config.jwtExpiresVendor;
   return config.jwtExpiresIn;
 }
 
-function signToken(user) {
+function signToken(user, opts = {}) {
   const payload = {
     sub: user.id, role: user.role, vendorId: user.vendor_id || null, tv: Number(user.token_version || 0),
   };
-  const expiresIn = expiresFor(user.role);
+  if (opts.app === 'business' && user.role === 'vendor') payload.app = 'business';
+  const expiresIn = expiresFor(user.role, opts);
   return jwt.sign(payload, config.jwtSecret, expiresIn ? { expiresIn } : undefined);
 }
 
