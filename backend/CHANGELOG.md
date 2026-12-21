@@ -2,6 +2,10 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.56.0 — 2026-12-21
+For dashboard 1.56.0 and app 2.48.0. No new table.
+- **Lavish loyalty card: the order that uses the reward can be any amount** (owner, 2026-12-21: "it should not be more than 10 reals"). The smallest order (`minOrder`) now only decides which paid orders add a stamp. `POST /loyalty/preview` no longer sends `lavishNote.note = "reward_needs_more"` (only `no_stamp`).
+
 ## 1.55.0 — 2026-12-21
 Small safety fix found while checking 1.54.0 live. No app or dashboard change needed.
 - **The public store list no longer sends a store's private plan and card fields.** Since 1.53.0 `GET /vendors` and `GET /vendors/:id` also sent `thawani_customer_id`, `card_id`, `card_label`, `plan_until`, `services`, `fee_overrides`, `fees_until`, `renew_months`, `cancel_at_end`, `cancelled_at` to everyone. The two payment ids are now never sent; the others only to the admin and the store itself. The dashboards read these from the Subscriptions pages, so nothing changes there.

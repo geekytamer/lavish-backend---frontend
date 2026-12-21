@@ -21,8 +21,9 @@
 //   - The order that used a reward starts the card again. If that order is
 //     cancelled or refunded, the reward comes back.
 //   - 1.51.0: the Lavish card can have a smallest order (`minOrder`, OMR,
-//     products only, not delivery). Only paid orders over it add a stamp, and
-//     the reward is used only on an order over it. null = any amount.
+//     products only, not delivery). Only paid orders over it add a stamp.
+//     null = any amount. 1.56.0 (owner, 2026-12-21): the order that uses the
+//     reward can be any amount.
 //   - A checkout that used a reward but is not paid yet holds the reward for
 //     HOLD_MINUTES, so it cannot be used twice at the same time.
 const { getSetting, setSetting } = require('./settings');
@@ -298,7 +299,7 @@ function rewardFor(db, userId, subtotals) {
   });
   const lavish = lavishCardFor(db, userId, st);
   const total = vendorIds.reduce((s, vId) => s + (Number(subtotals[vId]) || 0), 0);
-  if (lavish && lavish.ready && overMin(total, lavish.minOrder)) {
+  if (lavish && lavish.ready) {
     let amount = round3(total * lavish.percent / 100);
     if (lavish.maxDiscount != null) amount = Math.min(amount, lavish.maxDiscount);
     if (amount > 0) options.push({ kind: 'lavish', vendorId: null, percent: lavish.percent, amount });
@@ -310,15 +311,15 @@ function rewardFor(db, userId, subtotals) {
 
 /**
  * 1.51.0: what the checkout should say about the Lavish card's smallest order
- * for an order of `total` (products only): 'reward_needs_more' when the reward
- * is ready but the order is not over it, 'no_stamp' when the order will not add
- * a stamp, else null.
+ * for an order of `total` (products only): 'no_stamp' when the order will not
+ * add a stamp, else null. 1.56.0: a ready reward is used on any amount, so
+ * there is no note then ('reward_needs_more' is no longer sent).
  */
 function lavishNote(db, userId, total) {
   const lavish = userId ? lavishCardFor(db, userId) : null;
-  if (!lavish || lavish.minOrder == null || overMin(total, lavish.minOrder)) return null;
+  if (!lavish || lavish.ready || lavish.minOrder == null || overMin(total, lavish.minOrder)) return null;
   return {
-    note: lavish.ready ? 'reward_needs_more' : 'no_stamp',
+    note: 'no_stamp',
     minOrder: lavish.minOrder,
     percent: lavish.percent,
   };
