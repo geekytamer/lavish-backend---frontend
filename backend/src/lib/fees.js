@@ -190,11 +190,14 @@ function planAmount(db, row, item, months, from = today()) {
   if (normal == null) return null;
   if (f.planPriceFrom === 'store' && item === row.plan) return round3(f.planPrice * months);
   const special = offerPrice(f.offer, item);
+  // 1.48.0: paying 6 months (or a year) at once takes a % off the normal months.
+  const pct = months === 6 ? allPrices.discounts.six : months === 12 ? allPrices.discounts.year : 0;
+  const normalMonth = normal * (1 - (pct || 0) / 100);
   let total = 0;
   for (let i = 0; i < months; i += 1) {
     const start = addMonths(from, i);
     const inOffer = special != null && (f.offer.until ? start < f.offer.until : i < f.offer.months);
-    total += inOffer ? special : normal;
+    total += inOffer ? special : normalMonth;
   }
   return round3(total);
 }

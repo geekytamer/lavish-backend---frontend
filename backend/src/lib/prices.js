@@ -32,7 +32,11 @@ const DEFAULT_PRICES = {
   extras: { page_builder: 0, promo_codes: 0, follower_alerts: 0, delete_reviews: 0, analytics: 0, loyalty_cards: 0 },
   commission: { basic: null, pro: null },
   offer: { months: 3, launchMonths: 6, launchDate: null, plans: { basic: 5, pro: 10 } },
+  discounts: { six: 10, year: 20 },
+  late: { yellow: 1, orange: 8, red: 15, stop: 20 },
+  servicesOnHold: true,
 };
+const LATE_KEYS = ['yellow', 'orange', 'red', 'stop'];
 const MAX_OFFER_MONTHS = 24;
 
 const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
@@ -86,6 +90,26 @@ function cleanOffer(input, fallback) {
   };
 }
 
+function cleanDiscounts(input, fallback) {
+  const src = input && typeof input === 'object' ? input : {};
+  const pct = (v, f) => {
+    if (v === '' || v == null) return f;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 && n <= 90 ? Math.round(n * 100) / 100 : f;
+  };
+  return { six: pct(src.six, fallback.six), year: pct(src.year, fallback.year) };
+}
+
+function cleanLate(input, fallback) {
+  const src = input && typeof input === 'object' ? input : {};
+  const out = Object.fromEntries(LATE_KEYS.map((k) => {
+    const n = Math.trunc(Number(src[k]));
+    return [k, src[k] !== '' && src[k] != null && Number.isFinite(n) && n >= 1 && n <= 365 ? n : fallback[k]];
+  }));
+  // Keep them in order: yellow <= orange <= red <= stop.
+  return LATE_KEYS.every((k, i) => i === 0 || out[k] >= out[LATE_KEYS[i - 1]]) ? out : { ...fallback };
+}
+
 function loadPrices(db) {
   let saved = {};
   try {
@@ -100,6 +124,9 @@ function loadPrices(db) {
     extras: cleanGroup(saved.extras, EXTRA_FEATURES, DEFAULT_PRICES.extras),
     commission: cleanCommission(saved.commission, DEFAULT_PRICES.commission),
     offer: cleanOffer(saved.offer, DEFAULT_PRICES.offer),
+    discounts: cleanDiscounts(saved.discounts, DEFAULT_PRICES.discounts),
+    late: cleanLate(saved.late, DEFAULT_PRICES.late),
+    servicesOnHold: typeof saved.servicesOnHold === 'boolean' ? saved.servicesOnHold : DEFAULT_PRICES.servicesOnHold,
   };
 }
 
@@ -116,6 +143,9 @@ function savePrices(db, body) {
       ? cleanCommission({ ...cur.commission, ...b.commission }, cur.commission) : cur.commission,
     offer: b.offer && typeof b.offer === 'object'
       ? cleanOffer({ ...cur.offer, ...b.offer, plans: { ...cur.offer.plans, ...(b.offer.plans || {}) } }, cur.offer) : cur.offer,
+    discounts: b.discounts && typeof b.discounts === 'object' ? cleanDiscounts({ ...cur.discounts, ...b.discounts }, cur.discounts) : cur.discounts,
+    late: b.late && typeof b.late === 'object' ? cleanLate({ ...cur.late, ...b.late }, cur.late) : cur.late,
+    servicesOnHold: typeof b.servicesOnHold === 'boolean' ? b.servicesOnHold : cur.servicesOnHold,
   };
   setSetting(db, 'prices', JSON.stringify(next));
   return loadPrices(db);

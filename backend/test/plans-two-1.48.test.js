@@ -109,9 +109,15 @@ test('before the launch day is set, every store pays the offer price (at most 6 
   assert.strictEqual(me.body.fees.offer.active, true);
   assert.strictEqual(me.body.fees.offer.launch, true);
   assert.strictEqual(me.body.fees.offer.until, null);
-  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 8 } });
+  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 6 } });
   assert.strictEqual(asked.status, 201, JSON.stringify(asked.body));
-  assert.strictEqual(asked.body.payment.amount, 6 * 10 + 2 * 20);
+  assert.strictEqual(asked.body.payment.amount, 6 * 10, 'all 6 months at the offer price, no extra 10%');
+  // Longer than the offer (admin records it): the rest at the normal price.
+  assert.strictEqual(fees.planAmount(db, db.get("SELECT * FROM vendors WHERE id = 'v-a'"), 'pro', 8), 6 * 10 + 2 * 20);
+  // Stores pick 1 or 6 months only (a year comes later).
+  for (const months of [2, 12]) {
+    assert.strictEqual((await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months } })).status, 400);
+  }
 });
 
 test('a store that joins in the launch period: 6 months from the launch day or its join day', async () => {
@@ -127,8 +133,8 @@ test('a store that joins in the launch period: 6 months from the launch day or i
   assert.strictEqual(b.from, daysAgo(10));
   assert.strictEqual(b.months, 6);
   // 3 months at Basic: all inside the offer.
-  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'plan', item: 'basic', months: 3 } });
-  assert.strictEqual(asked.body.payment.amount, 15);
+  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'plan', item: 'basic', months: 6 } });
+  assert.strictEqual(asked.body.payment.amount, 30);
 });
 
 test('after the launch period, new stores get 3 months; older ones pay the normal price', async () => {
@@ -138,9 +144,9 @@ test('after the launch period, new stores get 3 months; older ones pay the norma
   assert.strictEqual(b.launch, false);
   assert.strictEqual(b.months, 3);
   assert.strictEqual(b.active, true);
-  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'plan', item: 'pro', months: 5 } });
-  // Months start today, +1, +2 (in the offer, which ends ~70 days from now), +3, +4 (normal).
-  assert.strictEqual(asked.body.payment.amount, 3 * 10 + 2 * 20);
+  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'plan', item: 'pro', months: 6 } });
+  // Months start today, +1, +2 (in the offer, which ends ~70 days from now), then 3 normal months less 10%.
+  assert.strictEqual(asked.body.payment.amount, 3 * 10 + 3 * 18);
 
   db.run('UPDATE vendors SET created_at = ? WHERE id = ?', [daysAgo(200), 'v-b']);
   const me = await call('GET', '/api/subscriptions/me', { token: tokens.vendorB });
@@ -177,4 +183,82 @@ test('one-time move: Plus stores go to Pro, prices start from 10 and 20 OMR', as
   assert.deepStrictEqual(p.plans, { basic: 10, pro: 20 });
   assert.deepStrictEqual(p.commission, { basic: 20, pro: 12 }, 'Plus commission moves to Pro');
   assert.strictEqual(getSetting(db, 'plans_two_migrated', null), '1');
+});
+
+test('6 months without the offer save 10%; the % is the admin\'s', async () => {
+  await call('PUT', '/api/admin/prices', { token: tokens.admin, body: { offer: { months: 0, launchMonths: 0 }, discounts: { six: 15 } } });
+  db.run("UPDATE vendors SET plan = 'basic', fee_overrides = NULL, commission_rate = NULL WHERE id = 'v-b'");
+  const row = db.get("SELECT * FROM vendors WHERE id = 'v-b'");
+  assert.strictEqual(fees.planAmount(db, row, 'basic', 1), 10);
+  assert.strictEqual(fees.planAmount(db, row, 'basic', 6), 51);
+  const bad = await call('PUT', '/api/admin/prices', { token: tokens.admin, body: { discounts: { six: 120 } } });
+  assert.strictEqual(bad.body.discounts.six, 15, 'over 90% ignored');
+  await call('PUT', '/api/admin/prices', { token: tokens.admin, body: { discounts: { six: 10 } } });
+});
+
+test('Lavish delivery and packing are on hold: stores cannot ask, orders are not charged', async () => {
+  assert.strictEqual(prices.loadPrices(db).servicesOnHold, true);
+  const ask = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'service', item: 'packing' } });
+  assert.strictEqual(ask.status, 400);
+  const subs = require('../src/lib/subscriptions');
+  assert.deepStrictEqual(subs.activeServices({ services: '{"packing":true}' }, prices.loadPrices(db)), []);
+  const me = await call('GET', '/api/subscriptions/me', { token: tokens.vendorB });
+  assert.strictEqual(me.body.servicesOnHold, true);
+  assert.deepStrictEqual(me.body.months, [1, 6]);
+});
+
+test('late renewal: yellow, orange, red flags; only the admin stops and restarts a store', async () => {
+  const day = (n) => ymd(new Date(Date.now() + n * 86400000));
+  const late = async (until) => {
+    db.run("UPDATE vendors SET plan = 'basic', plan_until = ?, status = 'active' WHERE id = 'v-b'", [until]);
+    const list = await call('GET', '/api/subscriptions', { token: tokens.admin });
+    return list.body.stores.find((s) => s.vendorId === 'v-b').late;
+  };
+  assert.deepStrictEqual(await late(day(3)), { stopped: false, daysLate: 0, level: null, canStop: false, endsInDays: 3 });
+  assert.strictEqual((await late(day(20))).endsInDays, null);
+  assert.strictEqual((await late(day(-2))).level, 'yellow');
+  assert.strictEqual((await late(day(-9))).level, 'orange');
+  const red = await late(day(-16));
+  assert.strictEqual(red.level, 'red');
+  assert.strictEqual(red.canStop, false);
+  const stop = await late(day(-21));
+  assert.strictEqual(stop.canStop, true);
+  // Still open: nothing stops by itself.
+  assert.strictEqual(db.get("SELECT status FROM vendors WHERE id = 'v-b'").status, 'active');
+
+  assert.strictEqual((await call('POST', '/api/subscriptions/v-b/stop', { token: tokens.vendorB })).status, 403);
+  const stopped = await call('POST', '/api/subscriptions/v-b/stop', { token: tokens.admin });
+  assert.strictEqual(stopped.status, 200, JSON.stringify(stopped.body));
+  assert.strictEqual(stopped.body.subscription.stopped, true);
+  assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'vendor' AND vendor_id = 'v-b' AND title_en = 'Your store is stopped'"));
+  // Hidden in the app, but the store can still sign in and pay.
+  const pub = await call('GET', '/api/vendors');
+  assert.ok(!(pub.body.vendors || pub.body).some((x) => x.id === 'v-b'));
+  const me = await call('GET', '/api/subscriptions/me', { token: tokens.vendorB });
+  assert.strictEqual(me.status, 200);
+  assert.strictEqual(me.body.stopped, true);
+
+  // The store pays; when the admin turns the package on, the store is open again.
+  const paid = await call('POST', '/api/subscriptions/v-b/payments', { token: tokens.admin, body: { kind: 'plan', item: 'basic', months: 1, reference: 'Bank', apply: true } });
+  assert.strictEqual(paid.status, 201, JSON.stringify(paid.body));
+  assert.strictEqual(db.get("SELECT status FROM vendors WHERE id = 'v-b'").status, 'active');
+  assert.strictEqual((await call('POST', '/api/subscriptions/v-b/restart', { token: tokens.admin })).status, 409, 'not stopped');
+  await call('POST', '/api/subscriptions/v-b/stop', { token: tokens.admin });
+  assert.strictEqual((await call('POST', '/api/subscriptions/v-b/restart', { token: tokens.admin })).status, 200);
+});
+
+test('income: subscriptions by package and fees from orders, by month', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  db.run(`INSERT INTO store_payments (id, vendor_id, kind, item, months, amount, status, created_at, paid_at)
+          VALUES ('sp-inc-1', 'v-a', 'plan', 'pro', 1, 20, 'applied', ?, ?), ('sp-inc-2', 'v-b', 'plan', 'basic', 1, 10, 'paid', ?, ?),
+                 ('sp-inc-3', 'v-b', 'plan', 'basic', 1, 10, 'pending', ?, NULL)`,
+  [`${month}-01T10:00:00Z`, `${month}-01T10:00:00Z`, `${month}-01T10:00:00Z`, `${month}-01T10:00:00Z`, `${month}-01T10:00:00Z`]);
+  const before = (await call('GET', '/api/admin/income?months=3', { token: tokens.admin })).body;
+  const now = before.months[before.months.length - 1];
+  assert.strictEqual(before.months.length, 3);
+  assert.strictEqual(now.month, month);
+  assert.ok(now.plans.pro >= 20);
+  assert.ok(now.plans.basic >= 10);
+  assert.strictEqual(now.total, Math.round((now.subscriptions + now.orderFees) * 1000) / 1000);
+  assert.strictEqual((await call('GET', '/api/admin/income', { token: tokens.vendorA })).status, 403);
 });

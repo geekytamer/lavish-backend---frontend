@@ -77,7 +77,7 @@ test('each package has its own commission; a store gets its package rate', async
   const saved = await call('PUT', '/api/admin/prices', {
     token: tokens.admin,
     // 1.48.0: two packages; the new-store offer is off here (tests/plans-two-1.48 covers it).
-    body: { commissionRate: 15, plans: { basic: 25, pro: 18 }, services: { delivery: 1.5, packing: 0.3 }, commission: { basic: '', pro: 12 }, offer: { months: 0, launchMonths: 0 } },
+    body: { commissionRate: 15, plans: { basic: 25, pro: 18 }, services: { delivery: 1.5, packing: 0.3 }, commission: { basic: '', pro: 12 }, offer: { months: 0, launchMonths: 0 }, servicesOnHold: false },
   });
   assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
   assert.deepStrictEqual(saved.body.commission, { basic: null, pro: 12 });
@@ -120,8 +120,8 @@ test('admin gives one store its own fees until a date; the store is told', async
   assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'vendor' AND vendor_id = 'v-a' AND title_en = 'Your Lavish fees changed'"));
 
   // Renewing the package charges the store's own price.
-  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 2 } });
-  assert.strictEqual(asked.body.payment.amount, 18);
+  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 6 } });
+  assert.strictEqual(asked.body.payment.amount, 54);
   // Another package is the normal price.
   const other = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'basic' } });
   assert.strictEqual(other.body.payment.amount, 25);

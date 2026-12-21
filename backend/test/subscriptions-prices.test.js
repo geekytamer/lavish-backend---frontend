@@ -74,7 +74,7 @@ test('prices: only the admin reads and saves them; bad numbers are ignored', asy
   const saved = await call('PUT', '/api/admin/prices', {
     token: tokens.admin,
     // 1.48.0: two packages; the new-store offer is off here (plans-two-1.48 covers it).
-    body: { giftFee: 0.2, plans: { basic: 10, pro: 25 }, services: { delivery: 1.5, packing: '0.300' }, extras: { promo_codes: -4 }, commissionRate: 15, offer: { months: 0, launchMonths: 0 } },
+    body: { giftFee: 0.2, plans: { basic: 10, pro: 25 }, services: { delivery: 1.5, packing: '0.300' }, extras: { promo_codes: -4 }, commissionRate: 15, offer: { months: 0, launchMonths: 0 }, servicesOnHold: false },
   });
   assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
   assert.strictEqual(saved.body.giftFee, 0.2);
@@ -107,9 +107,9 @@ test('store asks for a package, pays by card, admin turns it on', async () => {
   assert.strictEqual(before.body.plan, null);
   assert.strictEqual(before.body.plans.find((p) => p.id === 'pro').price, 25);
 
-  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 2 } });
+  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 6 } });
   assert.strictEqual(asked.status, 201, JSON.stringify(asked.body));
-  assert.strictEqual(asked.body.payment.amount, 50);
+  assert.strictEqual(asked.body.payment.amount, 135, '6 months save 10%');
   assert.strictEqual(asked.body.payment.status, 'pending');
   assert.match(asked.body.paymentUrl, /sess_/);
   const payId = asked.body.payment.id;
@@ -137,7 +137,7 @@ test('store asks for a package, pays by card, admin turns it on', async () => {
   assert.strictEqual(on.body.subscription.features.page_builder, true);
   const until = new Date(on.body.subscription.planUntil);
   const days = (until - Date.now()) / 86400000;
-  assert.ok(days > 55 && days < 63, `two months ahead, got ${days}`);
+  assert.ok(days > 175 && days < 190, `six months ahead, got ${days}`);
   assert.strictEqual(db.get("SELECT page_builder_enabled FROM vendors WHERE id = 'v-a'").page_builder_enabled, 1);
   assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'vendor' AND vendor_id = 'v-a' AND type = 'store_payment'"));
 });
