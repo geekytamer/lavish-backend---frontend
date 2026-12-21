@@ -1,6 +1,7 @@
 import { colorHex } from './colors.js';
 import { DESCRIPTION_LIMIT, NAME_LIMIT } from './catalog.js';
 import { t } from '../i18n/index.js';
+import { tailoringToForm, validateTailoring } from './tailoring.js';
 
 const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
 
@@ -23,6 +24,9 @@ export function emptyProductForm(vendorId = '') {
     showStock: false,
     soldOut: false,
     soldOutSizes: [],
+    // 1.52.0: 'fixed' sizes or 'tailoring' (made to measure).
+    sizeMode: 'fixed',
+    tailoring: tailoringToForm(null),
   };
 }
 
@@ -51,6 +55,8 @@ export function productToForm(product, vendorId) {
     showStock: !!(product.show_stock ?? product.showStock),
     soldOut: !!(product.sold_out ?? product.soldOut),
     soldOutSizes: product.sold_out_sizes || product.soldOutSizes || [],
+    sizeMode: product.tailoring ? 'tailoring' : 'fixed',
+    tailoring: tailoringToForm(product.tailoring || null),
   };
 }
 
@@ -73,6 +79,10 @@ export function validateProduct(form, { isAdmin, products = [], editingId }) {
   const stock = Number(form.stockQuantity);
   if (!Number.isInteger(stock) || stock < 0) errors.stockQuantity = t("Stock must be a whole number, 0 or more.");
   if (form.description.length > DESCRIPTION_LIMIT) errors.description = t("Keep it under {0} characters.", { 0: DESCRIPTION_LIMIT });
+  if (form.sizeMode === 'tailoring') {
+    const problem = validateTailoring(form.tailoring);
+    if (problem) errors.tailoring = problem;
+  }
   const sku = form.sku.trim();
   if (sku) {
     if (!SKU_RE.test(sku)) errors.sku = t("Use 2–40 letters, numbers, dots, dashes or underscores.");

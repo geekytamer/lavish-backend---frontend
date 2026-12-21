@@ -4,6 +4,10 @@
 Needs backend 1.53.0.
 - **Store → My subscription: card and renewal box.** After a package is paid by card it says "Renews by itself", the day and the amount of the next charge, and the saved card ("Visa •••• 4242"). **Cancel subscription** asks first and says the package stays on until its end date; then the box says "Subscription cancelled" with **Keep my subscription** to undo. **Remove card** stops renewals and deletes the card. A renewal that did not go through shows a red line pointing to Pay now.
 - **Admin → Subscriptions**: tag "Auto-renew" or "Cancelled by store" on each store; in Manage, one line about the saved card or the cancel, and Stop is offered at once for a cancelled package that ended.
+## 1.52.0 (2026-12-21)
+Needs backend 1.52.0.
+- **Tailoring (تفصيل)** in Products → New / Edit product → Sizes: choose **Fixed sizes** (as before) or **Tailoring (made to measure)**. Tick the measurements you need, set the smallest and largest (cm), add your own measurement with an English and Arabic name, and set the tailoring price added to the product price. The garment picture customers see shows each chosen measurement with its number, and lights up the one you are editing.
+- Orders: a tailored line shows "Tailoring" and every measurement (name and cm) under the product, also on the printed invoice.
 
 ## 1.51.0 (2026-12-21)
 Needs backend 1.51.0.
@@ -35,6 +39,7 @@ Needs backend 1.46.0. Includes the Expenses page of 1.45.0.
 - **Send to many → "Also send on WhatsApp"** (tick box, off by default): shows how many numbers it reaches, the cost (about US$0.034 a message, Meta's advert price for Oman), and that at most the daily limit of people get it per day (the rest goes the next day). "Sent before" shows WhatsApp: sent, waiting, failed.
 - "Who gets what" shows the WhatsApp column, with the new customer invoice (PDF) and store complaints.
 - English and Arabic.
+
 ## 1.45.0 (2026-12-21)
 Needs backend 1.45.0. (1.44.0 is kept for WhatsApp, PR #51.)
 - **New admin page Overview → Expenses** (owner, 2026-12-21). What Lavish Look pays to run: the server, WhatsApp, the domain, email, marketing, Claude, anything.
@@ -188,6 +193,7 @@ Needs backend 1.22.0.
 Needs backend 1.21.0.
 - **Followers.** The store's Overview shows how many customers follow the store, how many joined in the chosen period, and a note that followers with the bell on get a phone notification when the store adds new products.
 - **Messages** page: new customer message "New products from a store the customer follows" (words in English and Arabic).
+
 ## 1.20.0 (2026-12-12)
 Needs backend 1.20.0.
 - **Banner words and colours.** In App content & ads (ad campaigns) and in Home page (banner blocks) you can now pick the words colour, the cover colour (the fade over the photo behind the words), how strong the cover is, and the button colour. Pick a ready colour or any colour.

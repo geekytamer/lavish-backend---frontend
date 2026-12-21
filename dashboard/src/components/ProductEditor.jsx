@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Boxes, MessageSquareText, Crop, FileText, ImagePlus, Images, Minus, Palette, Plus, Ruler, Save, Star, Tag, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, Scissors, MessageSquareText, Crop, FileText, ImagePlus, Images, Minus, Palette, Plus, Ruler, Save, Star, Tag, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Modal } from './Modal.jsx';
 import { ImageBox } from './ImageBox.jsx';
@@ -11,6 +11,8 @@ import { DESCRIPTION_LIMIT, NAME_LIMIT, PRODUCT_STATUSES } from '../lib/catalog.
 import { nameLength, validateProduct } from '../lib/productForm.js';
 import { formatCurrencyStr } from '../lib/formatters.jsx';
 import { t } from '../i18n/index.js';
+import { TailoringEditor } from './TailoringEditor.jsx';
+import { measurementName } from '../lib/tailoring.js';
 
 function Field({ label, hint, error, counter, children }) {
   return (
@@ -378,8 +380,20 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
 
             <section className="form-section">
               <div className="form-section-title"><Ruler size={15} /> {t("Sizes")}</div>
-              <SizePicker value={form.sizes} onChange={(sizes) => set({ sizes })} />
-              {form.sizes.length ? (
+              <Segmented
+                options={[
+                  { value: 'fixed', label: t("Fixed sizes (S, M, L…)"), icon: Ruler },
+                  { value: 'tailoring', label: t("Tailoring (made to measure)"), icon: Scissors },
+                ]}
+                value={form.sizeMode}
+                onChange={(sizeMode) => set({ sizeMode })}
+                ariaLabel={t("Sizes")}
+              />
+              {form.sizeMode === 'tailoring' ? (
+                <TailoringEditor value={form.tailoring} onChange={(tailoring) => set({ tailoring })} price={form.price} error={shown.tailoring} />
+              ) : null}
+              {form.sizeMode === 'fixed' ? <SizePicker value={form.sizes} onChange={(sizes) => set({ sizes })} /> : null}
+              {form.sizeMode === 'fixed' && form.sizes.length ? (
                 <div className="stack gap-xs">
                   <span className="field-hint">{t("Tap a size to mark it sold out. Customers can't pick a crossed-out size.")}</span>
                   <div className="size-stock">
@@ -443,7 +457,9 @@ export function ProductEditor({ open, editing, form, setForm, onClose, onSave, s
                   <strong>{form.price ? formatCurrencyStr(form.price) : '—'}</strong>
                   <ColorDots colors={form.colors.map((c) => c.name)} swatches={form.colors} />
                 </div>
-                {form.sizes.length ? <div className="muted xs truncate">{t("Sizes:")} {form.sizes.join(', ')}</div> : null}
+                {form.sizeMode === 'tailoring'
+                  ? <div className="muted xs truncate">{t("Tailoring:")} {form.tailoring.measurements.filter((m) => m.on).map(measurementName).join(', ')}</div>
+                  : form.sizes.length ? <div className="muted xs truncate">{t("Sizes:")} {form.sizes.join(', ')}</div> : null}
                 {category ? <div className="muted xs truncate">{category.name}</div> : null}
               </div>
             </div>

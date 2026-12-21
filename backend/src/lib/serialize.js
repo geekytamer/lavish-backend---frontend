@@ -1,6 +1,7 @@
 const { resolveUrl } = require('./url');
 const { ownsVendor } = require('../middleware/auth');
 const plans = require('./plans');
+const tailoring = require('./tailoring');
 
 // Delivery price per store when the store has not set one (OMR).
 const DEFAULT_DELIVERY_FEE = 1.5;
@@ -121,7 +122,9 @@ function serializeProduct(row, req) {
     review_count: Number(row.review_count) || 0,
     // Old price, only when it is above today's price (1.15.0).
     compare_at_price: allowed('old_price') && Number(row.compare_at_price) > Number(row.price) ? Number(row.compare_at_price) : null,
-    sizes: parseJson(row.sizes, []),
+    // 1.52.0: made to measure (null = fixed sizes). A tailored product has no sizes.
+    tailoring: tailoring.forProduct(row),
+    sizes: tailoring.forProduct(row) ? [] : parseJson(row.sizes, []),
     colors: parseJson(row.colors, []),
     color_swatches: parseJson(row.color_swatches, []),
     tags: parseJson(row.tags, []),

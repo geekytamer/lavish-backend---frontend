@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { tailoringPayload } from '../lib/tailoring.js';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Edit, LayoutGrid, List, MessageSquare, Package, PackageCheck, Plus, Search, Trash2, Wallet } from 'lucide-react';
@@ -131,6 +132,8 @@ export function ProductsPage() {
         showStock: !!form.showStock,
         soldOut: !!form.soldOut,
         soldOutSizes: (form.soldOutSizes || []).filter((s) => form.sizes.includes(s)),
+        // 1.52.0: null = fixed sizes.
+        tailoring: tailoringPayload(form),
       };
       return editing ? api.patch(`/products/${editing.id}`, payload) : api.post('/products', payload);
     },
