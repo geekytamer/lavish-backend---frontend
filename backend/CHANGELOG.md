@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.39.0 — 2026-12-20
+For dashboard 1.39.0 and app 2.36.0. Built on 1.38.0. Adds table `problem_messages`, made automatically at start. Older apps keep working.
+- **Each problem is a chat** (owner, 2026-12-20: "the customer's messages on one side, the store's on the other"). `POST /problems/:id/messages` `{text, photos}` from the customer, the store or the admin (shown as Lavish). Text up to 1000 letters, up to 4 photos uploaded to `/upload` first, 60 messages an hour. The customer and the store can write while the problem is open; Lavish can always write.
+- Every problem now has `chat` (oldest first) and `canMessage`. `chat` holds the typed messages and the steps saved on the problem, so older problems read the same way: `{id, from: customer|store|lavish|system, kind, text, photos, at}` with `kind` `report` (+ `reason`, `wants`), `answer` (+ `action`, `amount`), `message`, `escalated`, `decision` (+ `outcome`, `amount`, `paidBy` for store and admin), `accepted`, `auto`, `closed_by_store`, `withdrawn`, `refund_sent` (+ `amount`, `reference` for store and admin).
+- What the customer writes when asking Lavish to help is now a chat message (it was added to the report text before).
+- Notifications (words editable in Messages): new `problem_message` (customer phone, when the store or Lavish writes) and `store_problem_message` (store bell, when the customer or Lavish writes). Admins get "New message" while Lavish is deciding.
+
 ## 1.38.0 — 2026-12-20
 For dashboard 1.38.0 and app 2.34.0 / 2.35.0. Adds columns `orders.gift_recipient_address`, `orders.gift_address_at`, `orders.gift_anonymous`, made automatically at start. Older apps keep working.
 - **The gift's receiver types the delivery address** (owner, app 2.34.0). `GET /content/home` sends `giftAddressByRecipient: true`. `POST /orders` with `gift.recipientAddress: true` saves no buyer address (only when some store in the order delivers; all-pickup gifts need none). `order.gift` returns `recipientAddress`, `waitingForAddress`, `addressAt`, `anonymous`. `GET /gifts/:token` returns `needsAddress` (never the address itself: the buyer has this link too).

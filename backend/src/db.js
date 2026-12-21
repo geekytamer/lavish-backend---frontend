@@ -746,6 +746,17 @@ function ensureColumns() {
     "CREATE INDEX IF NOT EXISTS idx_order_problems_user ON order_problems(user_id)",
     "ALTER TABLE order_items ADD COLUMN refund_amount REAL DEFAULT 0",
     "ALTER TABLE payouts ADD COLUMN refunds REAL DEFAULT 0",
+    // 1.39.0: a chat for each problem (customer, store and Lavish).
+    `CREATE TABLE IF NOT EXISTS problem_messages (
+      id TEXT PRIMARY KEY,
+      problem_id TEXT NOT NULL,
+      sender TEXT NOT NULL,
+      user_id TEXT,
+      text TEXT,
+      photos TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_problem_messages_problem ON problem_messages(problem_id, created_at)",
     // 1.38.0 (app 2.34.0): the gift's receiver types the delivery address;
     // "Send anonymously" keeps the sender's name off the gift.
     "ALTER TABLE orders ADD COLUMN gift_recipient_address INTEGER DEFAULT 0",

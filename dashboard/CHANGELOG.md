@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.39.0 (2026-12-20)
+Needs backend 1.39.0.
+- **Problems & refunds: each problem is a chat** (owner, 2026-12-20). The other side's messages are on one side and yours on the other: for a store, the customer on the left and the store on the right; for the admin, the customer on the left and the store and Lavish on the right. Lavish's messages have their own purple. The report, the store's answer, Lavish's decision and the refund are bubbles too, and small centred lines show steps like "The customer asked Lavish to help".
+- Write a message at the bottom (Enter sends, Shift+Enter makes a new line). New messages show up every 15 seconds while the problem is open. The answer, decision and refund forms stay under the chat, and the window stays open after you use them.
+- Everything is in English and Arabic.
+
 ## 1.38.0 (2026-12-20)
 Needs backend 1.38.0.
 - **Gifts where the receiver types the address:** the order says "Waiting for the receiver to add the delivery address. Don't send it yet" until they do; then the address shows under "Ship to" with an "Open the spot on the map" button when they picked one. The orders list shows "Waiting for receiver".

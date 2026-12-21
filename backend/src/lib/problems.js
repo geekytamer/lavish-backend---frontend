@@ -176,7 +176,60 @@ function serialize(row, extra = {}, { forCustomer = false } = {}) {
   return out;
 }
 
+const SENDERS = ['customer', 'store', 'lavish'];
+const MAX_MESSAGE = 1000;
+
+/**
+ * 1.39.0: the problem as a chat, oldest first. Steps that are saved on the
+ * problem itself (the report, the store's answer, asking Lavish, the end, the
+ * refund) are shown as messages too, so old problems read the same way.
+ *
+ * Each entry: { id, from: customer|store|lavish|system, kind, text, photos, at, ... }
+ *   kind  report | answer | message | escalated | decision | accepted | auto
+ *         | closed_by_store | withdrawn | refund_sent
+ * Photos are stored paths; the route turns them into full links.
+ */
+function chat(row, messages = [], { forCustomer = false } = {}) {
+  if (!row) return [];
+  const out = [];
+  const add = (entry) => { if (entry.at) out.push({ text: '', photos: [], ...entry }); };
+  add({
+    id: `report-${row.id}`, from: 'customer', kind: 'report', at: row.created_at,
+    reason: row.reason, wants: row.wants, text: row.details || '', photos: parseJson(row.photos, []) || [],
+  });
+  if (row.store_action) {
+    add({
+      id: `answer-${row.id}`, from: 'store', kind: 'answer', at: row.store_answered_at,
+      action: row.store_action, amount: row.store_amount == null ? null : round3(row.store_amount), text: row.store_message || '',
+    });
+  }
+  if (row.escalated_at) add({ id: `escalated-${row.id}`, from: 'system', kind: 'escalated', at: row.escalated_at });
+  messages.forEach((m) => add({
+    id: m.id, from: m.sender, kind: 'message', at: m.created_at, text: m.text || '', photos: parseJson(m.photos, []) || [],
+  }));
+  if (row.status === 'withdrawn') add({ id: `closed-${row.id}`, from: 'system', kind: 'withdrawn', at: row.closed_at });
+  if (row.status === 'resolved') {
+    const base = { id: `closed-${row.id}`, at: row.closed_at, outcome: row.outcome, amount: row.outcome === 'refund' ? round3(row.refund_amount) : null };
+    if (row.decided_by === 'admin') {
+      add({ ...base, from: 'lavish', kind: 'decision', text: row.admin_note || '',
+        ...(forCustomer || row.outcome !== 'refund' ? {} : { paidBy: row.refund_paid_by || 'store' }) });
+    } else {
+      const kind = { customer: 'accepted', auto: 'auto', store: 'closed_by_store' }[row.decided_by] || 'accepted';
+      add({ ...base, from: 'system', kind });
+    }
+  }
+  if (row.outcome === 'refund' && row.refund_status === 'sent') {
+    add({ id: `refund-${row.id}`, from: 'lavish', kind: 'refund_sent', at: row.refund_sent_at, amount: round3(row.refund_amount),
+      ...(forCustomer ? {} : { reference: row.refund_reference || null }) });
+  }
+  // Stable order: by time, steps on the same second keep the order above.
+  return out.map((e, i) => [e, i])
+    .sort((a, b) => (String(a[0].at) < String(b[0].at) ? -1 : String(a[0].at) > String(b[0].at) ? 1 : a[1] - b[1]))
+    .map(([e]) => e);
+}
+
 module.exports = {
+  SENDERS, MAX_MESSAGE, chat,
   REASONS, WANTS, OPEN_STATUSES, STORE_ACTIONS, OUTCOMES, MAX_PHOTOS, DEFAULT_RULES,
   rules, saveRules, addWorkingDays, isWorkingDay, deliveredAt, canReport, maxRefund,
   heldItemIds, pendingDeductions, serialize, round3,

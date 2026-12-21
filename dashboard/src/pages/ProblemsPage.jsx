@@ -2,17 +2,19 @@
 // Store: answers each problem with a refund, a replacement or a "no" with a reason.
 // Admin: sees every problem, steps in to decide, marks refunds as sent, and
 // sets the rules (return days, store answer days, refund days).
-import { useMemo, useState } from 'react';
+// 1.39.0: each problem reads as a chat: the other side's messages on one side,
+// yours on the other, Lavish in its own colour, and the steps as small lines.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import {
-  AlarmClock, BadgeCheck, CircleDollarSign, Gavel, Hourglass, LifeBuoy, PackageX, RefreshCcw, Search, Settings2, ShieldAlert,
+  AlarmClock, BadgeCheck, CircleDollarSign, Gavel, Hourglass, LifeBuoy, PackageX, RefreshCcw, Search, SendHorizontal, Settings2, ShieldAlert,
 } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
 import { useToast } from '../context/toast-context.js';
-import { formatCurrencyStr, formatDate, relativeTime, shortId } from '../lib/formatters.jsx';
+import { formatCurrencyStr, formatDate, formatDateTime, relativeTime, shortId } from '../lib/formatters.jsx';
 import { StatCard } from '../components/StatCard.jsx';
 import { ImageBox } from '../components/ImageBox.jsx';
 import { Modal } from '../components/Modal.jsx';
@@ -113,15 +115,108 @@ function Photos({ photos }) {
   );
 }
 
-function Step({ when, title, children, tone }) {
+/** The words for one chat entry: a bold first line (for steps) and the typed text. */
+function chatWords(m, isAdmin) {
+  const money = (n) => formatCurrencyStr(n);
+  switch (m.kind) {
+    case 'report':
+      return { head: `${t("Reported a problem")}: ${REASONS[m.reason] || m.reason}`, sub: WANTS[m.wants] };
+    case 'answer':
+      return {
+        head: m.action === 'refund' ? t("Offers a refund of {0}", { 0: money(m.amount) })
+          : m.action === 'replacement' ? t("Will send a replacement") : t("Says no"),
+      };
+    case 'decision': {
+      const what = m.outcome === 'refund' ? t("Refund {0}", { 0: money(m.amount) })
+        : m.outcome === 'replacement' ? t("The store sends a replacement") : t("No refund or replacement");
+      const who = isAdmin && m.paidBy ? (m.paidBy === 'lavish' ? t("Lavish pays") : t("The store pays")) : null;
+      return { head: `${t("Lavish decided")}: ${what}`, sub: who };
+    }
+    case 'refund_sent':
+      return { head: t("Refund of {0} sent to the customer's card", { 0: money(m.amount) }), sub: m.reference ? `${t("Reference")}: ${m.reference}` : null };
+    case 'escalated': return { line: t("The customer asked Lavish to help") };
+    case 'accepted': return { line: t("The customer accepted the store's answer") };
+    case 'auto': return { line: t("The customer didn't reply, so the store's answer stands") };
+    case 'closed_by_store': return { line: t("Closed with the store's answer") };
+    case 'withdrawn': return { line: t("The customer closed the problem") };
+    default: return {};
+  }
+}
+
+/**
+ * The problem as a chat. Your own messages are on the end side (right in
+ * English): the store's for a store, Lavish's and the store's for the admin.
+ */
+function ProblemChat({ problem: p, isAdmin }) {
+  const end = useRef(null);
+  const count = p.chat?.length || 0;
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [count]);
+  const name = {
+    customer: p.customer?.name || t("Customer"),
+    store: p.store?.name || t("Store"),
+    lavish: t("Lavish"),
+  };
+  const mine = (from) => (isAdmin ? from !== 'customer' : from === 'store');
   return (
-    <li className={clsx('problem-step', tone)}>
-      <div className="row gap-sm wrap" style={{ justifyContent: 'space-between' }}>
-        <b>{title}</b>
-        {when ? <span className="muted xs">{formatDate(when)} · {relativeTime(when)}</span> : null}
-      </div>
-      {children}
-    </li>
+    <div className="pchat" aria-label={t("Messages")}>
+      {(p.chat || []).map((m) => {
+        const w = chatWords(m, isAdmin);
+        if (m.from === 'system') {
+          return (
+            <div key={m.id} className="pchat-line">
+              <span>{w.line}</span>
+              <span className="muted">{formatDateTime(m.at)}</span>
+            </div>
+          );
+        }
+        return (
+          <div key={m.id} className={clsx('pchat-row', mine(m.from) ? 'mine' : 'theirs', m.from)}>
+            <span className="pchat-name">{name[m.from]}</span>
+            <div className="pchat-bubble">
+              {w.head ? <b className="pchat-head">{w.head}</b> : null}
+              {w.sub ? <span className="pchat-sub">{w.sub}</span> : null}
+              {m.text ? <p className="pchat-text" dir="auto">{m.text}</p> : null}
+              {m.photos?.length ? <Photos photos={m.photos} /> : null}
+            </div>
+            <span className="pchat-time" title={formatDateTime(m.at)}>{relativeTime(m.at)}</span>
+          </div>
+        );
+      })}
+      <div ref={end} />
+    </div>
+  );
+}
+
+function ChatComposer({ problem: p }) {
+  const api = useApiClient();
+  const qc = useQueryClient();
+  const { notify } = useToast();
+  const [text, setText] = useState('');
+  const send = useMutation({
+    mutationFn: () => api.post(`/problems/${p.id}/messages`, { text }),
+    onSuccess: () => {
+      setText('');
+      qc.invalidateQueries({ queryKey: ['problems'] });
+    },
+    onError: (err) => notify({ type: 'error', message: err?.data?.error || err.message }),
+  });
+  const ready = text.trim() && !send.isPending;
+  return (
+    <form className="pchat-compose" onSubmit={(e) => { e.preventDefault(); if (ready) send.mutate(); }}>
+      <textarea
+        className="input"
+        rows={2}
+        maxLength={1000}
+        dir="auto"
+        value={text}
+        placeholder={t("Write a message...")}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (ready) send.mutate(); } }}
+      />
+      <button type="submit" className="btn brand" disabled={!ready} aria-label={t("Send")}>
+        {send.isPending ? <span className="spinner" /> : <SendHorizontal size={16} />} {t("Send")}
+      </button>
+    </form>
   );
 }
 
@@ -141,7 +236,8 @@ function ProblemDialog({ problem: p, isAdmin, rules, onClose }) {
     qc.invalidateQueries({ queryKey: ['problems'] });
     qc.invalidateQueries({ queryKey: ['payouts'] });
     notify({ type: 'success', message: msg });
-    onClose();
+    setMessage('');
+    setNote('');
   };
   const fail = (err) => notify({ type: 'error', message: err?.data?.error || err.message });
   const answer = useMutation({
@@ -195,41 +291,22 @@ function ProblemDialog({ problem: p, isAdmin, rules, onClose }) {
               <div className="muted xs">{[p.customer.phone, p.customer.email].filter(Boolean).join(' · ')}</div>
             </div>
           ) : null}
-          <div>
-            <p className="eyebrow">{t("Customer's photos")}</p>
-            <Photos photos={p.photos} />
-          </div>
+          {p.status === 'open' && p.storeDueAt ? (
+            <p className={clsx('xs', p.storeLate ? 'text-danger' : 'muted')}>
+              <AlarmClock size={12} /> {p.storeLate ? t("The store was due to answer by {0}", { 0: formatDate(p.storeDueAt) }) : t("Store answers by {0}", { 0: formatDate(p.storeDueAt) })}
+            </p>
+          ) : null}
+          {p.refund && isAdmin ? (
+            <p className="xs">{p.refund.paidBy === 'lavish' ? t("Lavish pays this refund.") : p.refund.fromNextPayment ? t("Taken off the store's next payment.") : t("Taken from the store's money for this item.")}</p>
+          ) : null}
+          {!isAdmin && p.refund ? <p className="xs">{t("Lavish sends the money back to the customer. It comes from your payment for this item.")}</p> : null}
         </div>
 
         <div className="stack gap-md">
-          <ol className="problem-steps">
-            <Step when={p.createdAt} title={t("Customer reported it")}>
-              {p.details ? <p className="problem-quote">{p.details}</p> : <p className="muted xs">{t("No words added")}</p>}
-              {p.status === 'open' && p.storeDueAt ? (
-                <p className={clsx('xs', p.storeLate ? 'text-danger' : 'muted')}>
-                  <AlarmClock size={12} /> {p.storeLate ? t("The store was due to answer by {0}", { 0: formatDate(p.storeDueAt) }) : t("Store answers by {0}", { 0: formatDate(p.storeDueAt) })}
-                </p>
-              ) : null}
-            </Step>
-            {p.storeAnswer ? (
-              <Step when={p.storeAnswer.answeredAt} title={t("Store: {0}", { 0: STORE_ACTIONS[p.storeAnswer.action] })}>
-                {p.storeAnswer.action === 'refund' ? <p className="xs">{t("Offered {0}", { 0: formatCurrencyStr(p.storeAnswer.amount) })}</p> : null}
-                {p.storeAnswer.message ? <p className="problem-quote">{p.storeAnswer.message}</p> : null}
-              </Step>
-            ) : null}
-            {p.escalatedAt ? <Step when={p.escalatedAt} title={t("Customer asked Lavish to decide")} tone="warn" /> : null}
-            {p.closedAt ? (
-              <Step when={p.closedAt} title={p.status === 'withdrawn' ? t("Customer closed it") : t("Closed: {0}", { 0: st.label })} tone="done">
-                {p.decidedBy ? <p className="muted xs">{{ store: t("Store agreed"), customer: t("Customer accepted the store's answer"), admin: t("Lavish decided"), auto: t("Customer didn't reply, so the store's answer stands") }[p.decidedBy]}</p> : null}
-                {p.adminNote ? <p className="problem-quote">{p.adminNote}</p> : null}
-                {p.refund && isAdmin ? (
-                  <p className="xs">{p.refund.paidBy === 'lavish' ? t("Lavish pays this refund.") : p.refund.fromNextPayment ? t("Taken off the store's next payment.") : t("Taken from the store's money for this item.")}</p>
-                ) : null}
-                {!isAdmin && p.refund ? <p className="xs">{t("Lavish sends the money back to the customer. It comes from your payment for this item.")}</p> : null}
-                {p.refund?.status === 'sent' ? <p className="muted xs">{t("Refund sent {0}", { 0: formatDate(p.refund.sentAt) })}{p.refund.reference ? ` · ${p.refund.reference}` : ''}</p> : null}
-              </Step>
-            ) : null}
-          </ol>
+          <div className="pchat-box">
+            <ProblemChat problem={p} isAdmin={isAdmin} />
+            {p.canMessage ? <ChatComposer problem={p} /> : <p className="muted xs pchat-closed">{t("This problem is closed.")}</p>}
+          </div>
 
           {storeCanAnswer ? (
             <section className="form-section">
@@ -314,11 +391,12 @@ export function ProblemsPage() {
   const [tab, setTab] = useState('active');
   const [search, setSearch] = useState('');
   const [rulesOpen, setRulesOpen] = useState(false);
-  const query = useQuery({ queryKey: ['problems', api.base], queryFn: () => api.get('/problems') });
+  const openId = params.get('id');
+  // While a problem is open on screen, new chat messages come in every 15 s.
+  const query = useQuery({ queryKey: ['problems', api.base], queryFn: () => api.get('/problems'), refetchInterval: openId ? 15000 : false });
   const all = useMemo(() => query.data?.problems || [], [query.data]);
   const counts = query.data?.counts || {};
   const rules = query.data?.rules;
-  const openId = params.get('id');
   const opened = all.find((p) => p.id === openId);
   const open = (id) => setParams(id ? { id } : {}, { replace: true });
 
@@ -423,7 +501,7 @@ export function ProblemsPage() {
         )}
       </div>
 
-      {opened ? <ProblemDialog key={opened.id + opened.updatedAt} problem={opened} isAdmin={isAdmin} rules={rules} onClose={() => open(null)} /> : null}
+      {opened ? <ProblemDialog key={opened.id} problem={opened} isAdmin={isAdmin} rules={rules} onClose={() => open(null)} /> : null}
       {rulesOpen && rules ? <RulesDialog open rules={rules} onClose={() => setRulesOpen(false)} /> : null}
     </div>
   );
