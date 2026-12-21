@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.56.0 (2026-12-21)
+Needs backend 1.56.0.
+- Loyalty cards → Lavish card: the words say that only the orders that add a stamp must be over the amount; the order that uses the reward can be any amount. English and Arabic.
+
 ## 1.55.0 (2026-12-21)
 Needs backend 1.55.0. No change you can see: only the number moves with the server (it hides stores' plan and card fields from the public store list).
 
