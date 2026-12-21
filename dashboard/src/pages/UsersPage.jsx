@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCircle2, Edit, Plus, Search, ShieldCheck, Store, Trash2, UserRound, Users } from 'lucide-react';
+import { Ban, CheckCircle2, Edit, KeyRound, Plus, Search, ShieldCheck, Store, Trash2, UserRound, Users } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
@@ -13,7 +13,7 @@ import { SearchBox, Segmented } from '../components/Segmented.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { t } from '../i18n/index.js';
 
-const emptyForm = { email: '', password: '', role: 'customer', vendorId: '', name: '' };
+const emptyForm = { email: '', password: '', role: 'customer', vendorId: '', name: '', phone: '' };
 
 export function UsersPage() {
   const api = useApiClient();
@@ -58,7 +58,7 @@ export function UsersPage() {
 
   const save = useMutation({
     mutationFn: () => {
-      const payload = { email: form.email.trim(), role: form.role, vendorId: form.role === 'vendor' ? form.vendorId : undefined, name: form.name.trim() };
+      const payload = { email: form.email.trim(), role: form.role, vendorId: form.role === 'vendor' ? form.vendorId : undefined, name: form.name.trim(), phone: form.phone.trim() };
       if (form.password) payload.password = form.password;
       return editing ? api.patch(`/users/${editing.id}`, payload) : api.post('/users', payload);
     },
@@ -79,6 +79,19 @@ export function UsersPage() {
     onError,
   });
 
+  // 1.57.0: stores still on a password the admin gave them.
+  const waitingStores = users.filter((u) => u.role === 'vendor' && !u.must_setup && !u.password_set_at).length;
+  const [askAll, setAskAll] = useState(false);
+  const requireAll = useMutation({
+    mutationFn: () => api.post('/users/require-setup', {}),
+    onSuccess: (d) => {
+      notify({ type: 'success', message: t("{0} store accounts will choose their own password at the next sign-in.", { 0: d?.count ?? 0 }) });
+      setAskAll(false);
+      invalidate();
+    },
+    onError: (err) => { setAskAll(false); onError(err); },
+  });
+
   const remove = useMutation({
     mutationFn: (id) => api.del(`/users/${id}`),
     onSuccess: () => {
@@ -94,7 +107,7 @@ export function UsersPage() {
 
   const openForm = (user) => {
     setEditing(user || null);
-    setForm(user ? { email: user.email, password: '', role: user.role, vendorId: user.vendor_id || '', name: user.name || '' } : emptyForm);
+    setForm(user ? { email: user.email, password: '', role: user.role, vendorId: user.vendor_id || '', name: user.name || '', phone: user.phone || '' } : emptyForm);
     setTouched(false);
     setOpen(true);
   };
@@ -119,7 +132,12 @@ export function UsersPage() {
             <p className="eyebrow">{t("Accounts")}</p>
             <h3>{filtered.length} {t("users")}</h3>
           </div>
-          <button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> {t("Add user")}</button>
+          <div className="row gap-sm" style={{ flexWrap: 'wrap' }}>
+            {waitingStores ? (
+              <button type="button" className="btn" onClick={() => setAskAll(true)}><KeyRound size={16} /> {t("Ask stores to choose own passwords")}</button>
+            ) : null}
+            <button type="button" className="btn brand" onClick={() => openForm(null)}><Plus size={16} /> {t("Add user")}</button>
+          </div>
         </div>
         <div className="stack gap-md" style={{ marginBottom: 16 }}>
           <Segmented
@@ -155,13 +173,18 @@ export function UsersPage() {
                     <td>
                       <div className="font-bold truncate" style={{ maxWidth: 260 }}>{u.name || u.email}</div>
                       {u.name ? <div className="muted xs truncate">{u.email}</div> : null}
+                      {u.username ? <div className="muted xs" dir="ltr">@{u.username}</div> : null}
                       {u.phone ? <div className="muted xs">{u.phone}</div> : null}
                     </td>
                     <td>
                       <span className={clsx('pill', u.role === 'admin' ? 'brand' : 'subtle')}>{u.role === 'vendor' ? t("merchant") : t(u.role)}</span>
                       {u.role === 'vendor' ? <div className="muted xs truncate mt-xs">{vendorName[u.vendor_id] || u.vendor_id}</div> : null}
                     </td>
-                    <td><StatusPill value={u.status || 'active'} /></td>
+                    <td>
+                      <StatusPill value={u.status || 'active'} />
+                      {u.role !== 'customer' && u.must_setup ? <div className="pill amber mt-xs" style={{ whiteSpace: 'normal' }}>{t("Must choose own password")}</div> : null}
+                      {u.role !== 'customer' && !u.must_setup && u.password_set_at ? <div className="muted xs mt-xs">{t("Own password")}</div> : null}
+                    </td>
                     <td className="nowrap muted">{formatDate(u.created_at)}</td>
                     <td className="nowrap muted">{u.last_login_at ? relativeTime(u.last_login_at) : '—'}</td>
                     <td className="actions">
@@ -204,7 +227,15 @@ export function UsersPage() {
           {editing ? t("New password (leave empty to keep)") : t("Password")}
           <input className={clsx('input', shown.password && 'invalid')} type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           {shown.password ? <span className="field-error">{shown.password}</span> : null}
+          {form.role !== 'customer' ? <span className="field-hint">{t("This is only a first password. At the next sign-in they must choose their own username and password, with a code sent to their WhatsApp. You will not know the new one.")}</span> : null}
         </label>
+        {form.role !== 'customer' ? (
+          <label className="label">
+            {t("Mobile (WhatsApp) for the code")}
+            <input className="input" type="tel" dir="ltr" placeholder="+968 9xxx xxxx" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+            {form.role === 'vendor' ? <span className="field-hint">{t("Empty = the store's own mobile.")}</span> : null}
+          </label>
+        ) : null}
         <div className="label">
           {t("Role")}
           <Segmented ariaLabel={t("Role")} value={form.role} onChange={(role) => setForm((f) => ({ ...f, role }))} options={[{ value: 'customer', label: t("Customer") }, { value: 'vendor', label: t("Merchant") }, { value: 'admin', label: t("Admin") }]} />
@@ -231,6 +262,15 @@ export function UsersPage() {
         busy={remove.isPending}
         onConfirm={() => remove.mutate(toDelete.id)}
         onCancel={() => setToDelete(null)}
+      />
+      <ConfirmDialog
+        open={askAll}
+        title={t("Ask stores to choose their own passwords?")}
+        message={t("{0} store accounts still use a password you gave them. They will be signed out. At the next sign-in they type the password they have now, then choose their own username and password with a code sent to their WhatsApp.", { 0: waitingStores })}
+        confirmLabel={t("Yes, ask them")}
+        busy={requireAll.isPending}
+        onConfirm={() => requireAll.mutate()}
+        onCancel={() => setAskAll(false)}
       />
     </div>
   );

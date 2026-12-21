@@ -604,6 +604,13 @@ function ensureColumns() {
     "ALTER TABLE users ADD COLUMN last_login_at TEXT",
     // --- 1.23.0: bumped on password change / disable = signs out every device ---
     "ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0",
+    // --- 1.57.0: stores and admins choose their own username and password ---
+    // must_setup = 1: the password was given by an admin, so the next sign-in
+    // must choose a new one (with a WhatsApp code) before anything opens.
+    "ALTER TABLE users ADD COLUMN username TEXT",
+    "ALTER TABLE users ADD COLUMN must_setup INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN password_set_at TEXT",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username) WHERE username IS NOT NULL",
     "ALTER TABLE orders ADD COLUMN user_id TEXT",
     "ALTER TABLE orders ADD COLUMN paid_at TEXT",
     "ALTER TABLE orders ADD COLUMN stock_restored INTEGER DEFAULT 0",

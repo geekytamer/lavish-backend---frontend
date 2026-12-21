@@ -2,6 +2,15 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.57.0 — 2026-12-21
+For dashboard 1.57.0. No app change (customers sign in as before). New columns `users.username`, `users.must_setup`, `users.password_set_at`, added by themselves at start. New WhatsApp template needed: `lavish_login_code` (Authentication, Copy code button, en + ar); until Meta approves it the code goes by email.
+- **Stores and admins choose their own username and password** (owner, 2026-12-21). A password typed by an admin (new store, new store/admin account, or a password the admin resets) is only a first password (`must_setup = 1`). `POST /auth/login` with it answers `{ needsSetup, setupToken }` and no sign-in. `POST /auth/setup/start` `{ setupToken, username, newPassword, lang }` sends a 6-digit code and answers `{ challenge, channel, sentTo, expiresInSec: 120 }`; `POST /auth/setup/confirm` `{ challenge, code }` saves both and signs in. Only a scrambled form (hash) of the password is kept, so nobody, the admin included, can read it.
+- **The code** works for 2 minutes, once, and ends after 5 wrong tries; 5 codes per account in 15 minutes. It goes to the account's mobile on WhatsApp (for a store account without one: the store's mobile). When WhatsApp can't send it, it goes to the account's email (`CODE_EMAIL_FALLBACK=off` = WhatsApp only).
+- **Username**: 4 to 30 characters, starts with a letter, English letters, numbers, dot, dash, underscore. Sign in with the username or the email. The new password must have 10 characters and can't be the first password, the username or the email.
+- **Forgot password** for stores and admins: `POST /auth/forgot` `{ email }` (email or username) always answers the same, so nobody can test which accounts exist; `POST /auth/forgot/confirm` `{ challenge, code, newPassword }`. Admins only from the admin dashboard.
+- Choosing or resetting a password signs the account out everywhere else.
+- `POST /users/require-setup` (admin): every store account that never chose its own password must choose one at its next sign-in. `PATCH /users/:id` `{ requireSetup: true }` does it for one account. `GET /users` sends `username`, `must_setup`, `password_set_at`. New accounts made by the admin follow the normal password length (10 for stores and admins, 8 for customers; it was 6).
+
 ## 1.56.0 — 2026-12-21
 For dashboard 1.56.0 and app 2.48.0. No new table.
 - **Lavish loyalty card: the order that uses the reward can be any amount** (owner, 2026-12-21: "it should not be more than 10 reals"). The smallest order (`minOrder`) now only decides which paid orders add a stamp. `POST /loyalty/preview` no longer sends `lavishNote.note = "reward_needs_more"` (only `no_stamp`).

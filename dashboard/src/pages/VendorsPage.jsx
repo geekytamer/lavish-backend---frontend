@@ -303,7 +303,7 @@ export function VendorsPage() {
               </dl>
               <button type="button" className="btn small mt-md" onClick={copyCredentials}><Copy size={14} /> {t("Copy details")}</button>
             </div>
-            <p className="muted xs">{t("These were also emailed to the merchant. Ask them to change the password after signing in.")}</p>
+            <p className="muted xs">{t("These were also emailed to the merchant. This is only a first password: at the first sign-in the store chooses its own username and password, with a code sent to the store's WhatsApp. Make sure the store's mobile is right.")}</p>
           </div>
         ) : (
           <>

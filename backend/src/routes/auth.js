@@ -12,6 +12,8 @@ const { passwordProblem } = require('../lib/passwords');
 const { revokeSessions } = require('../middleware/auth');
 const notify = require('../services/notify');
 const social = require('../lib/socialAuth');
+const accountCodes = require('../lib/accountCodes');
+const codeSender = require('../services/accountCodeSender');
 
 const router = express.Router();
 
@@ -28,7 +30,23 @@ const socialLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
 const accountFailLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
 const networkFailLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 100 });
 const changePasswordLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+// 1.57.0: codes for a new username/password and for "Forgot password".
+const codeSendLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 5 }); // per account
+const forgotLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 8 }); // per network
 const peek = (limiter, key) => limiter.count(key);
+const isStaff = (user) => user && (user.role === 'admin' || user.role === 'vendor');
+const langOf = (body) => (body && body.lang === 'ar' ? 'ar' : 'en');
+
+// Sign-in name: the email, or (1.57.0) the username the account chose.
+function findByLogin(db, login) {
+  const raw = String(login ?? '');
+  const clean = raw.trim().toLowerCase();
+  if (!clean) return null;
+  // Exact match first (legacy rows may have mixed case), then case-insensitive.
+  return db.get('SELECT * FROM users WHERE email = ?', [raw])
+    || db.get('SELECT * FROM users WHERE lower(email) = ?', [clean])
+    || (clean.includes('@') ? null : db.get('SELECT * FROM users WHERE username = ?', [clean]));
+}
 
 // Compared against when the email is unknown, so a wrong email takes as long
 // as a wrong password and nobody can test which emails have accounts.
@@ -58,6 +76,7 @@ function publicUser(row) {
     vendorId: row.vendor_id || null,
     name: row.name || null,
     phone: row.phone || null,
+    username: row.username || null,
     status: row.status || 'active',
     createdAt: row.created_at,
   };
@@ -122,10 +141,7 @@ router.post('/login', v.handle(async (req, res) => {
   };
 
   const db = req.app.locals.db;
-  // Exact match first (legacy rows may have mixed case), then case-insensitive.
-  const user =
-    db.get('SELECT * FROM users WHERE email = ?', [email]) ||
-    db.get('SELECT * FROM users WHERE lower(email) = ?', [String(email).trim().toLowerCase()]);
+  const user = findByLogin(db, email);
   const ok = await bcrypt.compare(String(password), user ? user.password_hash : DUMMY_HASH);
   if (!user || !ok) return failed();
   // Admins only sign in through the hidden admin dashboard. Anywhere else the
@@ -143,6 +159,17 @@ router.post('/login', v.handle(async (req, res) => {
   }
 
   loginLimiter.reset(key);
+
+  // 1.57.0: the password was given by an admin. Nothing opens until the
+  // account has chosen its own username and password (POST /auth/setup/...).
+  if (isStaff(user) && Number(user.must_setup) === 1) {
+    return res.json({
+      needsSetup: true,
+      setupToken: accountCodes.openTicket(user.id),
+      role: user.role,
+      username: user.username || null,
+    });
+  }
 
   // 1.23.0: admins also type a 6-digit code sent to their email.
   if (user.role === 'admin' && config.adminEmailCode && mailer.emailEnabled()) {
@@ -169,6 +196,141 @@ router.post('/login/code', v.handle(async (req, res) => {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
   finishLogin(db, user, res);
+}));
+
+// --- 1.57.0: stores and admins choose their own username and password -------
+// (owner, 2026-12-21: "I give them the first username and password; after the
+// first sign-in they make their own, with a code from WhatsApp they must type
+// within 2 minutes; nobody, not even the admin, knows the new password".)
+
+// Is this username free? Emails always have an "@" and usernames never do,
+// so a username can only clash with another username.
+const usernameTaken = (db, username, userId) =>
+  Boolean(db.get('SELECT id FROM users WHERE username = ? AND id != ?', [username, userId]));
+
+// Rules for a password the account chooses itself. Returns an error or null.
+async function ownPasswordProblem(user, password, username) {
+  const weak = passwordProblem(password, user.role);
+  if (weak) return weak;
+  const lower = String(password).toLowerCase();
+  if (lower === String(user.email).toLowerCase() || (username && lower === username)) {
+    return 'The password cannot be the same as your username or email';
+  }
+  if (await bcrypt.compare(String(password), user.password_hash)) {
+    return 'Choose a new password, not the one you were given';
+  }
+  return null;
+}
+
+// Step 1: the new username and password. Sends the code (WhatsApp, 2 minutes).
+// Calling it again sends a fresh code ("Send again").
+router.post('/setup/start', v.handle(async (req, res) => {
+  const { setupToken, username, newPassword } = req.body || {};
+  const db = req.app.locals.db;
+  const userId = accountCodes.ticketUser(setupToken);
+  const user = userId ? db.get('SELECT * FROM users WHERE id = ?', [userId]) : null;
+  if (!user || !isStaff(user) || Number(user.must_setup) !== 1 || user.status === 'disabled'
+    || (user.role === 'admin' && !cameThroughAdminDoor(req))) {
+    return res.status(401).json({ error: 'Please sign in again.', code: 'SETUP_EXPIRED' });
+  }
+  const name = accountCodes.cleanUsername(username);
+  if (name.error) return res.status(400).json({ error: name.error, field: 'username', code: 'USERNAME_INVALID' });
+  if (usernameTaken(db, name.username, user.id)) {
+    return res.status(409).json({ error: 'This username is taken. Please choose another.', field: 'username', code: 'USERNAME_TAKEN' });
+  }
+  const problem = await ownPasswordProblem(user, newPassword, name.username);
+  if (problem) return res.status(400).json({ error: problem, field: 'newPassword', code: 'PASSWORD_WEAK' });
+
+  if (!codeSendLimiter.hit(user.id).allowed) {
+    return res.status(429).json({ error: 'Too many codes. Please wait 15 minutes.', code: 'TOO_MANY_TRIES' });
+  }
+  const passwordHash = await bcrypt.hash(String(newPassword), 10);
+  const { challenge, code, expiresInSec } = accountCodes.start('setup', user.id, { username: name.username, passwordHash });
+  const sent = await codeSender.sendCode(db, user, code, { lang: langOf(req.body), purpose: 'setup' });
+  if (!sent) {
+    return res.status(503).json({
+      error: 'We could not send the code. Please ask Lavish to check the mobile number on your account.',
+      code: 'CODE_NOT_SENT',
+    });
+  }
+  res.json({ challenge, channel: sent.channel, sentTo: sent.sentTo, expiresInSec });
+}));
+
+// Step 2: the code. Saves the username and password and signs the account in.
+router.post('/setup/confirm', v.handle(async (req, res) => {
+  const { challenge, code } = req.body || {};
+  if (!codeLimiter.hit(clientIp(req)).allowed) {
+    return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.', code: 'TOO_MANY_TRIES' });
+  }
+  const result = accountCodes.check('setup', challenge, code);
+  if (result.error) return res.status(401).json({ error: result.error, code: result.expired ? 'CODE_EXPIRED' : 'WRONG_CODE' });
+  const db = req.app.locals.db;
+  const user = db.get('SELECT * FROM users WHERE id = ?', [result.userId]);
+  if (!user || !isStaff(user) || Number(user.must_setup) !== 1 || user.status === 'disabled'
+    || (user.role === 'admin' && !cameThroughAdminDoor(req))) {
+    return res.status(401).json({ error: 'Please sign in again.', code: 'SETUP_EXPIRED' });
+  }
+  if (usernameTaken(db, result.data.username, user.id)) {
+    return res.status(409).json({ error: 'This username is taken. Please choose another.', field: 'username', code: 'USERNAME_TAKEN' });
+  }
+  db.run(
+    'UPDATE users SET username = ?, password_hash = ?, must_setup = 0, password_set_at = ? WHERE id = ?',
+    [result.data.username, result.data.passwordHash, new Date().toISOString(), user.id],
+  );
+  accountCodes.closeTickets(user.id);
+  revokeSessions(db, user.id); // anything signed in with the first password is signed out
+  finishLogin(db, db.get('SELECT * FROM users WHERE id = ?', [user.id]), res);
+}));
+
+// --- 1.57.0: "Forgot password" for stores and admins ------------------------
+// Step 1: the email or username. The answer is always the same, so nobody can
+// test which accounts exist; the code is only sent when the account is real.
+router.post('/forgot', v.handle(async (req, res) => {
+  const login = String(req.body?.email ?? '').trim();
+  if (!login) return res.status(400).json({ error: 'Type your email or username' });
+  if (!forgotLimiter.hit(clientIp(req)).allowed) {
+    return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.', code: 'TOO_MANY_TRIES' });
+  }
+  const db = req.app.locals.db;
+  const user = findByLogin(db, login);
+  const real = user && isStaff(user) && user.status !== 'disabled'
+    && (user.role !== 'admin' || cameThroughAdminDoor(req))
+    && codeSendLimiter.hit(user.id).allowed;
+  if (!real) return res.json({ ok: true, ...accountCodes.decoy() });
+  const { challenge, code, expiresInSec } = accountCodes.start('forgot', user.id);
+  // Not waited for: a real account answers as fast as an unknown one.
+  codeSender.sendCode(db, user, code, { lang: langOf(req.body), purpose: 'forgot' })
+    .catch((e) => console.error('[auth] forgot-password code failed:', e.message));
+  res.json({ ok: true, challenge, expiresInSec });
+}));
+
+// Step 2: the code and the new password. Signs the account in.
+router.post('/forgot/confirm', v.handle(async (req, res) => {
+  const { challenge, code, newPassword } = req.body || {};
+  if (!codeLimiter.hit(clientIp(req)).allowed) {
+    return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.', code: 'TOO_MANY_TRIES' });
+  }
+  // Checked before the code so a short password does not use up the code.
+  const weak = passwordProblem(newPassword, 'vendor');
+  if (weak) return res.status(400).json({ error: weak, field: 'newPassword', code: 'PASSWORD_WEAK' });
+  const result = accountCodes.check('forgot', challenge, code);
+  if (result.error) return res.status(401).json({ error: result.error, code: result.expired ? 'CODE_EXPIRED' : 'WRONG_CODE' });
+  const db = req.app.locals.db;
+  const user = db.get('SELECT * FROM users WHERE id = ?', [result.userId]);
+  if (!user || !isStaff(user) || user.status === 'disabled' || (user.role === 'admin' && !cameThroughAdminDoor(req))) {
+    return res.status(401).json({ error: 'This code has expired. Please ask for a new one.', code: 'CODE_EXPIRED' });
+  }
+  const lower = String(newPassword).toLowerCase();
+  if (lower === String(user.email).toLowerCase() || (user.username && lower === user.username)) {
+    return res.status(400).json({ error: 'The password cannot be the same as your username or email', field: 'newPassword', code: 'PASSWORD_WEAK' });
+  }
+  const hash = await bcrypt.hash(String(newPassword), 10);
+  db.run('UPDATE users SET password_hash = ?, must_setup = 0, password_set_at = ? WHERE id = ?',
+    [hash, new Date().toISOString(), user.id]);
+  accountCodes.closeTickets(user.id);
+  revokeSessions(db, user.id);
+  accountFailLimiter.reset(String(user.email).toLowerCase());
+  finishLogin(db, db.get('SELECT * FROM users WHERE id = ?', [user.id]), res);
 }));
 
 // 1.49.0: which "Continue with ..." buttons the app shows. The IDs are public
@@ -357,7 +519,7 @@ router.post('/change-password', requireAuth(), v.handle(async (req, res) => {
   const ok = await bcrypt.compare(String(currentPassword), row.password_hash);
   if (!ok) return res.status(400).json({ error: 'Current password is incorrect', field: 'currentPassword' });
   const hash = await bcrypt.hash(newPassword, 10);
-  db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hash, req.user.id]);
+  db.run('UPDATE users SET password_hash = ?, password_set_at = ? WHERE id = ?', [hash, new Date().toISOString(), req.user.id]);
   // Every other device is signed out; this one gets a fresh sign-in.
   revokeSessions(db, req.user.id);
   const fresh = db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
@@ -366,4 +528,4 @@ router.post('/change-password', requireAuth(), v.handle(async (req, res) => {
 
 module.exports = router;
 module.exports.publicUser = publicUser;
-module.exports._limiters = { loginLimiter, accountFailLimiter, networkFailLimiter, changePasswordLimiter };
+module.exports._limiters = { codeSendLimiter, forgotLimiter, codeLimiter, loginLimiter, accountFailLimiter, networkFailLimiter, changePasswordLimiter };
