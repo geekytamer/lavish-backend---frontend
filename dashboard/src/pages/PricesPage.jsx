@@ -11,9 +11,11 @@ import { useToast } from '../context/toast-context.js';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, planName, productLimitText, usePlans } from '../lib/plans.js';
 import { EXTRA_FEATURES, SERVICE_INFO } from '../lib/subscriptions.js';
+import { Switch } from '../components/ProductEditor.jsx';
 import { t } from '../i18n/index.js';
 
 const asText = (n) => (n == null ? '' : String(n));
+const FALLBACK_PLANS = [{ id: 'basic', name: 'Basic' }, { id: 'pro', name: 'Pro' }];
 
 function PriceRow({ title, help, value, onChange, unit, step = '0.001', max, placeholder }) {
   return (
@@ -54,6 +56,13 @@ export function PricesPage() {
     setDraft({
       giftFee: asText(d.giftFee), commissionRate: asText(d.commissionRate), plans: map(d.plans), services: map(d.services), extras: map(d.extras),
       commission: map(d.commission || {}),
+      offer: {
+        months: asText(d.offer?.months), launchMonths: asText(d.offer?.launchMonths), launchDate: d.offer?.launchDate || '',
+        plans: map(d.offer?.plans || {}),
+      },
+      discounts: { six: asText(d.discounts?.six), year: asText(d.discounts?.year) },
+      late: map(d.late || {}),
+      servicesOnHold: !!d.servicesOnHold,
     });
   }
 
@@ -71,6 +80,9 @@ export function PricesPage() {
   if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
 
   const set = (group, key) => (value) => setDraft((d) => ({ ...d, [group]: { ...d[group], [key]: value } }));
+  const setOffer = (key) => (value) => setDraft((d) => ({ ...d, offer: { ...d.offer, [key]: value } }));
+  const setLate = (key) => (value) => setDraft((d) => ({ ...d, late: { ...d.late, [key]: value } }));
+  const setOfferPrice = (key) => (value) => setDraft((d) => ({ ...d, offer: { ...d.offer, plans: { ...d.offer.plans, [key]: value } } }));
   const plans = plansQuery.data?.plans || [];
   const omr = t("OMR");
 
@@ -106,7 +118,7 @@ export function PricesPage() {
           <div className="card">
             <p className="eyebrow">{t("Stores pay")}</p>
             <h3>{t("Packages, every month")}</h3>
-            {(plans.length ? plans : [{ id: 'basic', name: 'Basic' }, { id: 'plus', name: 'Plus' }, { id: 'pro', name: 'Pro' }]).map((p) => (
+            {(plans.length ? plans : FALLBACK_PLANS).map((p) => (
               <PriceRow
                 key={p.id}
                 title={planName(p)}
@@ -116,7 +128,78 @@ export function PricesPage() {
                 unit={t("{0} a month", { 0: omr })}
               />
             ))}
+            <PriceRow
+              title={t("Paying 6 months at once")}
+              help={t("Stores save this much on 6 months. During their offer months they pay the offer price instead.")}
+              value={draft.discounts.six}
+              onChange={(six) => setDraft((d) => ({ ...d, discounts: { ...d.discounts, six } }))}
+              unit={t("% off")}
+              step="1"
+              max="90"
+            />
             <p className="muted xs mt-sm">{t("What each package includes:")} <Link to="/plans">{t("Edit packages")}</Link></p>
+          </div>
+
+          {/* 1.48.0 (owner, 2026-12-21): new stores pay less for their first months. */}
+          <div className="card">
+            <p className="eyebrow">{t("Stores pay")}</p>
+            <h3>{t("New store offer")}</h3>
+            <p className="muted xs">
+              {t("New stores pay the offer price for their first months. Stores that join in the launch period get the longer offer, counted from the launch day (or the day they join, if later).")}
+            </p>
+            {(plans.length ? plans : FALLBACK_PLANS).map((p) => (
+              <PriceRow
+                key={p.id}
+                title={t("{0} package", { 0: planName(p) })}
+                help={t("Offer price. Normal price: {0}", { 0: draft.plans[p.id] || 0 })}
+                value={draft.offer.plans[p.id] ?? ''}
+                onChange={setOfferPrice(p.id)}
+                unit={t("{0} a month", { 0: omr })}
+              />
+            ))}
+            <PriceRow
+              title={t("Normal offer")}
+              help={t("For stores that join after the launch period. 0 = no offer.")}
+              value={draft.offer.months}
+              onChange={setOffer('months')}
+              unit={t("months")}
+              step="1"
+              max="24"
+            />
+            <PriceRow
+              title={t("Launch offer")}
+              help={t("For stores that join in the launch period, which lasts this long after the launch day.")}
+              value={draft.offer.launchMonths}
+              onChange={setOffer('launchMonths')}
+              unit={t("months")}
+              step="1"
+              max="24"
+            />
+            <div className="price-row">
+              <span className="sub-main">
+                <b>{t("App launch day")}</b>
+                <span className="muted xs">{t("The day the app is in the stores. Until you set it, every store is on the launch offer and its months start on that day.")}</span>
+              </span>
+              <input
+                className="input"
+                type="date"
+                value={draft.offer.launchDate}
+                onChange={(e) => setOffer('launchDate')(e.target.value)}
+                aria-label={t("App launch day")}
+              />
+              <span className="unit" />
+            </div>
+          </div>
+
+          {/* 1.48.0: when a store that did not renew gets a flag on Subscriptions. */}
+          <div className="card">
+            <p className="eyebrow">{t("Subscriptions")}</p>
+            <h3>{t("Late payments")}</h3>
+            <p className="muted xs">{t("Days after a package ended. Nothing stops by itself: only you press Stop.")}</p>
+            <PriceRow title={t("Yellow flag from")} value={draft.late.yellow ?? ''} onChange={setLate('yellow')} unit={t("days late")} step="1" max="365" />
+            <PriceRow title={t("Orange flag from")} value={draft.late.orange ?? ''} onChange={setLate('orange')} unit={t("days late")} step="1" max="365" />
+            <PriceRow title={t("Red flag from")} value={draft.late.red ?? ''} onChange={setLate('red')} unit={t("days late")} step="1" max="365" />
+            <PriceRow title={t("Stop button from")} value={draft.late.stop ?? ''} onChange={setLate('stop')} unit={t("days late")} step="1" max="365" />
           </div>
         </div>
 
@@ -124,6 +207,13 @@ export function PricesPage() {
           <div className="card">
             <p className="eyebrow">{t("Stores pay")}</p>
             <h3>{t("Lavish services")}</h3>
+            {/* 1.48.0 (owner, 2026-12-21): on hold for now. */}
+            <Switch
+              checked={draft.servicesOnHold}
+              onChange={(servicesOnHold) => setDraft((d) => ({ ...d, servicesOnHold }))}
+              title={t("On hold")}
+              help={t("Stores can't ask for Lavish delivery or packing, and new orders are not charged for them.")}
+            />
             {SERVICE_INFO.map((s) => (
               <PriceRow
                 key={s.key}
@@ -163,7 +253,7 @@ export function PricesPage() {
               step="0.1"
               max="100"
             />
-            {(plans.length ? plans : [{ id: 'basic', name: 'Basic' }, { id: 'plus', name: 'Plus' }, { id: 'pro', name: 'Pro' }]).map((p) => (
+            {(plans.length ? plans : FALLBACK_PLANS).map((p) => (
               <PriceRow
                 key={p.id}
                 title={t("{0} package", { 0: planName(p) })}

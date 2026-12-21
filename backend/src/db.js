@@ -327,6 +327,7 @@ db.run = (sql) => db.exec(sql);
 
   ensureColumns();
   require('./lib/plans').migrateOldSwitches({ get, run, all });
+  require('./lib/plans').migrateTwoPlans({ get, run, all });
   fillArabicNames();
   ensureIndexes();
   seedIfNeeded();
