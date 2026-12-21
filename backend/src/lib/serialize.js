@@ -86,7 +86,14 @@ function serializeVendor(row, req, { full = false } = {}) {
     out.featureOverrides = access.overrides;
     out.maxProducts = access.maxProducts;
   }
+  // 1.55.0: payment ids never leave the server (the Subscriptions pages have
+  // their own answers), and a store's plan dates, card and own prices are for
+  // the admin and the store only, never for the public store list.
+  delete out.thawani_customer_id;
+  delete out.card_id;
   if (!full) {
+    ['plan_until', 'services', 'fee_overrides', 'fees_until', 'card_label', 'renew_months', 'cancel_at_end', 'cancelled_at']
+      .forEach((k) => delete out[k]);
     delete out.status_reason;
     delete out.commission_rate; // business terms: admin and the store only
     delete out.canDeleteReviews;

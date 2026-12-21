@@ -2,6 +2,9 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.55.0 — 2026-12-21
+Small safety fix found while checking 1.54.0 live. No app or dashboard change needed.
+- **The public store list no longer sends a store's private plan and card fields.** Since 1.53.0 `GET /vendors` and `GET /vendors/:id` also sent `thawani_customer_id`, `card_id`, `card_label`, `plan_until`, `services`, `fee_overrides`, `fees_until`, `renew_months`, `cancel_at_end`, `cancelled_at` to everyone. The two payment ids are now never sent; the others only to the admin and the store itself. The dashboards read these from the Subscriptions pages, so nothing changes there.
 ## 1.54.0 — 2026-12-21
 Safety review. Works with every app (app 2.46.0 adds one line of words). 1.51.0 is the loyalty rule, 1.52.0 tailoring and 1.53.0 store plan renewals. New column `order_problems.chat_cleared_at` and new table `uploads`, added automatically at start.
 - **Unpaid orders give their pieces back.** Before, an order held its stock until the customer pressed Cancel on the payment page; closing the app or the browser kept the pieces "sold" for ever. Now an order that never opened the payment page is released after 2 hours, and one that opened it after 24 hours, once Thawani says it was not paid (checked every 15 minutes). If such an order is paid later after all, the pieces are taken again.

@@ -233,3 +233,19 @@ test('uploads: a real photo is saved and remembered; a fake one and a too-big on
   const nobody = await fetch(`${base}/upload`, { method: 'POST' });
   assert.strictEqual(nobody.status, 401);
 });
+
+test('1.55.0: the public store list never shows a store\'s plan, card or payment ids', async () => {
+  db.run("UPDATE vendors SET thawani_customer_id = 'cus_secret', card_id = 'card_secret', card_label = 'Visa 4242', plan_until = '2027-01-01', services = '{\"delivery\":true}', fee_overrides = '{\"commission\":5}' WHERE id = 'v-a'");
+  const hidden = ['thawani_customer_id', 'card_id', 'card_label', 'plan_until', 'services', 'fee_overrides', 'fees_until', 'renew_months', 'cancel_at_end', 'cancelled_at'];
+  for (const token of [null, customer]) {
+    const list = await call('GET', '/vendors', token);
+    const one = await call('GET', '/vendors/v-a', token);
+    for (const v of [list.body.vendors.find((x) => x.id === 'v-a'), one.body.vendor]) {
+      hidden.forEach((k) => assert.ok(!(k in v), `${k} must not be public`));
+      assert.strictEqual(v.fulfillment.deliveredBy, 'lavish'); // still worked out from services
+    }
+  }
+  const own = await call('GET', '/vendors/v-a', vendor);
+  assert.strictEqual(own.body.vendor.card_label, 'Visa 4242');
+  assert.ok(!('thawani_customer_id' in own.body.vendor) && !('card_id' in own.body.vendor));
+});
