@@ -790,6 +790,36 @@ function ensureColumns() {
     "ALTER TABLE whatsapp_messages ADD COLUMN sent_at TEXT",
     "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_status ON whatsapp_messages(status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_broadcast ON whatsapp_messages(broadcast_id)",
+    // 1.45.0: Lavish Look's own running costs and the payments made for them.
+    `CREATE TABLE IF NOT EXISTS expenses (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      provider TEXT,
+      category TEXT NOT NULL DEFAULT 'other',
+      amount REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'OMR',
+      cycle TEXT NOT NULL DEFAULT 'monthly',
+      next_due TEXT,
+      auto_renew INTEGER DEFAULT 1,
+      link TEXT,
+      note TEXT,
+      active INTEGER DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    )`,
+    `CREATE TABLE IF NOT EXISTS expense_payments (
+      id TEXT PRIMARY KEY,
+      expense_id TEXT,
+      name TEXT NOT NULL,
+      category TEXT,
+      amount REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'OMR',
+      paid_on TEXT NOT NULL,
+      reference TEXT,
+      note TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_expense_payments_paid ON expense_payments(paid_on)",
   ];
   statements.forEach((sql) => {
     try {

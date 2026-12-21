@@ -1,11 +1,20 @@
 # Dashboard changelog
 
-## 1.44.0 (2026-12-21)
-Needs backend 1.44.0.
+## 1.46.0 (2026-12-21)
+Needs backend 1.46.0. Includes the Expenses page of 1.45.0.
 - **Messages → WhatsApp works** (owner, 2026-12-21). Once the Lavish Look number is connected on the server the tab says "WhatsApp is on". Pick **To customers** or **To stores**, and each message has its own **Send** switch. The words are the phone app words (change them in Phone app); the example shows the WhatsApp message as it arrives. "New products from a store the customer follows" is off until you switch it on.
 - **Send to many → "Also send on WhatsApp"** (tick box, off by default): shows how many numbers it reaches, the cost (about US$0.034 a message, Meta's advert price for Oman), and that at most the daily limit of people get it per day (the rest goes the next day). "Sent before" shows WhatsApp: sent, waiting, failed.
 - "Who gets what" shows the WhatsApp column, with the new customer invoice (PDF) and store complaints.
 - English and Arabic.
+## 1.45.0 (2026-12-21)
+Needs backend 1.45.0. (1.44.0 is kept for WhatsApp, PR #51.)
+- **New admin page Overview → Expenses** (owner, 2026-12-21). What Lavish Look pays to run: the server, WhatsApp, the domain, email, marketing, Claude, anything.
+  - Top: about how much it costs each month and each year (in OMR; dollars shown in OMR too), the next payment, and what was paid this year. A yellow line says what is due in the next 14 days, red when something is late.
+  - **Running costs:** each cost with its type, who it is paid to, the price and how often (every month, every 3 months, every 6 months, every year, every 2, 3 or 5 years for things paid for years at once like a domain, or one time), the next payment or renewal date with "In 3 days" / "2 days late", and whether it renews by itself. Buttons: **Paid**, open the billing page, edit, delete.
+  - **Add expense:** ready starts (DigitalOcean server, WhatsApp 360dialog, domain, Claude, Email Resend, Marketing) fill the name, company, type and billing link; you type the price and the date.
+  - **Paid:** date, amount, invoice number and a note. It moves the next payment date one cycle on (it shows the new date first); a one-time cost is marked done.
+  - **Payments & invoices:** every payment saved, with its invoice number, and Export CSV.
+- English and Arabic. Stores never see this page (it is not in the store dashboard at all).
 
 ## 1.42.0 (2026-12-21)
 Needs backend 1.42.0.

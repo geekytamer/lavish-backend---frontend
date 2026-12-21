@@ -2,8 +2,8 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.44.0 — 2026-12-21
-For dashboard 1.44.0. Built on 1.43.0. Brings in the WhatsApp work of PR #19 (was numbered 1.18.0; #17 is replaced too). Adds table `whatsapp_messages`, made automatically at start. No app change; every app version works.
+## 1.46.0 — 2026-12-21
+For dashboard 1.46.0. Built on 1.45.0 (Expenses); was prepared as 1.44.0. Brings in the WhatsApp work of PR #19 (was numbered 1.18.0; #17 is replaced too). Adds table `whatsapp_messages`, made automatically at start. No app change; every app version works.
 - **WhatsApp from the Lavish Look number** (owner, 2026-12-21: "the vendor … receives it immediately in his WhatsApp … from my number"). Everything is sent from the one number in the server `.env` (`WHATSAPP_PROVIDER=360dialog`, `WHATSAPP_TOKEN`), so it keeps working in the WhatsApp Business app on the phone (coexistence). Until the key is there nothing is sent and everything works as before.
 - **Stores:** every store notification also goes to the store's Phone (else Contact number) on WhatsApp: new order (after a gift's size/address is in), new problem/complaint and every chat message on it, Lavish's decision, delivery steps from the driver, payouts and package payments.
 - **Customers:** every app notification also goes to WhatsApp (order placed, being prepared, on its way, delivered, cancelled, delivery on the way / couldn't deliver, gift sent / chosen / address added, problem answers, refunds, chat messages), to the mobile on the account (else the mobile typed at checkout). Guests (no app account) get the order messages on the order's mobile. The gift receiver still gets the gift template (`lavish_gift`), never the buyer's messages. "New in" from followed stores is off on WhatsApp unless the admin turns it on.
@@ -15,6 +15,14 @@ For dashboard 1.44.0. Built on 1.43.0. Brings in the WhatsApp work of PR #19 (wa
 - **Dashboard switches:** `GET/PUT /admin/messages` send `whatsappReady` and, per message, `whatsappOn` and `waOffByDefault`; save `waOff: true` to stop a message on WhatsApp (`waOn: true` for "New in"). WhatsApp sends the phone app words inside the approved template `lavish_order_update` ({{1}} title, {{2}} text).
 - Each WhatsApp message is saved once in `whatsapp_messages` with `sent` / `failed` and Meta's reason. A failed send never stops an order.
 - Server must have: the 360dialog API key and the new templates approved (`lavish_order_update`, `lavish_order_invoice`, `lavish_store_order`, English + Arabic; words in `docs/WHATSAPP_GIFTS.md`).
+## 1.45.0 — 2026-12-21
+For dashboard 1.45.0. Built on 1.43.0 (1.44.0 is kept for WhatsApp, PR #51, not merged). Adds tables `expenses` and `expense_payments`, made automatically at start. No app change.
+- **Lavish Look's own expenses** (owner, 2026-12-21: "a page for expense, when I should pay, when it renews, what it costs, and add a new expense, e.g. marketing, Claude"). Admin only, under `/api/admin`:
+  - `GET /admin/expenses` → `{expenses, payments, summary, categories, cycles, currencies, usdToOmr}`. Each expense: `name, provider, category (server|domain|whatsapp|email|marketing|ai|apps|design|other), amount, currency (OMR|USD), amountOmr, perMonthOmr, cycle (monthly|quarterly|halfyearly|yearly|2years|3years|5years|once), nextDue (YYYY-MM-DD), daysLeft, autoRenew, link, note, active, lastPaidOn`. `summary`: `perMonthOmr`, `perYearOmr` (active costs only), `dueSoon` (14 days), `overdue`, `next`, `paidThisYearOmr`. Dollars count as 0.3845 OMR (the rial's fixed rate).
+  - `POST /admin/expenses`, `PATCH /admin/expenses/:id`, `DELETE /admin/expenses/:id` (its payments stay).
+  - `POST /admin/expenses/:id/paid` `{paidOn, amount, reference, note, moveDate}` saves a payment ("invoice") and moves `nextDue` one cycle on from the date it was due (the 31st becomes the month's last day). A one-time cost is finished (`active: false`).
+  - `DELETE /admin/expense-payments/:id`.
+  - Every answer returns the whole list again. Nothing is prefilled: the amounts are typed in the dashboard, so no prices or accounts are in this public repository.
 
 ## 1.43.0 — 2026-12-21
 For app 2.39.0. Built on 1.42.0. No new tables; no dashboard change (dashboard stays 1.42.0).
