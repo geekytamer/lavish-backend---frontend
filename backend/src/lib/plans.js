@@ -1,6 +1,6 @@
 // 1.32.0: store plans (subscriptions) and the features each store gets.
 //
-// The admin edits the plans (Basic, Plus, Pro) on the dashboard page "Plans".
+// The admin edits the plans (Basic and Pro since 1.48.0) on the dashboard page "Plans".
 // Each store has a plan (vendors.plan) and may have its own exceptions
 // (vendors.feature_overrides, JSON {feature: true|false}). A store with no
 // plan keeps everything it had before plans existed.
@@ -27,26 +27,22 @@ const FEATURES = [
 // Loyalty cards (1.36.0) are new, so a store without a plan does not have them.
 const NO_PLAN_FEATURES = Object.fromEntries(FEATURES.map((f) => [f, !['page_builder', 'delete_reviews', 'loyalty_cards'].includes(f)]));
 
+// 1.48.0 (owner, 2026-12-21): two plans instead of three.
+//   Basic: store page, orders, invoices, payouts, alerts (WhatsApp, email, app),
+//          reviews, followers and sales graphs.
+//   Pro:   everything in Basic + Home page designer, loyalty card, own discount codes.
+// No product limits. Deleting reviews stays an admin exception per store.
+const BASIC_FEATURES = {
+  promo_codes: false, page_builder: false, delete_reviews: false, analytics: true,
+  show_stock: true, old_price: true, customer_notes: true, follower_alerts: true, loyalty_cards: false,
+};
 const DEFAULT_PLANS = {
   defaultPlan: 'basic',
   plans: [
-    {
-      id: 'basic', name: 'Basic', nameAr: 'أساسي', maxProducts: 50,
-      features: {
-        promo_codes: false, page_builder: false, delete_reviews: false, analytics: true,
-        show_stock: true, old_price: true, customer_notes: true, follower_alerts: false, loyalty_cards: false,
-      },
-    },
-    {
-      id: 'plus', name: 'Plus', nameAr: 'بلس', maxProducts: 200,
-      features: {
-        promo_codes: true, page_builder: false, delete_reviews: false, analytics: true,
-        show_stock: true, old_price: true, customer_notes: true, follower_alerts: true, loyalty_cards: true,
-      },
-    },
+    { id: 'basic', name: 'Basic', nameAr: 'الأساسية', maxProducts: null, features: BASIC_FEATURES },
     {
       id: 'pro', name: 'Pro', nameAr: 'برو', maxProducts: null,
-      features: Object.fromEntries(FEATURES.map((f) => [f, true])),
+      features: { ...BASIC_FEATURES, promo_codes: true, page_builder: true, loyalty_cards: true },
     },
   ],
 };
@@ -74,7 +70,7 @@ function cleanFeatures(obj, fallback) {
   return Object.fromEntries(FEATURES.map((f) => [f, f in src ? !!src[f] : !!fallback[f]]));
 }
 
-/** The three plans as saved by the admin (defaults until saved). */
+/** The plans as saved by the admin (defaults until saved). */
 function loadPlans(db) {
   const saved = parse(getSetting(db, 'store_plans', null), null);
   const byId = Object.fromEntries(((saved && saved.plans) || []).map((p) => [p && p.id, p]));
@@ -218,6 +214,40 @@ function migrateOldSwitches(db) {
   setSetting(db, 'plans_migrated', '1');
 }
 
+/**
+ * 1.48.0, one time: three plans become two. Stores on Plus move to Pro (they
+ * keep discount codes and the loyalty card), the plans and their prices start
+ * from the owner's new defaults (Basic 10 OMR, Pro 20 OMR a month), and
+ * unpaid Plus requests are cancelled. The admin can change it all afterwards.
+ */
+function migrateTwoPlans(db) {
+  if (getSetting(db, 'plans_two_migrated', null) === '1') return;
+  const prices = require('./prices');
+  db.run("UPDATE vendors SET plan = 'pro' WHERE plan = 'plus'");
+  db.run("UPDATE store_payments SET status = 'cancelled' WHERE kind = 'plan' AND item = 'plus' AND status = 'pending'");
+  db.run("UPDATE store_payments SET item = 'pro' WHERE kind = 'plan' AND item = 'plus' AND status = 'paid'");
+  const saved = parse(getSetting(db, 'store_plans', null), null);
+  const defaultPlan = saved && saved.defaultPlan === '' ? '' : DEFAULT_PLANS.defaultPlan;
+  setSetting(db, 'store_plans', JSON.stringify({ plans: DEFAULT_PLANS.plans, defaultPlan }));
+  let savedPrices = {};
+  try {
+    savedPrices = JSON.parse(getSetting(db, 'prices', '{}')) || {};
+  } catch (e) {
+    savedPrices = {};
+  }
+  const commission = { ...(savedPrices.commission || {}) };
+  if (commission.pro == null && commission.plus != null) commission.pro = commission.plus;
+  delete commission.plus;
+  setSetting(db, 'prices', JSON.stringify({
+    ...savedPrices,
+    plans: { ...prices.DEFAULT_PRICES.plans },
+    commission,
+    offer: prices.DEFAULT_PRICES.offer,
+  }));
+  setSetting(db, 'plans_two_migrated', '1');
+  db.all('SELECT id FROM vendors').forEach((r) => syncVendor(db, r.id));
+}
+
 /** Per-request cache, so a product list looks each store up only once. */
 function requestAccess(req, vendorId) {
   const db = req?.app?.locals?.db;
@@ -248,6 +278,7 @@ module.exports = {
   syncVendor,
   pickPlanInput,
   migrateOldSwitches,
+  migrateTwoPlans,
   requestAccess,
   featureOffError,
 };

@@ -46,6 +46,7 @@ const adminGroups = [
   { id: 'overview', label: t("Overview"), icon: LayoutDashboard, items: [
     { to: '/', label: t("Home"), icon: LayoutDashboard, end: true },
     { to: '/statistics', label: t("Statistics"), icon: BarChart3 },
+    { to: '/income', label: t("Income"), icon: BadgeDollarSign },
     { to: '/expenses', label: t("Expenses"), icon: WalletCards },
   ] },
   { id: 'sales', label: t("Sales"), icon: Receipt, items: [
@@ -148,6 +149,7 @@ const vendorNav = [
 
 const titles = {
   '/statistics': t("Statistics"),
+  '/income': t("Income"),
   '/expenses': t("Expenses"),
   '/': t("Home"),
   '/subscriptions': t("Store subscriptions"),

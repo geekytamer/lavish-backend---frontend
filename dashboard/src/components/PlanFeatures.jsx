@@ -1,4 +1,4 @@
-// 1.32.0: store plans (Basic, Plus, Pro) and the features they give a store.
+// 1.32.0: store plans (Basic, Pro since 1.48.0) and the features they give a store.
 // Used by the admin's Plans page, the store editor (plan + this store's own
 // exceptions) and the store's own profile (read only).
 import { Check, Lock } from 'lucide-react';
