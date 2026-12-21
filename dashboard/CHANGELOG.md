@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.47.0 (2026-12-21)
+Needs backend 1.47.0.
+- Messages → WhatsApp: the example shows the new service-message words ("Notice about your Lavish Look account").
+
 ## 1.46.0 (2026-12-21)
 Needs backend 1.46.0. Includes the Expenses page of 1.45.0.
 - **Messages → WhatsApp works** (owner, 2026-12-21). Once the Lavish Look number is connected on the server the tab says "WhatsApp is on". Pick **To customers** or **To stores**, and each message has its own **Send** switch. The words are the phone app words (change them in Phone app); the example shows the WhatsApp message as it arrives. "New products from a store the customer follows" is off until you switch it on.

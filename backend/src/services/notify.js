@@ -108,7 +108,7 @@ function create(db, { audience, userId = null, vendorId = null, type, title, bod
 // Every message goes from the one Lavish Look WhatsApp number set up in the
 // server .env (WHATSAPP_PROVIDER / WHATSAPP_TOKEN). Business-started chats need
 // templates approved by Meta, so the phone app's title and text are sent inside
-// the template `lavish_order_update` ({{1}} title, {{2}} text), and the invoice
+// the template `lavish_account_notice` (`lavish_order_info` with the order ref) ({{1}} title, {{2}} text), and the invoice
 // inside `lavish_order_invoice` (PDF). See docs/WHATSAPP_GIFTS.md.
 
 // 1.44.0 (owner): customers learn on WhatsApp that problems are reported in the app.
@@ -220,7 +220,7 @@ async function whatsappToCustomer(db, order, { key, type, title, body, userId })
     key, orderId: order?.id || null, to, lang,
     template: withButton ? config.whatsappOrderStatusTemplate : config.whatsappOrderTemplate,
     send: () => (withButton
-      ? whatsapp.sendOrderStatus({ to, lang, title: title[lang] || title.en, body: words, orderId: order.id })
+      ? whatsapp.sendOrderStatus({ to, lang, ref: `#${shortId(order.id)}`, title: title[lang] || title.en, body: words, orderId: order.id })
       : whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: words })),
   });
 }
