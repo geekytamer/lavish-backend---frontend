@@ -156,7 +156,9 @@ function createApp() {
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.set('Cache-Control', 'no-store');
     if (!order) return res.status(404).send(renderGiftNotFound(lang));
-    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), { lang, chosen: req.query.chosen === '1' }));
+    res.send(renderGiftPage(giftRoutes.serializeGift(db, order, req), {
+      lang, chosen: req.query.chosen === '1', addressSaved: req.query.address === '1',
+    }));
   });
   // 1.33.0: the receiver picks size and colour on that page (plain form, no script needed).
   app.post('/gift/:token/choose', express.urlencoded({ extended: false, limit: '20kb' }), async (req, res, next) => {
@@ -178,6 +180,30 @@ function createApp() {
       }
       const back = `/gift/${encodeURIComponent(req.params.token)}?chosen=1${lang === 'ar' ? '&lang=ar' : ''}`;
       res.redirect(303, back);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // 1.38.0: the receiver types where to deliver the gift (plain form too).
+  app.post('/gift/:token/address', express.urlencoded({ extended: false, limit: '20kb' }), async (req, res, next) => {
+    try {
+      const lang = /^ar\b/i.test(String(req.query.lang || req.get('accept-language') || '')) ? 'ar' : undefined;
+      res.set('Content-Type', 'text/html; charset=utf-8');
+      res.set('Cache-Control', 'no-store');
+      if (!giftRoutes.chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).send('Too many requests');
+      const order = giftRoutes.findGift(db, req.params.token);
+      if (!order) return res.status(404).send(renderGiftNotFound(lang));
+      try {
+        await giftRoutes.saveGiftAddress(db, order, { address: req.body?.address, city: req.body?.city });
+      } catch (e) {
+        if (!(e instanceof giftRoutes.ChoiceError)) throw e;
+        const fresh = giftRoutes.findGift(db, req.params.token) || order;
+        return res.status(400).send(renderGiftPage(giftRoutes.serializeGift(db, fresh, req), {
+          lang, error: e.message, errorCode: e.code, typed: { address: req.body?.address, city: req.body?.city },
+        }));
+      }
+      res.redirect(303, `/gift/${encodeURIComponent(req.params.token)}?address=1${lang === 'ar' ? '&lang=ar' : ''}`);
     } catch (e) {
       next(e);
     }

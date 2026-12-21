@@ -3,11 +3,21 @@
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
 ## 1.39.0 — 2026-12-20
-For dashboard 1.39.0 and app 2.36.0. Built on 1.37.0 (main); 1.38.0 is kept free for work done at the same time. Adds table `problem_messages`, made automatically at start. Older apps keep working.
+For dashboard 1.39.0 and app 2.36.0. Built on 1.38.0. Adds table `problem_messages`, made automatically at start. Older apps keep working.
 - **Each problem is a chat** (owner, 2026-12-20: "the customer's messages on one side, the store's on the other"). `POST /problems/:id/messages` `{text, photos}` from the customer, the store or the admin (shown as Lavish). Text up to 1000 letters, up to 4 photos uploaded to `/upload` first, 60 messages an hour. The customer and the store can write while the problem is open; Lavish can always write.
 - Every problem now has `chat` (oldest first) and `canMessage`. `chat` holds the typed messages and the steps saved on the problem, so older problems read the same way: `{id, from: customer|store|lavish|system, kind, text, photos, at}` with `kind` `report` (+ `reason`, `wants`), `answer` (+ `action`, `amount`), `message`, `escalated`, `decision` (+ `outcome`, `amount`, `paidBy` for store and admin), `accepted`, `auto`, `closed_by_store`, `withdrawn`, `refund_sent` (+ `amount`, `reference` for store and admin).
 - What the customer writes when asking Lavish to help is now a chat message (it was added to the report text before).
 - Notifications (words editable in Messages): new `problem_message` (customer phone, when the store or Lavish writes) and `store_problem_message` (store bell, when the customer or Lavish writes). Admins get "New message" while Lavish is deciding.
+
+## 1.38.0 — 2026-12-20
+For dashboard 1.38.0 and app 2.34.0 / 2.35.0. Adds columns `orders.gift_recipient_address`, `orders.gift_address_at`, `orders.gift_anonymous`, made automatically at start. Older apps keep working.
+- **The gift's receiver types the delivery address** (owner, app 2.34.0). `GET /content/home` sends `giftAddressByRecipient: true`. `POST /orders` with `gift.recipientAddress: true` saves no buyer address (only when some store in the order delivers; all-pickup gifts need none). `order.gift` returns `recipientAddress`, `waitingForAddress`, `addressAt`, `anonymous`. `GET /gifts/:token` returns `needsAddress` (never the address itself: the buyer has this link too).
+- `POST /gifts/:token/address` `{address, city, latitude?, longitude?}` saves it once (error codes `GIFT_ADDRESS_ADDRESS`, `GIFT_ADDRESS_DONE`) and returns `{gift}`. The gift web page `/gift/<code>` has the same form (no app needed). The map spot goes to the driver's page like a buyer's pin.
+- **Stores wait** until the address is there (and the size, when the receiver picks it): no "New order" until then, and a store can't move the order (`GIFT_WAITING_FOR_ADDRESS`). The buyer gets "<name> added the address 🎁".
+- **Send anonymously:** `gift.anonymous: true` saves no sender name (not even the account's name); the receiver sees "From someone who thinks of you".
+- **No fast delivery** (owner, 2026-12-20): an old app's `shippingOption: "express"` is charged as normal delivery (OMR 1.500). Stores have Delivery (their own price) and Pickup only.
+- **No delivery times anywhere:** `fulfillment.deliveryEta` is always null. New `fulfillment.deliveredBy`: `store` (the store delivers itself) or `lavish` (Lavish's delivery service is on for that store).
+- Store order lists carry `delivery_lat` / `delivery_lng` for a map link.
 
 ## 1.37.0 — 2026-12-20
 For dashboard 1.37.0 and app 2.33.0. Built on 1.35.0 (PR #41); 1.36.0 is kept free for the loyalty cards built at the same time. Adds table `order_problems` and columns `order_items.refund_amount`, `payouts.refunds`, made automatically at start. Older apps keep working.

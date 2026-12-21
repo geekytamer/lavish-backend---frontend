@@ -33,6 +33,13 @@ const TEXT = {
     code: 'Delivery code: give it to the driver at the door',
     liveMap: 'See the driver on the map',
     receivedBy: (n) => `Received by ${n}`,
+    addressTitle: 'Where should we deliver it?',
+    addressHint: 'Write your address so the store can bring your gift. Only the store and its driver see it.',
+    addressLabel: 'Address (area, street, house or building)',
+    cityLabel: 'City',
+    addressConfirm: 'Save my address',
+    addressSaved: 'Thank you! Your address is saved and the store is preparing your gift.',
+    waitingAddress: 'Waiting for your address',
   },
   ar: {
     dir: 'rtl',
@@ -57,11 +64,23 @@ const TEXT = {
     confirm: 'تأكيد اختياري',
     chosen: 'شكراً! المتجر يجهّز هديتك الآن.',
     waiting: 'بانتظار اختيارك',
-    errors: { missing: 'يرجى اختيار المقاس واللون لكل قطعة.', sold_out: 'هذا المقاس نفد، يرجى اختيار مقاس آخر.', done: 'تم اختيار هذه الهدية من قبل.' },
+    errors: {
+      missing: 'يرجى اختيار المقاس واللون لكل قطعة.',
+      sold_out: 'هذا المقاس نفد، يرجى اختيار مقاس آخر.',
+      done: 'تم اختيار هذه الهدية من قبل.',
+      address: 'يرجى كتابة العنوان والمدينة.',
+    },
     driver: 'السائق',
     code: 'رمز التسليم: أعطه للسائق عند الباب',
     liveMap: 'شوف السائق على الخريطة',
     receivedBy: (n) => `استلمها ${n}`,
+    addressTitle: 'وين نوصّل هديتك؟',
+    addressHint: 'اكتب عنوانك عشان يوصلك المتجر هديتك. العنوان يشوفه المتجر والسائق فقط.',
+    addressLabel: 'العنوان (المنطقة، الشارع، المنزل أو المبنى)',
+    cityLabel: 'المدينة',
+    addressConfirm: 'حفظ عنواني',
+    addressSaved: 'شكراً! تم حفظ عنوانك والمتجر يجهّز هديتك.',
+    waitingAddress: 'بانتظار عنوانك',
   },
 };
 
@@ -111,6 +130,11 @@ const STYLE = `
   .del small { color:var(--muted); display:block; margin-top:4px; }
   .code { font-size:26px; font-weight:700; letter-spacing:6px; direction:ltr; display:inline-block; margin-top:6px; }
   .del a { color:var(--ink); font-weight:600; }
+  .field { display:block; margin-top:10px; }
+  .field span { display:block; font-size:12px; color:var(--muted); font-weight:700; margin-bottom:4px; }
+  .field input, .field textarea { width:100%; font:inherit; padding:12px; border:1px solid var(--line); border-radius:4px; background:#fff; color:var(--ink); }
+  .field textarea { min-height:84px; resize:vertical; }
+  .field input:focus, .field textarea:focus { outline:2px solid var(--gold); outline-offset:1px; }
   footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; letter-spacing:.04em; }
 `;
 
@@ -144,7 +168,9 @@ function choiceFields(i, t) {
   return `<div class="pick">${sizes}${colors}</div>`;
 }
 
-function renderGiftPage(gift, { lang, chosen = false, error = null, errorCode = null } = {}) {
+function renderGiftPage(gift, {
+  lang, chosen = false, addressSaved = false, error = null, errorCode = null, typed = null,
+} = {}) {
   const l = (lang || gift.lang) === 'ar' ? 'ar' : 'en';
   const t = TEXT[l];
   const deepLink = `lavish://gift/${encodeURIComponent(gift.token)}`;
@@ -181,12 +207,24 @@ function renderGiftPage(gift, { lang, chosen = false, error = null, errorCode = 
       <p>${h(gift.senderName ? t.from(gift.senderName) : t.fromSomeone)}</p>
     </section>
     ${gift.message ? `<section class="card"><div class="note" dir="auto">${h(gift.message)}</div></section>` : ''}
-    ${chosen && !gift.needsChoice ? `<div class="alert" role="status">${h(t.chosen)}</div>` : ''}
+    ${chosen && !gift.needsChoice && !gift.needsAddress ? `<div class="alert" role="status">${h(t.chosen)}</div>` : ''}
+    ${addressSaved && !gift.needsAddress ? `<div class="alert" role="status">${h(t.addressSaved)}</div>` : ''}
     ${error ? `<div class="alert err" role="alert">${h(t.errors[errorCode] || error)}</div>` : ''}
     <section class="card">
       <div class="label">${h(t.status)}</div>
-      ${gift.needsChoice ? `<span class="status">${h(t.waiting)}</span>` : (deliveries || `<span class="status">${h(l === 'ar' ? gift.statusLabelAr : gift.statusLabel)}</span>`)}
+      ${gift.needsChoice ? `<span class="status">${h(t.waiting)}</span>`
+    : gift.needsAddress ? `<span class="status">${h(t.waitingAddress)}</span>`
+      : (deliveries || `<span class="status">${h(l === 'ar' ? gift.statusLabelAr : gift.statusLabel)}</span>`)}
     </section>
+    ${gift.needsAddress && !gift.needsChoice ? `<form method="post" action="/gift/${h(encodeURIComponent(gift.token))}/address${l === 'ar' ? '?lang=ar' : ''}">
+    <section class="card">
+      <div class="label">${h(t.addressTitle)}</div>
+      <p class="hint">${h(t.addressHint)}</p>
+      <label class="field"><span>${h(t.addressLabel)}</span><textarea name="address" required minlength="5" maxlength="300" autocomplete="street-address" dir="auto">${h(typed?.address || '')}</textarea></label>
+      <label class="field"><span>${h(t.cityLabel)}</span><input name="city" required maxlength="60" autocomplete="address-level2" dir="auto" value="${h(typed?.city || '')}" /></label>
+    </section>
+    <button type="submit" class="btn primary">${h(t.addressConfirm)}</button>
+    </form>` : ''}
     ${gift.needsChoice ? `<form method="post" action="/gift/${h(encodeURIComponent(gift.token))}/choose${l === 'ar' ? '?lang=ar' : ''}">
     <section class="card">
       <div class="label">${h(t.chooseTitle)}</div>

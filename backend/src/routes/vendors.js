@@ -345,7 +345,7 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
     `SELECT oi.*,
             o.customer_email, o.customer_phone, o.shipping_address, o.created_at,
             o.status as order_status, o.payment_status, o.total as order_total,
-            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices, o.gift_recipient_chooses, o.gift_chosen_at,
+            o.fulfillment AS order_fulfillment, o.is_gift, o.gift_recipient_name, o.gift_recipient_phone, o.gift_sender_name, o.gift_message, o.gift_hide_prices, o.gift_recipient_chooses, o.gift_chosen_at, o.gift_recipient_address, o.gift_address_at, o.gift_anonymous, o.delivery_lat, o.delivery_lng,
             p.name as product_name, p.sku as product_sku, p.description as product_description, p.image_url as product_image_url
        FROM order_items oi
        JOIN orders o ON oi.order_id = o.id
@@ -366,6 +366,9 @@ router.get('/:id/orders', requireAuth(['admin', 'vendor']), requireOwner, v.hand
         customer_email: row.customer_email,
         customer_phone: row.customer_phone,
         shipping_address: row.shipping_address,
+        // 1.38.0: the spot on the map (buyer's or the gift receiver's).
+        delivery_lat: row.delivery_lat ?? null,
+        delivery_lng: row.delivery_lng ?? null,
         // Gift: deliver to the recipient, add the card message, no prices in the box.
         gift: giftOf(row, { withToken: false }),
         // This store's part only: pickup or delivery, its delivery fee and tax.

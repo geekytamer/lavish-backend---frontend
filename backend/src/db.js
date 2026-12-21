@@ -757,6 +757,11 @@ function ensureColumns() {
       created_at TEXT NOT NULL
     )`,
     "CREATE INDEX IF NOT EXISTS idx_problem_messages_problem ON problem_messages(problem_id, created_at)",
+    // 1.38.0 (app 2.34.0): the gift's receiver types the delivery address;
+    // "Send anonymously" keeps the sender's name off the gift.
+    "ALTER TABLE orders ADD COLUMN gift_recipient_address INTEGER DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN gift_address_at TEXT",
+    "ALTER TABLE orders ADD COLUMN gift_anonymous INTEGER DEFAULT 0",
   ];
   statements.forEach((sql) => {
     try {

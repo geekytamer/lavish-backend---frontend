@@ -237,7 +237,7 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
           <div className="form-section-title"><Truck size={15} /> {t("Delivery & pickup")}</div>
           <p className="field-hint">{t("Customers choose delivery or pickup for your items at checkout. The delivery fee is added to their total and paid to you with your sales.")}</p>
           <div className="form two">
-            <Switch checked={form.offersDelivery} onChange={(offersDelivery) => set({ offersDelivery })} title={t("Delivery")} help={t("You deliver to the customer's address.")} />
+            <Switch checked={form.offersDelivery} onChange={(offersDelivery) => set({ offersDelivery })} title={t("Delivery")} help={t("You deliver to the customer's address yourself, for the price you set below.")} />
             <Switch checked={form.offersPickup} onChange={(offersPickup) => set({ offersPickup })} title={t("Pickup")} help={t("The customer collects from your store.")} />
           </div>
           {shown.fulfillment ? <span className="field-error">{shown.fulfillment}</span> : null}
@@ -254,9 +254,6 @@ export function StoreEditor({ open, form, setForm, pending, setPending, onClose,
                   <span className="input-addon">{t("OMR")}</span>
                   <input className="input" type="number" inputMode="decimal" min="0" step="0.001" value={form.freeDeliveryOver} placeholder="—" onChange={(e) => set({ freeDeliveryOver: e.target.value })} />
                 </div>
-              </Field>
-              <Field label={t("Delivery time")} hint={t("e.g. 1–2 days")}>
-                <input className="input" value={form.deliveryEta} maxLength={60} onChange={(e) => set({ deliveryEta: e.target.value })} />
               </Field>
             </div>
           ) : null}

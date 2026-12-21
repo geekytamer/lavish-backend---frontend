@@ -85,7 +85,7 @@ test('store settings: pickup/delivery by the store, tax by the admin only', asyn
   });
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(r.body.vendor.fulfillment, {
-    delivery: true, pickup: true, deliveryFee: 2, freeDeliveryOver: 50, deliveryEta: '1-2 days', pickupAddress: 'Al Khuwair', pickupHours: '10am-10pm',
+    delivery: true, pickup: true, deliveryFee: 2, freeDeliveryOver: 50, deliveryEta: null, deliveredBy: 'store', pickupAddress: 'Al Khuwair', pickupHours: '10am-10pm',
   });
   assert.strictEqual(r.body.vendor.taxEnabled, false, 'a store cannot turn tax on');
   const none = await call('PATCH', '/api/vendors/v-a', { token: tokens.vendorA, body: { fulfillment: { pickup: false, delivery: false } } });
