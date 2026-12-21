@@ -448,12 +448,13 @@ export function MessagesPage() {
                             </div>
                           );
                         }
-                        // The approved template `lavish_order_update` around the phone app words.
+                        // The approved template `lavish_account_notice` around the phone app words
+                        // (customer messages about an order use `lavish_order_info`, with the order number).
                         const title = fill(final(`title${L}`), lang);
                         const body = fill(final(`body${L}`), lang);
                         const text = lang === 'ar'
-                          ? `تحديث من لافيش لوك: *${title}*\n\n${body}\n\nافتح لافيش لوك للتفاصيل.`
-                          : `Lavish Look update: *${title}*\n\n${body}\n\nOpen Lavish Look for details.`;
+                          ? `إشعار بخصوص حسابك في لافيش لوك: *${title}*\n\n${body}\n\nافتح تطبيق لافيش لوك لمعرفة التفاصيل.`
+                          : `Notice about your Lavish Look account: *${title}*\n\n${body}\n\nOpen the Lavish Look app for the details.`;
                         return <div key={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="xs" style={{ background: '#e7f8ec', padding: 10, borderRadius: 10, whiteSpace: 'pre-line' }}>{text}</div>;
                       })}
                     </div>

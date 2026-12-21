@@ -53,17 +53,19 @@ after(() => {
 test('a paid guest order gets the "Order placed" message on WhatsApp, once', async () => {
   await notify.orderPaid(db, 'order-guest-1');
   await notify.orderPaid(db, 'order-guest-1'); // payment reported twice
-  const mine = sent.filter((m) => m.body.to === '96891234567' && m.body.template.name === 'lavish_order_status');
+  const mine = sent.filter((m) => m.body.to === '96891234567' && m.body.template.name === 'lavish_order_info');
   assert.strictEqual(mine.length, 1);
   const msg = mine[0];
   assert.match(msg.url, /\/1234567890\/messages$/);
   assert.strictEqual(msg.auth, 'Bearer test-token');
-  assert.strictEqual(msg.body.template.name, 'lavish_order_status');
+  assert.strictEqual(msg.body.template.name, 'lavish_order_info');
   // 1.44.0: "See my order" button: /open/order/<id> opens the app on the order.
   const button = msg.body.template.components.find((c) => c.type === 'button');
   assert.deepStrictEqual(button.parameters, [{ type: 'text', text: 'order-guest-1' }]);
   assert.strictEqual(msg.body.template.language.code, 'en');
-  const [title, body] = msg.body.template.components[0].parameters.map((p) => p.text);
+  // 1.47.0: {{1}} the order number, {{2}} status, {{3}} text (Utility template).
+  const [ref, title, body] = msg.body.template.components[0].parameters.map((p) => p.text);
+  assert.strictEqual(ref, '#ORDER-GU');
   assert.strictEqual(title, 'Order placed');
   assert.match(body, /Your order #ORDER-GU/);
   assert.match(body, /Report it in the Lavish Look app/); // 1.44.0: complaints go through the app
@@ -77,10 +79,10 @@ test('order steps follow the app language of the customer (Arabic) and each step
   await notify.orderStepChanged(db, { order, vendorId: 'v-a', status: 'shipped' });
   await notify.orderStepChanged(db, { order, vendorId: 'v-a', status: 'delivered' });
   await new Promise((r) => setTimeout(r, 20));
-  const mine = sent.filter((m) => m.body.to === '96891112222' && m.body.template.name === 'lavish_order_status');
+  const mine = sent.filter((m) => m.body.to === '96891112222' && m.body.template.name === 'lavish_order_info');
   assert.strictEqual(mine.length, 2);
   assert.strictEqual(mine[0].body.template.language.code, 'ar');
-  assert.strictEqual(mine[0].body.template.components[0].parameters[0].text, 'طلبك في الطريق إليك');
+  assert.strictEqual(mine[0].body.template.components[0].parameters[1].text, 'طلبك في الطريق إليك');
   // The app inbox got the same words.
   const inbox = db.all("SELECT title_ar FROM notifications WHERE user_id = 'u-ar' ORDER BY created_at");
   assert.ok(inbox.some((n) => n.title_ar === 'طلبك في الطريق إليك'));

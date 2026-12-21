@@ -4,7 +4,7 @@
 // sent and everything else works (the app still lets the buyer share the gift link).
 //
 // WhatsApp only lets a business start a chat with an approved *template*. The
-// gift template (WHATSAPP_GIFT_TEMPLATE, default "lavish_gift") must exist in
+// gift template (WHATSAPP_GIFT_TEMPLATE, default "lavish_gift_notice") must exist in
 // English (en) and Arabic (ar) with this shape — see docs/WHATSAPP_GIFTS.md:
 //   body   {{1}} recipient name, {{2}} sender name, {{3}} sender's message
 //   button URL  https://<site>/gift/{{1}}   (the gift's token)   [WHATSAPP_GIFT_LINK=button, default]
@@ -120,13 +120,16 @@ async function send(payload, what) {
 const sendGift = (gift) => send(giftTemplatePayload(gift), 'gift');
 
 /**
- * Customer order message with a button (1.44.0): same body as the update
- * template ({{1}} title, {{2}} text) and a URL button
- * https://api.lavishlook.app/open/order/{{1}} that opens the app on the order.
+ * Customer order message with a button (1.47.0, template `lavish_order_info`,
+ * Utility): body {{1}} order ref ("#A1B2C3D4"), {{2}} status title, {{3}} text,
+ * and a URL button https://api.lavishlook.app/open/order/{{1}} that opens the
+ * app on the order. The order ref keeps it a service message (not an advert).
  */
-function orderStatusPayload({ to, lang, title, body, orderId }) {
+function orderStatusPayload({ to, lang, ref, title, body, orderId }) {
+  const ar = lang === 'ar';
   const p = orderUpdatePayload({ to, lang, title, body });
   p.template.name = config.whatsappOrderStatusTemplate;
+  p.template.components[0].parameters.unshift(param(ref, ar ? 'طلبك' : 'your order', 30));
   p.template.components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(orderId) }] });
   return p;
 }

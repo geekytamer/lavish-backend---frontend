@@ -5,6 +5,75 @@ Every message goes from **one number: the Lavish Look WhatsApp number**
 has the WhatsApp key (section 3). The admin can switch any message off in the
 dashboard page **Messages → WhatsApp**.
 
+## Template names since 1.47.0 (all **Utility**, English `en` + Arabic `ar`)
+
+Meta moved the first versions (`lavish_order_update`, `lavish_order_status`,
+`lavish_gift`) to Marketing because their words were too general. The owner
+(2026-12-21) wants service messages only, so 1.47.0 uses new names and words
+that name the order. The old names still work through the `.env` overrides.
+
+| Template | Used for | Body |
+|---|---|---|
+| `lavish_order_info` | every customer message about an order | {{1}} order number "#A1B2C3D4", {{2}} status, {{3}} text; button "See my order" → `https://api.lavishlook.app/open/order/{{1}}` |
+| `lavish_account_notice` | store messages, customer messages with no order | {{1}} title, {{2}} text |
+| `lavish_gift_notice` | the person receiving a gift | {{1}} their name, {{2}} sender, {{3}} message; button "See my gift" → `https://api.lavishlook.app/gift/{{1}}` |
+| `lavish_order_invoice` | buyer's invoice PDF (unchanged) | |
+| `lavish_store_order` | store's new order PDF (unchanged) | |
+
+English words:
+
+```
+lavish_order_info:
+Update on your Lavish Look order *{{1}}*
+
+Status: *{{2}}*
+{{3}}
+
+Tap below to see your order details.
+
+lavish_account_notice:
+Notice about your Lavish Look account: *{{1}}*
+
+{{2}}
+
+Open the Lavish Look app for the details.
+
+lavish_gift_notice:
+Hello {{1}}, {{2}} placed a gift order for you on Lavish Look.
+
+Message from the sender: {{3}}
+
+Tap below to view your gift order.
+```
+
+Arabic words:
+
+```
+lavish_order_info:
+تحديث على طلبك من لافيش لوك *{{1}}*
+
+الحالة: *{{2}}*
+{{3}}
+
+اضغط بالأسفل لمشاهدة تفاصيل طلبك.
+
+lavish_account_notice:
+إشعار بخصوص حسابك في لافيش لوك: *{{1}}*
+
+{{2}}
+
+افتح تطبيق لافيش لوك لمعرفة التفاصيل.
+
+lavish_gift_notice:
+مرحباً {{1}}، قام {{2}} بطلب هدية لك عبر لافيش لوك.
+
+رسالة من المرسل: {{3}}
+
+اضغط بالأسفل لمشاهدة طلب هديتك.
+```
+
+Sections 2, 2a and 2b below describe the first (1.44.0) versions.
+
 Kinds of WhatsApp messages:
 
 1. **Gifts** (1.10.0): the person receiving a gift is told (template `lavish_gift`).

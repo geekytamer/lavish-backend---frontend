@@ -165,7 +165,7 @@ test('WhatsApp template: clean values, gift code on the button', () => {
     to: '+96891234567', lang: 'en', recipientName: 'Sara', senderName: '', message: 'line 1\n\nline   2', token: 'abc', link: 'x',
   });
   assert.strictEqual(payload.to, '96891234567');
-  assert.strictEqual(payload.template.name, 'lavish_gift');
+  assert.strictEqual(payload.template.name, 'lavish_gift_notice');
   const [body, button] = payload.template.components;
   assert.deepStrictEqual(body.parameters.map((p) => p.text), ['Sara', 'someone special', 'line 1 line 2']);
   assert.strictEqual(button.parameters[0].text, 'abc');

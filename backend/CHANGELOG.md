@@ -2,6 +2,11 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.47.0 — 2026-12-21
+For dashboard 1.47.0. No app change.
+- **WhatsApp messages are service messages, not adverts** (owner, 2026-12-21: "I don't need this for marketing"). Meta had classed the first templates as Marketing (more expensive, and people can mute them). New Utility templates with clearer words: `lavish_order_info` (customer messages about an order: order number, status, text, "See my order" button), `lavish_account_notice` (store messages and customer messages without an order), `lavish_gift_notice` (gift receiver). Words in `docs/WHATSAPP_GIFTS.md`. The old names still work by setting `WHATSAPP_ORDER_STATUS_TEMPLATE`, `WHATSAPP_ORDER_TEMPLATE`, `WHATSAPP_GIFT_TEMPLATE`.
+- Server must have: the three new templates approved by Meta.
+
 ## 1.46.0 — 2026-12-21
 For dashboard 1.46.0. Built on 1.45.0 (Expenses); was prepared as 1.44.0. Brings in the WhatsApp work of PR #19 (was numbered 1.18.0; #17 is replaced too). Adds table `whatsapp_messages`, made automatically at start. No app change; every app version works.
 - **WhatsApp from the Lavish Look number** (owner, 2026-12-21: "the vendor … receives it immediately in his WhatsApp … from my number"). Everything is sent from the one number in the server `.env` (`WHATSAPP_PROVIDER=360dialog`, `WHATSAPP_TOKEN`), so it keeps working in the WhatsApp Business app on the phone (coexistence). Until the key is there nothing is sent and everything works as before.

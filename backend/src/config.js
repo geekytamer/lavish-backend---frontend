@@ -45,7 +45,7 @@ const config = {
   // "meta" (default) or "360dialog" (partner, keeps the number in the phone app too).
   whatsappProvider: (process.env.WHATSAPP_PROVIDER || "meta").toLowerCase(),
   whatsapp360Url: (process.env.WHATSAPP_360_URL || "https://waba-v2.360dialog.io").replace(/\/+$/, ""),
-  whatsappGiftTemplate: process.env.WHATSAPP_GIFT_TEMPLATE || "lavish_gift",
+  whatsappGiftTemplate: process.env.WHATSAPP_GIFT_TEMPLATE || "lavish_gift_notice",
   whatsappLangEn: process.env.WHATSAPP_GIFT_LANG_EN || "en",
   whatsappLangAr: process.env.WHATSAPP_GIFT_LANG_AR || "ar",
   // "button" (link button with the gift code) or "body" (link as {{4}} in the text).
@@ -62,14 +62,14 @@ const config = {
   // Store alerts (1.18.0): every store notification also goes to the store's phone.
   whatsappVendorAlerts: (process.env.WHATSAPP_VENDOR_ALERTS || "on").toLowerCase() !== "off",
   whatsappVendorLang: (process.env.WHATSAPP_VENDOR_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
-  whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_order_update",
+  whatsappOrderTemplate: process.env.WHATSAPP_ORDER_TEMPLATE || "lavish_account_notice",
   // 1.44.0: the customer's invoice PDF on WhatsApp once an order is paid.
   whatsappInvoices: (process.env.WHATSAPP_INVOICES || "on").toLowerCase() !== "off",
   whatsappInvoiceTemplate: process.env.WHATSAPP_INVOICE_TEMPLATE || "lavish_order_invoice",
   // 1.44.0: a store's new order: its own PDF + the customer's name and mobile.
   whatsappStoreOrderTemplate: process.env.WHATSAPP_STORE_ORDER_TEMPLATE || "lavish_store_order",
   // 1.44.0: customer order messages with a "See my order" button (opens the app on the order).
-  whatsappOrderStatusTemplate: process.env.WHATSAPP_ORDER_STATUS_TEMPLATE || "lavish_order_status",
+  whatsappOrderStatusTemplate: process.env.WHATSAPP_ORDER_STATUS_TEMPLATE || "lavish_order_info",
   // 1.44.0: admin "Send to many" on WhatsApp (a Marketing template).
   whatsappAnnouncementTemplate: process.env.WHATSAPP_ANNOUNCEMENT_TEMPLATE || "lavish_announcement",
   // Meta lets a number start chats with this many different people a day
