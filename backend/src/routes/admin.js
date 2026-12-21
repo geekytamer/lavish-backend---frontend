@@ -7,6 +7,7 @@ const v = require('../lib/validate');
 const messageTexts = require('../lib/messageTexts');
 const plans = require('../lib/plans');
 const prices = require('../lib/prices');
+const expenses = require('../lib/expenses');
 
 const router = express.Router();
 
@@ -59,6 +60,41 @@ router.get('/plans', v.handle(async (req, res) => {
 router.put('/plans', v.handle(async (req, res) => {
   const db = req.app.locals.db;
   res.json(plansWithCounts(db, plans.savePlans(db, req.body || {})));
+}));
+
+// 1.45.0: Lavish Look's own running costs (Expenses page) and their payments.
+router.get('/expenses', v.handle(async (req, res) => {
+  res.json(expenses.overview(req.app.locals.db));
+}));
+
+router.post('/expenses', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  expenses.create(db, req.body || {});
+  res.status(201).json(expenses.overview(db));
+}));
+
+router.patch('/expenses/:id', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  expenses.update(db, req.params.id, req.body || {});
+  res.json(expenses.overview(db));
+}));
+
+router.delete('/expenses/:id', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  expenses.remove(db, req.params.id);
+  res.json(expenses.overview(db));
+}));
+
+router.post('/expenses/:id/paid', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  expenses.markPaid(db, req.params.id, req.body || {});
+  res.json(expenses.overview(db));
+}));
+
+router.delete('/expense-payments/:id', v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  expenses.removePayment(db, req.params.id);
+  res.json(expenses.overview(db));
 }));
 
 router.get('/settings', v.handle(async (req, res) => {

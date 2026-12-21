@@ -1,5 +1,15 @@
 # Dashboard changelog
 
+## 1.45.0 (2026-12-21)
+Needs backend 1.45.0. (1.44.0 is kept for WhatsApp, PR #51.)
+- **New admin page Overview → Expenses** (owner, 2026-12-21). What Lavish Look pays to run: the server, WhatsApp, the domain, email, marketing, Claude, anything.
+  - Top: about how much it costs each month and each year (in OMR; dollars shown in OMR too), the next payment, and what was paid this year. A yellow line says what is due in the next 14 days, red when something is late.
+  - **Running costs:** each cost with its type, who it is paid to, the price and how often (every month, every 3 months, every year or one time), the next payment or renewal date with "In 3 days" / "2 days late", and whether it renews by itself. Buttons: **Paid**, open the billing page, edit, delete.
+  - **Add expense:** ready starts (DigitalOcean server, WhatsApp 360dialog, domain, Claude, Email Resend, Marketing) fill the name, company, type and billing link; you type the price and the date.
+  - **Paid:** date, amount, invoice number and a note. It moves the next payment date one cycle on (it shows the new date first); a one-time cost is marked done.
+  - **Payments & invoices:** every payment saved, with its invoice number, and Export CSV.
+- English and Arabic. Stores never see this page (it is not in the store dashboard at all).
+
 ## 1.42.0 (2026-12-21)
 Needs backend 1.42.0.
 - **The admin menu is in sections** (owner, 2026-12-21). The menu shows 5 sections: Overview, Sales, Stores, App, People, each with its icon and how many pages it has. Tap a section to open its pages under it; tap it again to close. One section is open at a time, and the section of the page you are on opens by itself. The store dashboard menu is unchanged.

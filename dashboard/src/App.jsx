@@ -29,6 +29,8 @@ const MessagesPage = adminPage(() => import('./pages/MessagesPage.jsx'), 'Messag
 const PoliciesPage = adminPage(() => import('./pages/PoliciesPage.jsx'), 'PoliciesPage');
 // 1.32.0: stores make their own discount codes too.
 const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
+// 1.45.0: Lavish Look's own running costs (admin only).
+const ExpensesPage = adminPage(() => import('./pages/ExpensesPage.jsx'), 'ExpensesPage');
 const PlansPage = adminPage(() => import('./pages/PlansPage.jsx'), 'PlansPage');
 // 1.35.0: store subscriptions (admin), all prices (admin), and the store's own page.
 const SubscriptionsPage = adminPage(() => import('./pages/SubscriptionsPage.jsx'), 'SubscriptionsPage');
@@ -89,6 +91,7 @@ export default function App() {
               {WITH_ADMIN && portal === 'admin' ? (
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="/statistics" element={<StatisticsPage />} />
+                <Route path="/expenses" element={<ExpensesPage />} />
                 <Route path="/vendors" element={<VendorsPage />} />
                 <Route path="/vendors/:id" element={<VendorProfilePage />} />
                 <Route path="/vendors/:id/store-page" element={<StorePagePage />} />
