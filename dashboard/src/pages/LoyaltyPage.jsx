@@ -30,6 +30,11 @@ function Stamps({ have, of }) {
 /** "Buy 5 times, get 50% off order 6". */
 const ruleText = (orders, percent) => t("Buy {0} times, get {1}% off order {2}", { 0: orders, 1: percent, 2: orders + 1 });
 
+/** 1.51.0: "Buy 5 times (each over 10 OMR), get 15% off order 6". */
+const lavishRuleText = (orders, percent, minOrder) => (minOrder > 0
+  ? t("Buy {0} times (each over {3} OMR), get {1}% off order {2}", { 0: orders, 1: percent, 2: orders + 1, 3: minOrder })
+  : ruleText(orders, percent));
+
 function NumberField({ label, value, onChange, addon, max, step = '1' }) {
   return (
     <label className="label" style={{ flex: 1, minWidth: 160 }}>
@@ -213,7 +218,7 @@ export function AdminLoyaltyPage() {
   if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   const { settings, lavishStats, stores } = query.data;
   const s = draft || {
-    lavish: { ...settings.lavish, maxDiscount: settings.lavish.maxDiscount ?? '' },
+    lavish: { ...settings.lavish, maxDiscount: settings.lavish.maxDiscount ?? '', minOrder: settings.lavish.minOrder ?? '' },
     store: { ...settings.store },
   };
   const setL = (patch) => setDraft({ ...s, lavish: { ...s.lavish, ...patch } });
@@ -224,6 +229,7 @@ export function AdminLoyaltyPage() {
       orders: Number(s.lavish.orders),
       percent: Number(s.lavish.percent),
       maxDiscount: s.lavish.maxDiscount === '' ? null : Number(s.lavish.maxDiscount),
+      minOrder: s.lavish.minOrder === '' ? null : Number(s.lavish.minOrder),
     },
     store: { defaultOrders: Number(s.store.defaultOrders), defaultPercent: Number(s.store.defaultPercent), maxPercent: Number(s.store.maxPercent) },
   });
@@ -233,9 +239,9 @@ export function AdminLoyaltyPage() {
       <div className="card stack gap-md">
         <div>
           <p className="eyebrow">{t("Lavish card · all stores")}</p>
-          <h3 style={{ margin: '4px 0' }}>{ruleText(Number(s.lavish.orders) || 1, Number(s.lavish.percent) || 0)}</h3>
+          <h3 style={{ margin: '4px 0' }}>{lavishRuleText(Number(s.lavish.orders) || 1, Number(s.lavish.percent) || 0, Number(s.lavish.minOrder) || 0)}</h3>
           <p className="muted small-text">
-            {t("Every paid order in the app adds a stamp, from any store. The reward is on the whole invoice (not delivery). Lavish pays it: stores get their full share.")}
+            {t("Every paid order over the amount below, from any store, adds a stamp. The reward is on the products of the next order over that amount (not delivery). Lavish pays it: stores get their full share.")}
           </p>
         </div>
         <Switch
@@ -246,6 +252,14 @@ export function AdminLoyaltyPage() {
         />
         <div className="row gap-md" style={{ flexWrap: 'wrap' }}>
           <NumberField label={t("Paid orders needed")} value={s.lavish.orders} max={50} onChange={(x) => setL({ orders: x })} />
+          <label className="label" style={{ flex: 1, minWidth: 160 }}>
+            {t("Each order must be over")}
+            <div className="input-group">
+              <input className="input" type="number" min="0" step="0.001" placeholder={t("Any amount")} value={s.lavish.minOrder} onChange={(e) => setL({ minOrder: e.target.value })} />
+              <span className="input-addon" style={{ borderInlineEnd: 'none', borderInlineStart: '1px solid var(--border)' }}>{t("OMR")}</span>
+            </div>
+            <span className="field-hint">{t("Products only, not delivery. Empty = any amount.")}</span>
+          </label>
           <NumberField label={t("Reward on the next order")} value={s.lavish.percent} max={100} step="0.5" addon="%" onChange={(x) => setL({ percent: x })} />
           <label className="label" style={{ flex: 1, minWidth: 160 }}>
             {t("Highest discount (optional)")}

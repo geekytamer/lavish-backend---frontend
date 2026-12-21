@@ -20,6 +20,9 @@
 //     discount code (the reward is kept for later).
 //   - The order that used a reward starts the card again. If that order is
 //     cancelled or refunded, the reward comes back.
+//   - 1.51.0: the Lavish card can have a smallest order (`minOrder`, OMR,
+//     products only, not delivery). Only paid orders over it add a stamp, and
+//     the reward is used only on an order over it. null = any amount.
 //   - A checkout that used a reward but is not paid yet holds the reward for
 //     HOLD_MINUTES, so it cannot be used twice at the same time.
 const { getSetting, setSetting } = require('./settings');
@@ -30,7 +33,7 @@ const MAX_ORDERS = 50;
 const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 
 const DEFAULTS = {
-  lavish: { enabled: false, orders: 5, percent: 25, maxDiscount: null, since: null },
+  lavish: { enabled: false, orders: 5, percent: 25, maxDiscount: null, minOrder: null, since: null },
   store: { defaultOrders: 5, defaultPercent: 25, maxPercent: 50 },
 };
 
@@ -66,6 +69,7 @@ function loadSettings(db) {
       orders: intIn(l.orders, 1, MAX_ORDERS, DEFAULTS.lavish.orders),
       percent: pctIn(l.percent, 100, DEFAULTS.lavish.percent),
       maxDiscount: moneyOrNull(l.maxDiscount, DEFAULTS.lavish.maxDiscount),
+      minOrder: moneyOrNull(l.minOrder, DEFAULTS.lavish.minOrder),
       since: typeof l.since === 'string' ? l.since : null,
     },
     store: {
@@ -94,6 +98,8 @@ function saveSettings(db, body) {
     if (val !== undefined && !ok) throw badInput(msg, field);
   };
   check(l.orders, intIn(l.orders, 1, MAX_ORDERS, null) != null, `orders must be 1 to ${MAX_ORDERS}`, 'lavish.orders');
+  check(l.minOrder, l.minOrder === null || l.minOrder === '' || moneyOrNull(l.minOrder, null) != null,
+    'the smallest order must be more than 0, or empty for any amount', 'lavish.minOrder');
   check(l.percent, pctIn(l.percent, 100, null) != null, 'percent must be more than 0 and at most 100', 'lavish.percent');
   check(s.defaultOrders, intIn(s.defaultOrders, 1, MAX_ORDERS, null) != null, `orders must be 1 to ${MAX_ORDERS}`, 'store.defaultOrders');
   check(s.defaultPercent, pctIn(s.defaultPercent, 100, null) != null, 'percent must be more than 0 and at most 100', 'store.defaultPercent');
@@ -106,6 +112,7 @@ function saveSettings(db, body) {
       orders: l.orders !== undefined ? intIn(l.orders, 1, MAX_ORDERS) : cur.lavish.orders,
       percent: l.percent !== undefined ? pctIn(l.percent, 100) : cur.lavish.percent,
       maxDiscount: moneyOrNull(l.maxDiscount, cur.lavish.maxDiscount),
+      minOrder: moneyOrNull(l.minOrder, cur.lavish.minOrder),
       // Orders count from the first time the card is turned on.
       since: cur.lavish.since || (enabled ? new Date().toISOString() : null),
     },
@@ -187,7 +194,10 @@ function cardOrders(db, userId, vendorId) {
                    AND COALESCE(oi.status, '') NOT IN ('cancelled', 'refunded'))`
     : '';
   const rows = db.all(
-    `SELECT o.id, ${WHEN} AS at, o.payment_status, o.status, o.created_at, o.loyalty_kind, o.loyalty_vendor_id
+    `SELECT o.id, ${WHEN} AS at,
+            (SELECT COALESCE(SUM(li.line_total), 0) FROM order_items li WHERE li.order_id = o.id
+               AND COALESCE(li.status, '') NOT IN ('cancelled', 'refunded')) AS products,
+            o.payment_status, o.status, o.created_at, o.loyalty_kind, o.loyalty_vendor_id
        FROM orders o
       WHERE o.user_id = ? ${storeSql}
       ORDER BY ${WHEN}, o.id`,
@@ -200,17 +210,20 @@ function cardOrders(db, userId, vendorId) {
     const usedHere = vendorId
       ? r.loyalty_kind === 'store' && r.loyalty_vendor_id === vendorId
       : r.loyalty_kind === 'lavish';
-    return { id: r.id, at: r.at, paid, holding, usedHere };
+    return { id: r.id, at: r.at, paid, holding, usedHere, products: round3(r.products) };
   });
 }
 
-/** Stamps on one card from the orders above. */
-function countStamps(rows, since, needed) {
+/** True when an order's products are over the card's smallest order (null = any). */
+const overMin = (amount, minOrder) => minOrder == null || round3(amount) > minOrder;
+
+/** Stamps on one card from the orders above. `minOrder`: only orders over it count. */
+function countStamps(rows, since, needed, minOrder = null) {
   let lastReset = since || '';
   rows.forEach((r) => {
     if (r.usedHere && (r.paid || r.holding) && r.at > lastReset) lastReset = r.at;
   });
-  const counted = rows.filter((r) => r.paid && !r.usedHere && r.at > lastReset);
+  const counted = rows.filter((r) => r.paid && !r.usedHere && r.at > lastReset && overMin(r.products, minOrder));
   const lastReward = rows.filter((r) => r.usedHere && r.paid).map((r) => r.at).pop() || null;
   const stamps = Math.min(counted.length, needed);
   return {
@@ -225,9 +238,10 @@ function countStamps(rows, since, needed) {
 function lavishCardFor(db, userId, settings) {
   const st = settings || loadSettings(db);
   if (!st.lavish.enabled || !userId) return null;
-  const c = countStamps(cardOrders(db, userId, null), st.lavish.since, st.lavish.orders);
+  const c = countStamps(cardOrders(db, userId, null), st.lavish.since, st.lavish.orders, st.lavish.minOrder);
   return {
     kind: 'lavish', orders: st.lavish.orders, percent: st.lavish.percent, maxDiscount: st.lavish.maxDiscount,
+    minOrder: st.lavish.minOrder,
     stamps: c.stamps, ready: c.ready, lastOrderAt: c.lastOrderAt,
   };
 }
@@ -283,8 +297,8 @@ function rewardFor(db, userId, subtotals) {
     }
   });
   const lavish = lavishCardFor(db, userId, st);
-  if (lavish && lavish.ready) {
-    const total = vendorIds.reduce((s, vId) => s + (Number(subtotals[vId]) || 0), 0);
+  const total = vendorIds.reduce((s, vId) => s + (Number(subtotals[vId]) || 0), 0);
+  if (lavish && lavish.ready && overMin(total, lavish.minOrder)) {
     let amount = round3(total * lavish.percent / 100);
     if (lavish.maxDiscount != null) amount = Math.min(amount, lavish.maxDiscount);
     if (amount > 0) options.push({ kind: 'lavish', vendorId: null, percent: lavish.percent, amount });
@@ -292,6 +306,22 @@ function rewardFor(db, userId, subtotals) {
   // The bigger saving; on a tie the store card (Lavish keeps its card for later).
   options.sort((a, b) => b.amount - a.amount || (a.kind === 'store' ? -1 : 1));
   return options[0] || null;
+}
+
+/**
+ * 1.51.0: what the checkout should say about the Lavish card's smallest order
+ * for an order of `total` (products only): 'reward_needs_more' when the reward
+ * is ready but the order is not over it, 'no_stamp' when the order will not add
+ * a stamp, else null.
+ */
+function lavishNote(db, userId, total) {
+  const lavish = userId ? lavishCardFor(db, userId) : null;
+  if (!lavish || lavish.minOrder == null || overMin(total, lavish.minOrder)) return null;
+  return {
+    note: lavish.ready ? 'reward_needs_more' : 'no_stamp',
+    minOrder: lavish.minOrder,
+    percent: lavish.percent,
+  };
 }
 
 // ---- Dashboards ----------------------------------------------------------
@@ -362,5 +392,5 @@ function adminOverview(db) {
 
 module.exports = {
   HOLD_MINUTES, DEFAULTS, loadSettings, saveSettings, storeCard, updateStoreCard,
-  lavishCardFor, storeCardFor, customerCards, rewardFor, storeOverview, adminOverview, countStamps,
+  lavishCardFor, storeCardFor, customerCards, rewardFor, lavishNote, storeOverview, adminOverview, countStamps,
 };
