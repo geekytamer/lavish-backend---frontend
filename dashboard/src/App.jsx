@@ -25,6 +25,8 @@ const ContentPage = adminPage(() => import('./pages/ContentPage.jsx'), 'ContentP
 const HomePage = adminPage(() => import('./pages/HomePage.jsx'), 'HomePage');
 const PhoneWidgetPage = adminPage(() => import('./pages/PhoneWidgetPage.jsx'), 'PhoneWidgetPage');
 const MessagesPage = adminPage(() => import('./pages/MessagesPage.jsx'), 'MessagesPage');
+// 1.42.0: the customer policies the app shows, edited by the admin.
+const PoliciesPage = adminPage(() => import('./pages/PoliciesPage.jsx'), 'PoliciesPage');
 // 1.32.0: stores make their own discount codes too.
 const CouponsPage = page(() => import('./pages/CouponsPage.jsx'), 'CouponsPage');
 const PlansPage = adminPage(() => import('./pages/PlansPage.jsx'), 'PlansPage');
@@ -94,6 +96,7 @@ export default function App() {
                 <Route path="/home-page" element={<HomePage />} />
                 <Route path="/phone-widget" element={<PhoneWidgetPage />} />
                 <Route path="/messages" element={<MessagesPage />} />
+                <Route path="/policies" element={<PoliciesPage />} />
                 <Route path="/plans" element={<PlansPage />} />
                 <Route path="/subscriptions" element={<SubscriptionsPage />} />
                 <Route path="/prices" element={<PricesPage />} />

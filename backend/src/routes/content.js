@@ -11,6 +11,7 @@ const { getSetting, setSetting } = require('../lib/settings');
 const home = require('../lib/homeBlocks');
 const phoneWidget = require('../lib/phoneWidget');
 const { readStyle, fullStyle } = require('../lib/bannerStyle');
+const policies = require('../lib/policies');
 
 const router = express.Router();
 
@@ -365,6 +366,33 @@ router.get('/home', (req, res) => {
     // on the gift link (POST /gifts/:token/address); the buyer doesn't.
     giftAddressByRecipient: true,
   });
+});
+
+// 1.42.0 (app 2.38.0): customer policies, edited by the admin in the
+// dashboard page "Policies". The app keeps the last copy for offline use.
+router.get('/policies', (req, res) => {
+  const db = req.app.locals.db;
+  res.set('Cache-Control', 'no-cache');
+  res.json(policies.publicPolicy(policies.load(db)));
+});
+
+// Admin: the policies as saved, the original words (for "Start again from
+// the original"), and the icon names the app knows.
+router.get('/policies/admin', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  res.json({ policies: policies.load(db), icons: policies.ICONS, types: policies.ITEM_TYPES });
+});
+
+router.put('/policies', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  const saved = policies.save(db, req.body || {});
+  if (saved.error) return res.status(400).json({ error: saved.error });
+  res.json({ ok: true, policies: saved });
+});
+
+router.post('/policies/reset', requireAuth(['admin']), (req, res) => {
+  const db = req.app.locals.db;
+  res.json({ ok: true, policies: policies.reset(db) });
 });
 
 // "See all" for one home block: its full list of products.
