@@ -79,6 +79,8 @@ function createApp() {
   const app = express();
 
   app.locals.db = db;
+  // 1.40.0: stores get only the payment email (new orders come in the app).
+  require('./lib/messageTexts').storeEmailsOnlyForPayments(db);
   app.disable('x-powered-by');
   // nginx on the same machine forwards requests; trust only its forwarded
   // client address, never one a caller sends from outside.

@@ -16,6 +16,7 @@ const subs = require('../lib/subscriptions');
 const loyalty = require('../lib/loyalty');
 const problems = require('../lib/problems');
 
+const away = require('../lib/away');
 const router = express.Router();
 
 // Statuses an admin/vendor can set from the dashboards. Shown as:
@@ -177,6 +178,17 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     return res.status(400).json({ error: 'One or more products not found or no longer available' });
   }
   const productMap = Object.fromEntries(rows.map((r) => [r.id, r]));
+  // 1.40.0: a store that paused itself takes no new orders until it opens.
+  const storeIds = [...new Set(rows.map((r) => r.vendor_id))];
+  for (const storeId of storeIds) {
+    const store = db.get('SELECT * FROM vendors WHERE id = ?', [storeId]);
+    if (store && !away.canBuy(store)) {
+      return res.status(400).json({
+        error: `${store.name || 'This store'} is closed for a short while. Please try again later.`,
+        code: 'STORE_PAUSED', vendorId: storeId,
+      });
+    }
+  }
   for (const item of items) {
     const product = productMap[item.productId];
     if (product.sold_out) return res.status(400).json({ error: `${product.name} is sold out` });

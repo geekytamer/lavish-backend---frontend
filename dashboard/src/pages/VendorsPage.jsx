@@ -234,7 +234,12 @@ export function VendorsPage() {
                         </div>
                       </div>
                     </td>
-                    <td><StatusPill value={v.status || 'active'} /></td>
+                    <td>
+                      <StatusPill value={v.status || 'active'} />
+                      {/* 1.40.0: the store paused or hid itself in the Lavish Business app. */}
+                      {v.away?.mode === 'paused' && <span className="pill amber" style={{ marginInlineStart: 6 }}>{t("Paused by store")}</span>}
+                      {v.away?.mode === 'hidden' && <span className="pill subtle" style={{ marginInlineStart: 6 }}>{t("Hidden by store")}</span>}
+                    </td>
                     <td>
                       {v.phone || v.email ? (
                         <div className="stack gap-xs small-text">

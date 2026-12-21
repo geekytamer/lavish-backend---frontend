@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  KeyRound,
   BadgeDollarSign,
   BarChart3,
   Crown,
@@ -32,6 +33,7 @@ import { t } from '../i18n/index.js';
 import { LanguageToggle } from './LanguageToggle.jsx';
 import { NotificationBell } from './NotificationBell.jsx';
 import { LLMark } from './LLMark.jsx';
+import { ChangePasswordDialog } from './ChangePasswordDialog.jsx';
 
 // 1.35.0 (owner: "the dashboard is heavy"): fewer, grouped items. Invoices
 // open from each order; Analytics (admin) lives in Statistics; Store plans
@@ -116,6 +118,7 @@ export default function Layout() {
   const location = useLocation();
   const qc = useQueryClient();
   const [navOpen, setNavOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const isAdmin = role === 'admin';
 
   // Close the mobile drawer on navigation.
@@ -157,6 +160,10 @@ export default function Layout() {
           )}
         </nav>
         <div className="sidebar-foot">
+          <button type="button" className="nav-link" onClick={() => setPasswordOpen(true)} style={{ width: '100%', border: 'none', background: 'none', cursor: 'pointer', font: 'inherit' }}>
+            <KeyRound size={18} />
+            <span>{t("Change password")}</span>
+          </button>
           <button type="button" className="nav-link danger-hover" onClick={() => {
               qc.clear();
               logout();
@@ -167,6 +174,7 @@ export default function Layout() {
           <div className="muted xs" style={{ padding: '0 12px' }}>{t("Version")} {appVersion}</div>
         </div>
       </aside>
+      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       {navOpen ? <div className="scrim" onClick={() => setNavOpen(false)} aria-hidden="true" /> : null}
       <div className="main">
         <header className="topbar">

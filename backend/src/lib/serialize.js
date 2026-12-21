@@ -52,6 +52,10 @@ function serializeVendor(row, req, { full = false } = {}) {
     pickupAddress: row.pickup_address || null,
     pickupHours: row.pickup_hours || null,
   };
+  // 1.40.0: the store paused itself (no buying, "Back soon") or hid itself.
+  Object.assign(out, require('./away').serialize(row));
+  delete out.away_mode;
+  delete out.away_until;
   out.taxEnabled = !!row.tax_enabled;
   out.taxRate = row.tax_enabled ? (num(row.tax_rate) ?? 0) : 0;
   // Set by the admin: may this store delete reviews of its own products (1.14.0)?

@@ -58,7 +58,14 @@ after(() => {
 
 const emails = () => logs.filter((l) => l.startsWith('[EMAIL-MOCK]'));
 
-test('paid order: customer gets the app only, the store gets the bell and an email', async () => {
+test('paid order: customer gets the app only, the store gets the bell (no email since 1.40.0)', async () => {
+  const texts = require('../src/lib/messageTexts');
+  assert.strictEqual(texts.isOn(db, 'store_new_order', 'email'), false);
+  assert.strictEqual(texts.isOn(db, 'store_payout_paid', 'email'), true);
+  // Done once: the admin can switch it back on, and a restart keeps that.
+  await call('PUT', '/admin/messages', admin, { texts: {} });
+  assert.strictEqual(texts.storeEmailsOnlyForPayments(db), false);
+  assert.strictEqual(texts.isOn(db, 'store_new_order', 'email'), true);
   const created = await call('POST', '/orders', customer, { id: 'o-1', items: [{ productId: 'p-a', quantity: 2 }], shippingAddress: 'Muscat' });
   assert.strictEqual(created.status, 201);
   db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'o-1'", [new Date().toISOString()]);

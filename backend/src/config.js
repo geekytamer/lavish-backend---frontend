@@ -77,6 +77,8 @@ const config = {
   // after 14 days. Customers keep JWT_EXPIRES_IN (unset = stay signed in).
   jwtExpiresAdmin: process.env.JWT_EXPIRES_ADMIN || '12h',
   jwtExpiresVendor: process.env.JWT_EXPIRES_VENDOR || '14d',
+  // 1.40.0: store accounts on the Lavish Business phone app.
+  jwtExpiresVendorApp: process.env.JWT_EXPIRES_VENDOR_APP || '180d',
   // 1.23.0: the admin dashboard lives at a secret address. ADMIN_DOOR is that
   // secret (the same word as the address). When set, admin accounts can only
   // sign in from the admin dashboard, which sends it in the X-Lavish-Door

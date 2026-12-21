@@ -67,7 +67,7 @@ function serialize(row, lang) {
   };
 }
 
-/** Push a customer's notification to their phones (in each phone's language). */
+/** Push a notification to one account's phones (in each phone's language). */
 async function pushToUser(db, userId, row) {
   if (!push.pushEnabled()) return;
   const devices = db.all('SELECT token, lang FROM device_tokens WHERE user_id = ?', [userId]);
@@ -78,6 +78,19 @@ async function pushToUser(db, userId, row) {
     const dead = await push.sendToTokens(tokens, { ...pick(row, lang), data });
     dead.forEach((t) => db.run('DELETE FROM device_tokens WHERE token = ?', [t]));
   }
+}
+
+/**
+ * 1.40.0 (Lavish Business app): push a store's notification to the phones of
+ * that store's own accounts.
+ */
+async function pushToStore(db, vendorId, row) {
+  if (!push.pushEnabled()) return;
+  const users = db.all(
+    "SELECT id FROM users WHERE vendor_id = ? AND role = 'vendor' AND COALESCE(status, 'active') != 'disabled'",
+    [vendorId],
+  );
+  for (const u of users) await pushToUser(db, u.id, row);
 }
 
 /**
@@ -97,6 +110,7 @@ function create(db, { audience, userId = null, vendorId = null, type, title, bod
   if (!changed) return null;
   const row = db.get('SELECT * FROM notifications WHERE id = ?', [id]);
   if (audience === 'customer' && userId) pushToUser(db, userId, row).catch(logError('Push'));
+  if (audience === 'vendor' && vendorId) pushToStore(db, vendorId, row).catch(logError('Store push'));
   return row;
 }
 
