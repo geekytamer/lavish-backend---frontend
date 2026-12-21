@@ -1,6 +1,7 @@
 // Emails (Resend). Every email is bilingual: English first, Arabic below.
 // Without a RESEND_API_KEY the email is only logged ([EMAIL-MOCK]).
 const { Resend } = require('resend');
+const tailoring = require('../lib/tailoring');
 const config = require('../config');
 const { escapeHtml: esc } = require('../lib/html');
 const { label } = require('../lib/orderStatus');
@@ -67,8 +68,11 @@ function itemRows(items, { notes = false } = {}) {
   return items.map((item) => {
     const extra = [item.color, item.size].filter(Boolean).join(' / ');
     const note = notes && item.note ? `<br/><span style="color:#888;font-size:12px;">Note / ملاحظة: “${esc(item.note)}”</span>` : '';
+    // 1.52.0: made to measure.
+    const sizes = tailoring.text(item.measurements, 'en');
+    const made = sizes ? `<br/><span style="color:#7a3fb4;font-size:12px;">Tailoring: ${esc(sizes)}<br/>تفصيل: ${esc(tailoring.text(item.measurements, 'ar'))}</span>` : '';
     return [
-      `${esc(item.product_name || 'Product')}${extra ? ` <span style="color:#888;">(${esc(extra)})</span>` : ''} × ${Number(item.quantity) || 0}${note}`,
+      `${esc(item.product_name || 'Product')}${extra ? ` <span style="color:#888;">(${esc(extra)})</span>` : ''} × ${Number(item.quantity) || 0}${note}${made}`,
       esc(omr(item.line_total)),
     ];
   });

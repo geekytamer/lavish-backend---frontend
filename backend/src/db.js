@@ -783,6 +783,20 @@ function ensureColumns() {
     "ALTER TABLE vendors ADD COLUMN fee_overrides TEXT",
     "ALTER TABLE vendors ADD COLUMN fees_until TEXT",
     "ALTER TABLE store_payments ADD COLUMN covers_until TEXT",
+    // 1.53.0: a store's saved card at Thawani and its renewal choice
+    // (renew_months 1|6; cancel_at_end = the store cancelled, it stops at the
+    // end of what it paid). Automatic renewals are store_payments with
+    // auto = 1, renew_for = the day the package was due to end, intent_id.
+    "ALTER TABLE vendors ADD COLUMN thawani_customer_id TEXT",
+    "ALTER TABLE vendors ADD COLUMN card_id TEXT",
+    "ALTER TABLE vendors ADD COLUMN card_label TEXT",
+    "ALTER TABLE vendors ADD COLUMN renew_months INTEGER DEFAULT 1",
+    "ALTER TABLE vendors ADD COLUMN cancel_at_end INTEGER DEFAULT 0",
+    "ALTER TABLE vendors ADD COLUMN cancelled_at TEXT",
+    "ALTER TABLE store_payments ADD COLUMN auto INTEGER DEFAULT 0",
+    "ALTER TABLE store_payments ADD COLUMN renew_for TEXT",
+    "ALTER TABLE store_payments ADD COLUMN intent_id TEXT",
+    "ALTER TABLE store_payments ADD COLUMN failure TEXT",
     "CREATE INDEX IF NOT EXISTS idx_store_payments_status ON store_payments(status, created_at)",
     // 1.44.0: admin "Send to many" on WhatsApp waits in a queue (status 'queued')
     // and goes out at a steady pace within Meta's daily limit.
@@ -791,6 +805,11 @@ function ensureColumns() {
     "ALTER TABLE whatsapp_messages ADD COLUMN sent_at TEXT",
     "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_status ON whatsapp_messages(status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_broadcast ON whatsapp_messages(broadcast_id)",
+    // 1.52.0: tailoring (made to measure). The product keeps the store's
+    // measurements and tailoring price; the order line keeps the customer's.
+    "ALTER TABLE products ADD COLUMN tailoring TEXT",
+    "ALTER TABLE order_items ADD COLUMN measurements TEXT",
+    "ALTER TABLE order_items ADD COLUMN tailoring_price REAL DEFAULT 0",
     // 1.45.0: Lavish Look's own running costs and the payments made for them.
     `CREATE TABLE IF NOT EXISTS expenses (
       id TEXT PRIMARY KEY,

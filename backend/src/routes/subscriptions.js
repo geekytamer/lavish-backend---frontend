@@ -13,6 +13,7 @@ const subs = require('../lib/subscriptions');
 const plans = require('../lib/plans');
 const prices = require('../lib/prices');
 const fees = require('../lib/fees');
+const renewals = require('../lib/storeRenewals');
 
 const router = express.Router();
 
@@ -40,7 +41,10 @@ function vendorName(db, vendorId) {
 }
 
 async function startCardPayment(db, pay) {
+  // 1.53.0: a package payment saves the store's card, for automatic renewals.
+  const customerId = pay.kind === 'plan' ? await renewals.ensureCustomer(db, pay.vendor_id) : null;
   const response = await thawani.createSession({
+    ...(customerId ? { customer_id: customerId, save_card_on_success: true } : {}),
     client_reference_id: cleanRef(`sub ${pay.id}`).slice(0, 60),
     mode: 'payment',
     products: [{ name: itemName(pay.item).slice(0, 40), quantity: 1, unit_amount: Math.max(1, toBaisa(pay.amount)) }],
@@ -62,7 +66,10 @@ async function startCardPayment(db, pay) {
 
 // Ask Thawani whether a store payment was really paid, for the right amount.
 async function checkCardPayment(db, pay) {
-  if (!pay || pay.status !== 'pending' || !pay.session_id) return false;
+  if (!pay || pay.status !== 'pending') return false;
+  // 1.53.0: an automatic renewal the bank asked the store to confirm.
+  if (!pay.session_id && pay.intent_id) return checkRenewalIntent(db, pay);
+  if (!pay.session_id) return false;
   const response = await thawani.getSession(pay.session_id);
   const data = response?.body?.data;
   if (!data) return false;
@@ -73,6 +80,12 @@ async function checkCardPayment(db, pay) {
     return false;
   }
   if (!subs.markPaid(db, pay.id, { method: 'card', sessionId: pay.session_id })) return false;
+  await renewals.afterPlanPaid(db, pay).catch((e) => console.error('[subscriptions] card not saved', e?.message || e));
+  // A renewal of the package the store already has turns on by itself.
+  if (pay.auto && !subs.applyPayment(db, pay.id).error) {
+    renewalNotify(db)('paid', { id: pay.vendor_id }, db.get('SELECT * FROM store_payments WHERE id = ?', [pay.id]));
+    return true;
+  }
   notify.create(db, {
     audience: 'admin', type: 'store_payment', dedupeKey: `store_payment_paid:${pay.id}`,
     title: { en: `${vendorName(db, pay.vendor_id)} paid`, ar: `${vendorName(db, pay.vendor_id)} دفع` },
@@ -83,6 +96,55 @@ async function checkCardPayment(db, pay) {
     data: { link: '/subscriptions', vendorId: pay.vendor_id },
   });
   return true;
+}
+
+async function checkRenewalIntent(db, pay) {
+  const res = await thawani.getIntent(pay.intent_id);
+  const data = res?.body?.data;
+  if (!data || !['succeeded', 'successful', 'paid', 'captured'].includes(String(data.status || '').toLowerCase())) return false;
+  if (data.amount != null && Number(data.amount) !== toBaisa(pay.amount)) return false;
+  if (!subs.markPaid(db, pay.id, { method: 'card', reference: pay.intent_id })) return false;
+  const applied = subs.applyPayment(db, pay.id);
+  if (!applied.error) renewalNotify(db)('paid', { id: pay.vendor_id }, db.get('SELECT * FROM store_payments WHERE id = ?', [pay.id]));
+  return true;
+}
+
+// 1.53.0: what the store and the admin are told about an automatic renewal.
+const renewalNotify = (db) => (result, vendor, pay, url) => {
+  if (!pay) return;
+  const name = vendorName(db, vendor.id);
+  const amount = `${Number(pay.amount).toFixed(3)} OMR`;
+  const amountAr = `${Number(pay.amount).toFixed(3)} ر.ع.`;
+  if (result === 'paid') {
+    notify.create(db, {
+      audience: 'vendor', vendorId: vendor.id, type: 'store_payment', dedupeKey: `renew_paid:${pay.id}`,
+      title: { en: 'Your package was renewed', ar: 'تم تجديد باقتك' },
+      body: { en: `${itemName(pay.item)} · ${amount} from your saved card. Paid until ${pay.covers_until || ''}.`, ar: `${itemName(pay.item, 1)} · ${amountAr} من بطاقتك المحفوظة. مدفوعة حتى ${pay.covers_until || ''}.` },
+      data: { link: '/subscription' },
+    });
+    notify.create(db, {
+      audience: 'admin', type: 'store_payment', dedupeKey: `renew_paid_admin:${pay.id}`,
+      title: { en: `${name} renewed by card`, ar: `${name} جدّد بالبطاقة` },
+      body: { en: `${itemName(pay.item)} · ${amount}. Turned on by itself.`, ar: `${itemName(pay.item, 1)} · ${amountAr}. فُعّلت تلقائياً.` },
+      data: { link: '/subscriptions', vendorId: vendor.id },
+    });
+    return;
+  }
+  notify.create(db, {
+    audience: 'vendor', vendorId: vendor.id, type: 'store_payment', dedupeKey: `renew_${result}:${pay.id}`,
+    title: result === 'action'
+      ? { en: 'Confirm your package renewal', ar: 'أكّد تجديد باقتك' }
+      : { en: 'Your card could not be charged', ar: 'تعذّر الدفع من بطاقتك' },
+    body: result === 'action'
+      ? { en: `Your bank asks you to confirm ${amount} for ${itemName(pay.item)}. Open "My subscription" and press Pay now.`, ar: `يطلب بنكك تأكيد ${amountAr} لـ ${itemName(pay.item, 1)}. افتح "اشتراكي" واضغط ادفع الآن.` }
+      : { en: `We could not renew ${itemName(pay.item)} (${amount}). Open "My subscription" and press Pay now to keep your store open.`, ar: `لم نتمكن من تجديد ${itemName(pay.item, 1)} (${amountAr}). افتح "اشتراكي" واضغط ادفع الآن ليبقى متجرك مفتوحاً.` },
+    data: { link: '/subscription', ...(url ? { url } : {}) },
+  });
+};
+
+/** 1.53.0: charge saved cards of stores whose package ends soon (index.js, every hour). */
+async function runRenewals(db) {
+  return renewals.runRenewals(db, { notify: renewalNotify(db) });
 }
 
 // Thawani sends the store back here after the card page.
@@ -147,7 +209,40 @@ router.post('/me/requests/:id/pay', requireAuth(['vendor']), v.handle(async (req
   const pay = db.get('SELECT * FROM store_payments WHERE id = ? AND vendor_id = ?', [req.params.id, req.user.vendorId]);
   if (!pay) return res.status(404).json({ error: 'Request not found' });
   if (pay.status !== 'pending' || !(pay.amount > 0)) return res.status(409).json({ error: 'Nothing to pay for this request' });
+  // A renewal the saved card could not pay: pay it on the card page instead.
+  if (pay.auto) {
+    db.run('UPDATE store_payments SET intent_id = NULL WHERE id = ?', [pay.id]);
+  }
   res.json({ payment: subs.paymentOut(pay), paymentUrl: await startCardPayment(db, pay) });
+}));
+
+// 1.53.0: the store cancels its package for the next renewal (it stays on
+// until the end of what it paid), changes its mind, or removes its card.
+router.post('/me/cancel', requireAuth(['vendor']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const out = renewals.cancelAtEnd(db, req.user.vendorId);
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  const sub = subs.storeSubscription(db, req.user.vendorId);
+  notify.create(db, {
+    audience: 'admin', type: 'store_payment', dedupeKey: `store_cancel:${req.user.vendorId}:${Date.now()}`,
+    title: { en: `${sub.name} cancelled its package`, ar: `${sub.name} ألغى باقته` },
+    body: { en: `It stays on until ${sub.planUntil || 'the end of what was paid'}, then it will not renew.`, ar: `تبقى فعّالة حتى ${sub.planUntil || 'نهاية المدة المدفوعة'} ثم لن تتجدد.` },
+    data: { link: '/subscriptions', vendorId: req.user.vendorId },
+  });
+  res.json(sub);
+}));
+
+router.post('/me/resume', requireAuth(['vendor']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  const out = renewals.resume(db, req.user.vendorId, { months: req.body?.months });
+  if (out.error) return res.status(out.status).json({ error: out.error });
+  res.json(subs.storeSubscription(db, req.user.vendorId));
+}));
+
+router.delete('/me/card', requireAuth(['vendor']), v.handle(async (req, res) => {
+  const db = req.app.locals.db;
+  await renewals.removeCard(db, req.user.vendorId);
+  res.json(subs.storeSubscription(db, req.user.vendorId));
 }));
 
 router.post('/me/requests/:id/cancel', requireAuth(['vendor']), v.handle(async (req, res) => {
@@ -320,3 +415,4 @@ router.post('/payments/:id/cancel', requireAuth(['admin']), v.handle(async (req,
 
 module.exports = router;
 module.exports._internal = { checkCardPayment, itemName };
+module.exports.runRenewals = runRenewals;

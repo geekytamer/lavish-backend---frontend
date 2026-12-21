@@ -21,6 +21,7 @@
 // Every notification is stored in English and Arabic; the reader's language
 // is picked when it is listed or pushed.
 const plans = require('../lib/plans');
+const tailoring = require('../lib/tailoring');
 const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
@@ -260,7 +261,9 @@ async function whatsappStoreOrder(db, order, vendorId, mine) {
   let how = {};
   try { how = (JSON.parse(order.fulfillment || '{}') || {})[vendorId] || {}; } catch { how = {}; }
   const amount = mine.reduce((s, i) => s + (Number(i.line_total) || 0), 0) + (Number(how.fee) || 0);
-  const items = mine.map((i) => `${Number(i.quantity) || 1} × ${i.product_name || (ar ? 'قطعة' : 'Item')}${[i.size, i.color].filter(Boolean).length ? ` (${[i.size, i.color].filter(Boolean).join(', ')})` : ''}`)
+  // 1.52.0: made-to-measure lines list every measurement.
+  const made = (i) => { const t = tailoring.text(i.measurements, lang); return t ? ` [${ar ? 'تفصيل' : 'Tailoring'}: ${t}]` : ''; };
+  const items = mine.map((i) => `${Number(i.quantity) || 1} × ${i.product_name || (ar ? 'قطعة' : 'Item')}${[i.size, i.color].filter(Boolean).length ? ` (${[i.size, i.color].filter(Boolean).join(', ')})` : ''}${made(i)}`)
     .join(ar ? '، ' : ', ');
   const name = orderInvoice.customerName(db, order) || (ar ? 'عميل' : 'Customer');
   const giftFor = order.is_gift ? (ar ? ` (هدية لـ ${order.gift_recipient_name || ''})` : ` (gift for ${order.gift_recipient_name || 'someone'})`) : '';

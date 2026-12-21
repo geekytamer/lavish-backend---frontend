@@ -289,6 +289,10 @@ async function start() {
   setInterval(closeProblems, 60 * 60000).unref();
   // 1.44.0: "Send to many" on WhatsApp goes out from its queue, within Meta's daily limit.
   setInterval(() => notify.runWhatsappQueue(db).catch((e) => console.error('WhatsApp queue failed', e?.message || e)), 60000).unref();
+  // 1.53.0: store packages renew from the saved card about a day before they end.
+  const renew = () => require('./routes/subscriptions').runRenewals(db).catch((e) => console.error('Package renewals failed', e?.message || e));
+  setTimeout(renew, 60000);
+  setInterval(renew, 60 * 60000).unref();
   // 1.21.0: tell followers about stores' new products (one alert per batch).
   if (config.followAlertCheckMinutes > 0) {
     const alerts = () => notify.runFollowAlerts(db).catch((e) => console.error('Follow alerts failed', e?.message || e));

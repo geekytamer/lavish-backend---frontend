@@ -13,6 +13,7 @@ import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, productLimitText } from '../lib/plans.js';
 import { EXTRA_FEATURES, SERVICE_INFO, STATUS_PILL, exampleCut, itemLabel, offerText, packageTotal, pctText } from '../lib/subscriptions.js';
 import { RenewBanner } from '../components/RenewBanner.jsx';
+import { RenewalCard } from '../components/RenewalCard.jsx';
 import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
 import { getLang, t } from '../i18n/index.js';
 
@@ -95,6 +96,8 @@ export function MySubscriptionPage() {
           {current ? <span className="muted xs">{t("{0} a month", { 0: formatCurrencyStr(current.price) })}</span> : null}
         </span>
       </div>
+
+      <RenewalCard d={d} />
 
       {d.fees ? <WhatLavishTakes d={d} /> : null}
 

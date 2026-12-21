@@ -1,5 +1,6 @@
 // 1.36.0: loyalty cards (rules in lib/loyalty.js).
 const express = require('express');
+const tailoring = require('../lib/tailoring');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { PUBLIC_PRODUCT_SQL } = require('../lib/catalog');
 const { resolveUrl } = require('../lib/url');
@@ -46,7 +47,7 @@ router.post('/preview', requireAuth(['customer']), v.handle(async (req, res) => 
   const ids = [...new Set(items.map((i) => i && String(i.productId || '')).filter(Boolean))];
   if (!ids.length) return res.json({ reward: null });
   const rows = db.all(
-    `SELECT id, vendor_id, price FROM products WHERE id IN (${ids.map(() => '?').join(',')}) AND ${PUBLIC_PRODUCT_SQL}`,
+    `SELECT id, vendor_id, price, tailoring FROM products WHERE id IN (${ids.map(() => '?').join(',')}) AND ${PUBLIC_PRODUCT_SQL}`,
     ids,
   );
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
@@ -55,7 +56,7 @@ router.post('/preview', requireAuth(['customer']), v.handle(async (req, res) => 
     const p = i && byId[i.productId];
     if (!p) return;
     const q = Math.min(Math.max(Math.trunc(Number(i.quantity) || 1), 1), 100);
-    subtotals[p.vendor_id] = round3((subtotals[p.vendor_id] || 0) + p.price * q);
+    subtotals[p.vendor_id] = round3((subtotals[p.vendor_id] || 0) + tailoring.unitPrice(p) * q);
   });
   const reward = loyalty.rewardFor(db, req.user.id, subtotals);
   // 1.51.0: the Lavish card's smallest order, for a note at checkout.

@@ -6,6 +6,7 @@
 // other scripts (Arabic product names) are replaced by "Item" / left out
 // rather than printed as broken letters.
 const crypto = require('crypto');
+const tailoring = require('./tailoring');
 const PDFDocument = require('pdfkit');
 const config = require('../config');
 
@@ -53,7 +54,7 @@ function customerName(db, order) {
 /** The invoice lines: one per item, with the store name. */
 function invoiceLines(db, orderId, vendorId = null) {
   return db.all(
-    `SELECT oi.quantity, oi.size, oi.color, oi.line_total, oi.status, oi.note, p.name AS product_name, v.name AS vendor_name
+    `SELECT oi.quantity, oi.size, oi.color, oi.line_total, oi.status, oi.note, oi.measurements, p.name AS product_name, v.name AS vendor_name
        FROM order_items oi
        LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN vendors v ON v.id = oi.vendor_id
@@ -142,6 +143,12 @@ function buildOrderInvoice(db, order, { vendorId = null } = {}) {
       if (extra || note || l.status === 'cancelled') {
         doc.fontSize(8).fillColor(MUTED).text([extra, note ? `Note: ${note}` : '', l.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(' · '), cols[0], y);
         y += 12;
+      }
+      // 1.52.0: made to measure: every measurement, on both copies.
+      const sizes = latin(tailoring.text(l.measurements, 'en'));
+      if (sizes) {
+        doc.fontSize(8).fillColor(MUTED).text(`Tailoring: ${sizes}`, cols[0], y, { width: 330 });
+        y = doc.y + 2;
       }
       y += 4;
     });
