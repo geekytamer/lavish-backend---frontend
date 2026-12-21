@@ -81,14 +81,14 @@ test('plans: stores without a plan keep everything as before', async () => {
 
 test('plans: admin edits plans and gives a store a plan with its own exception', async () => {
   const list = await call('GET', '/api/admin/plans', { token: tokens.admin });
-  assert.deepStrictEqual(list.body.plans.map((p) => p.id), ['basic', 'plus', 'pro']);
+  assert.deepStrictEqual(list.body.plans.map((p) => p.id), ['basic', 'pro']);
   assert.strictEqual((await call('GET', '/api/admin/plans', { token: tokens.vendorA })).status, 403);
 
   const basic = await call('PATCH', '/api/vendors/v-b', { token: tokens.admin, body: { plan: 'basic' } });
   assert.strictEqual(basic.status, 200);
   assert.strictEqual(basic.body.vendor.plan, 'basic');
   assert.strictEqual(basic.body.vendor.features.promo_codes, false);
-  assert.strictEqual(basic.body.vendor.maxProducts, 50);
+  assert.strictEqual(basic.body.vendor.maxProducts, null, '1.48.0: no product limit');
 
   // An exception for this store only, then the old switch still works.
   const extra = await call('PATCH', '/api/vendors/v-b', { token: tokens.admin, body: { features: { page_builder: true } } });

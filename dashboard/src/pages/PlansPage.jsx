@@ -1,4 +1,4 @@
-// 1.32.0: the admin decides what each plan (Basic, Plus, Pro) gives a store.
+// 1.32.0: the admin decides what each plan (Basic, Pro since 1.48.0) gives a store.
 // Saving changes every store on that plan at once. A single store can still
 // get its own exceptions in its profile (Edit, Plan & features).
 import { useState } from 'react';
