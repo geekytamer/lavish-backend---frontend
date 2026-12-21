@@ -34,7 +34,7 @@ function saveFile(buffer, imageType, req) {
   return { filename, path: publicPath, url };
 }
 
-// 1.53.0: removes one uploaded file ("/uploads/<name>"). Never leaves the folder.
+// 1.54.0: removes one uploaded file ("/uploads/<name>"). Never leaves the folder.
 function deleteFile(publicPath) {
   const name = path.basename(String(publicPath || ''));
   if (!/^[\w.-]+$/.test(name) || String(publicPath) !== `/uploads/${name}`) return false;

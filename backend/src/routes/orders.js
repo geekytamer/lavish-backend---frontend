@@ -20,7 +20,7 @@ const orderInvoice = require('../lib/orderInvoice');
 
 const router = express.Router();
 
-// 1.53.0: placing orders holds stock until the order is paid or released, so
+// 1.54.0: placing orders holds stock until the order is paid or released, so
 // nobody may place orders without end to empty a store's shelves. Per network
 // the number is high (a shared mobile network), per account lower.
 const { createLimiter } = require('../lib/rateLimit');

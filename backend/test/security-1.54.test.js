@@ -1,4 +1,4 @@
-// 1.53.0: more sign-in limits, order limits, unpaid orders give stock back,
+// 1.54.0: more sign-in limits, order limits, unpaid orders give stock back,
 // and a settled problem's chat is deleted.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');

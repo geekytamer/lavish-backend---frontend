@@ -274,7 +274,7 @@ async function start() {
   setInterval(() => {
     try { shipments.stopOldLiveSharing(db); } catch (e) { console.error('Live sharing cleanup failed', e?.message || e); }
   }, 5 * 60000).unref();
-  // 1.53.0: unpaid orders give their pieces back after a while.
+  // 1.54.0: unpaid orders give their pieces back after a while.
   const release = () => paymentRoutes.releaseAbandoned(db)
     .then((n) => { if (n) console.log(`[payments] ${n} unpaid order(s) released`); })
     .catch((e) => console.error('Releasing unpaid orders failed', e?.message || e));
@@ -283,7 +283,7 @@ async function start() {
   // 1.37.0: problems the customer left alone after the store answered close by themselves.
   const closeProblems = () => {
     try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); }
-    // 1.53.0: settled problems lose their chat (decided ones after 90 days).
+    // 1.54.0: settled problems lose their chat (decided ones after 90 days).
     try { problemRoutes.clearSettledChats(db); } catch (e) { console.error('Problem chat delete failed', e?.message || e); }
   };
   setInterval(closeProblems, 60 * 60000).unref();

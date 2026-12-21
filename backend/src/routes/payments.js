@@ -73,7 +73,7 @@ function markPaid(db, order, sessionId) {
       [now, sessionId || null, order.id],
     );
     if (changed) exec("UPDATE order_items SET status = 'paid' WHERE order_id = ?", [order.id]);
-    // 1.53.0: paid after its stock was put back (an old, left payment page):
+    // 1.54.0: paid after its stock was put back (an old, left payment page):
     // take the pieces off the stock again so the store's numbers stay right.
     if (changed && exec('UPDATE orders SET stock_restored = 0 WHERE id = ? AND COALESCE(stock_restored, 0) = 1', [order.id])) {
       db.all('SELECT product_id, quantity FROM order_items WHERE order_id = ?', [order.id]).forEach((it) => {
@@ -100,7 +100,7 @@ function markCancelled(db, order) {
   return true;
 }
 
-// 1.53.0: orders left unpaid hold their pieces only for a while. Before this,
+// 1.54.0: orders left unpaid hold their pieces only for a while. Before this,
 // stock came back only when the customer pressed Cancel on the payment page,
 // so a closed app or browser kept the pieces "sold" for ever.
 //   never opened the payment page: released after OPEN_PAGE_HOURS

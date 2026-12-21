@@ -1,7 +1,7 @@
 # Dashboard changelog
 
-## 1.53.0 (2026-12-21)
-Needs backend 1.53.0.
+## 1.54.0 (2026-12-21)
+Needs backend 1.54.0.
 - **Problems:** when a problem is settled its messages and photos are deleted, and the chat shows "Settled: the messages and photos were deleted" with the date. The decision, the amounts and the refund reference stay. Chats where Lavish decided are kept 90 days first.
 
 ## 1.50.0 (2026-12-21)

@@ -46,7 +46,7 @@ function canSee(user, problem) {
 /** Who may write in the chat now: anyone while it is open; Lavish always. */
 function canMessage(user, problem) {
   if (!user || !problem) return false;
-  if (problem.chat_cleared_at) return false; // 1.53.0: settled and deleted
+  if (problem.chat_cleared_at) return false; // 1.54.0: settled and deleted
   if (user.role === 'admin') return true;
   return P.OPEN_STATUSES.includes(problem.status);
 }
@@ -144,7 +144,7 @@ function resolve(db, problem, { outcome, amount = 0, decidedBy, paidBy = 'store'
 }
 
 /**
- * 1.53.0 (owner, 2026-12-21): once a problem is settled, its chat is deleted.
+ * 1.54.0 (owner, 2026-12-21): once a problem is settled, its chat is deleted.
  * Gone: every chat message, the customer's report text and photos, and the
  * store's written answer. Kept, for refunds, store payments and disputes: the
  * reason, what was asked, the store's offer (refund, replacement or no) and

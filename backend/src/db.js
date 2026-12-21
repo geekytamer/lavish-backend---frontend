@@ -842,7 +842,7 @@ function ensureColumns() {
     "ALTER TABLE coupons ADD COLUMN paid_by TEXT",
     "UPDATE coupons SET paid_by = CASE WHEN vendor_id IS NOT NULL THEN 'store' ELSE 'lavish' END WHERE paid_by IS NULL",
     "UPDATE coupons SET per_customer_limit = 1 WHERE once_per_customer = 1 AND per_customer_limit IS NULL",
-    // 1.53.0: a problem's chat is deleted once it is settled (chat_cleared_at),
+    // 1.54.0: a problem's chat is deleted once it is settled (chat_cleared_at),
     // and each upload remembers who sent it, so only customers' photos are removed.
     "ALTER TABLE order_problems ADD COLUMN chat_cleared_at TEXT",
     `CREATE TABLE IF NOT EXISTS uploads (

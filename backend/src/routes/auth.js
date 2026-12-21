@@ -21,7 +21,7 @@ const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 const codeLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 15 });
 const socialLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
-// 1.53.0: wrong passwords are also counted per account (from any network) and
+// 1.54.0: wrong passwords are also counted per account (from any network) and
 // per network (for any account), so guessing from many phones, or trying many
 // emails from one place, is stopped too. Only wrong tries count, and the
 // numbers are high enough that a shared mobile network is not blocked.

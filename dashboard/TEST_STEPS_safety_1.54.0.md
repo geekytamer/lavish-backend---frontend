@@ -1,4 +1,4 @@
-# Test steps: safety review 1.53.0 (server + dashboards), app 2.46.0
+# Test steps: safety review 1.54.0 (server + dashboards), app 2.46.0
 
 ## A settled problem's chat is deleted
 1. In the app, report a problem on a paid order with a photo and some words. Write one message; answer it from the store dashboard (Problems).
