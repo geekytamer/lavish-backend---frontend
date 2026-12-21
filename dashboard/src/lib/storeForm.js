@@ -23,7 +23,6 @@ export function storeToForm(vendor = {}) {
     offersPickup: !!vendor.fulfillment?.pickup,
     deliveryFee: vendor.delivery_fee ?? '',
     freeDeliveryOver: vendor.fulfillment?.freeDeliveryOver ?? '',
-    deliveryEta: vendor.fulfillment?.deliveryEta || '',
     pickupAddress: vendor.fulfillment?.pickupAddress || '',
     pickupHours: vendor.fulfillment?.pickupHours || '',
     taxEnabled: !!vendor.taxEnabled,
@@ -83,7 +82,8 @@ export function storePayload(form, { isAdmin = false } = {}) {
     pickup: !!form.offersPickup,
     deliveryFee: num(form.deliveryFee),
     freeDeliveryOver: num(form.freeDeliveryOver),
-    deliveryEta: String(form.deliveryEta || '').trim(),
+    // 1.38.0: no delivery times anywhere (owner, 2026-12-20).
+    deliveryEta: '',
     pickupAddress: String(form.pickupAddress || '').trim(),
     pickupHours: String(form.pickupHours || '').trim(),
   };

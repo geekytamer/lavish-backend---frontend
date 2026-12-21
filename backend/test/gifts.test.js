@@ -274,3 +274,94 @@ test('signs in with that mobile already saved: told when the phone registers for
   await call('POST', '/notifications/devices', noor, { token: 'tok-noor', platform: 'android' });
   assert.ok(db.get("SELECT id FROM notifications WHERE dedupe_key = 'gift-received:g-noor:u-noor'"));
 });
+
+// 1.38.0 (app 2.34.0): the receiver types the delivery address; anonymous gifts.
+test('receiver types the address: stores wait, page asks, saved once, then stores are told', async () => {
+  const content = await call('GET', '/content/home');
+  assert.strictEqual(content.body.giftAddressByRecipient, true);
+
+  const created = await call('POST', '/orders', buyer, {
+    id: 'g-addr', items: [{ productId: 'p-a', quantity: 1 }], shippingAddress: '',
+    fulfillment: { 'v-a': 'delivery' },
+    gift: { recipientName: 'Sara', recipientPhone: '9123 4567', recipientAddress: true, anonymous: true, senderName: 'Hidden' },
+  });
+  assert.strictEqual(created.status, 201);
+  const g = created.body.order.gift;
+  assert.strictEqual(g.recipientAddress, true);
+  assert.strictEqual(g.waitingForAddress, true);
+  assert.strictEqual(g.senderName, null, 'anonymous: no name, not even the account name');
+
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-addr'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-addr');
+  const storeNotes = () => db.all("SELECT * FROM notifications WHERE audience = 'vendor' AND dedupe_key LIKE 'new-order:g-addr:%'");
+  assert.strictEqual(storeNotes().length, 0, 'the store is not told yet');
+  const blocked = await call('PATCH', '/orders/g-addr/status', vendorA, { status: 'processing' });
+  assert.strictEqual(blocked.body.code, 'GIFT_WAITING_FOR_ADDRESS');
+
+  const gift = (await call('GET', `/gifts/${g.token}`)).body.gift;
+  assert.strictEqual(gift.needsAddress, true);
+  assert.strictEqual(gift.senderName, null);
+  const html = await (await fetch(`${origin}/gift/${g.token}`)).text();
+  assert.match(html, /Where should we deliver it\?/);
+  assert.match(html, /From someone who thinks of you/);
+
+  const short = await call('POST', `/gifts/${g.token}/address`, null, { address: 'x', city: 'Muscat' });
+  assert.strictEqual(short.body.code, 'GIFT_ADDRESS_ADDRESS');
+  const ok = await call('POST', `/gifts/${g.token}/address`, null, {
+    address: 'Al Mouj, Street 5, Villa 12', city: 'Muscat', latitude: 23.61, longitude: 58.29,
+  });
+  assert.strictEqual(ok.status, 200);
+  assert.strictEqual(ok.body.gift.needsAddress, false);
+  assert.strictEqual(ok.body.gift.address, undefined, 'the address is not sent back on the link');
+  const row = db.get("SELECT shipping_address, delivery_lat, delivery_lng FROM orders WHERE id = 'g-addr'");
+  assert.deepStrictEqual({ ...row }, { shipping_address: 'Al Mouj, Street 5, Villa 12, Muscat', delivery_lat: 23.61, delivery_lng: 58.29 });
+  assert.strictEqual(storeNotes().length, 1, 'now the store is told');
+  assert.ok(db.get("SELECT * FROM notifications WHERE dedupe_key = 'gift-address:g-addr'"));
+
+  const again = await call('POST', `/gifts/${g.token}/address`, null, { address: 'Somewhere else 1', city: 'Sohar' });
+  assert.strictEqual(again.body.code, 'GIFT_ADDRESS_DONE');
+  const store = (await call('GET', '/vendors/v-a/orders', vendorA)).body;
+  const mine = (store.orders || store).find((o) => o.id === 'g-addr');
+  assert.strictEqual(mine.shipping_address, 'Al Mouj, Street 5, Villa 12, Muscat');
+  assert.strictEqual(mine.gift.waitingForAddress, false);
+  assert.strictEqual((await call('PATCH', '/orders/g-addr/status', vendorA, { status: 'processing' })).status, 200);
+});
+
+test('receiver picks AND types the address: stores wait for both', async () => {
+  const created = await call('POST', '/orders', buyer, {
+    id: 'g-both', items: [{ productId: 'p-dress', quantity: 1 }], fulfillment: { 'v-a': 'delivery' },
+    gift: { recipientName: 'Sara', recipientPhone: '9123 4567', recipientChooses: true, recipientAddress: true },
+  });
+  const { token } = created.body.order.gift;
+  db.run("UPDATE orders SET payment_status = 'paid', status = 'paid', paid_at = ? WHERE id = 'g-both'", [new Date().toISOString()]);
+  await notify.orderPaid(db, 'g-both');
+  const storeNotes = () => db.all("SELECT * FROM notifications WHERE audience = 'vendor' AND dedupe_key LIKE 'new-order:g-both:%'");
+  const id = (await call('GET', `/gifts/${token}`)).body.gift.items[0].id;
+  await call('POST', `/gifts/${token}/choose`, null, { items: [{ id, size: 'M', color: 'Navy' }] });
+  assert.strictEqual(storeNotes().length, 0, 'still waiting for the address');
+  // The web form works too.
+  const form = await fetch(`${origin}/gift/${token}/address`, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'address=Qurum%2C+Way+3012%2C+House+4&city=Muscat',
+  });
+  assert.strictEqual(form.status, 303);
+  assert.strictEqual(storeNotes().length, 1);
+});
+
+test('all pickup: nothing to type; express from old apps costs normal delivery', async () => {
+  db.run("UPDATE vendors SET offers_pickup = 1 WHERE id = 'v-a'");
+  const pickup = await call('POST', '/orders', buyer, {
+    id: 'g-pickup', items: [{ productId: 'p-a', quantity: 1 }], fulfillment: { 'v-a': 'pickup' },
+    gift: { recipientName: 'Sara', recipientPhone: '9123 4567', recipientAddress: true },
+  });
+  assert.strictEqual(pickup.body.order.gift.recipientAddress, false);
+  assert.strictEqual(pickup.body.order.gift.waitingForAddress, false);
+  const old = await call('POST', '/orders', buyer, { id: 'o-express', items: [{ productId: 'p-a', quantity: 1 }], shippingAddress: 'Muscat', shippingOption: 'express' });
+  assert.strictEqual(old.status, 201);
+  assert.strictEqual(old.body.order.shippingFee, 1.5);
+  const store = (await call('GET', '/vendors/v-a')).body;
+  const vendor = store.vendor || store;
+  assert.strictEqual(vendor.fulfillment.deliveredBy, 'store');
+  assert.strictEqual(vendor.fulfillment.deliveryEta, null);
+});

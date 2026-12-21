@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.38.0 (2026-12-20)
+Needs backend 1.38.0.
+- **Gifts where the receiver types the address:** the order says "Waiting for the receiver to add the delivery address. Don't send it yet" until they do; then the address shows under "Ship to" with an "Open the spot on the map" button when they picked one. The orders list shows "Waiting for receiver".
+- **Anonymous gifts:** the gift card says "Sent anonymously: don't say who it is from".
+- **No delivery times:** the "Delivery time" box is gone from store settings. Delivery is the store's own delivery at the price it sets ("You deliver to the customer's address yourself, for the price you set below"), plus Pickup.
+
 ## 1.37.0 (2026-12-20)
 Needs backend 1.37.0. Built on 1.35.0 (PR #41); 1.36.0 is kept free for the loyalty cards built at the same time.
 - **New page "Problems & refunds"** for stores (menu My store) and the admin (menu Sales). Each problem shows the item, the customer (name, phone, email), what happened, what they want, their words and photos, and every step with dates.

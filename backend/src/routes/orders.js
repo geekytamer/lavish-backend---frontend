@@ -9,7 +9,7 @@ const v = require('../lib/validate');
 const { allocateDiscount, currentRates, orderSplit } = require('../lib/payouts');
 const coupons = require('../lib/coupons');
 const plans = require('../lib/plans');
-const { parseGift, giftOf, waitingForChoice } = require('../lib/gift');
+const { parseGift, giftOf, waitingForChoice, waitingForAddress } = require('../lib/gift');
 const shipments = require('../lib/shipments');
 const prices = require('../lib/prices');
 const subs = require('../lib/subscriptions');
@@ -23,7 +23,10 @@ const router = express.Router();
 const SETTABLE_STATUSES = ['pending', 'paid', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
 // Fees an older app (no per-store `fulfillment`) pays once per order; Lavish
 // keeps it. Newer apps send `fulfillment` and each store's own fee applies.
-const SHIPPING_FEES = { standard: 1.5, express: 3.5 };
+// Older apps (before pickup/delivery per store) send one shipping option.
+// 1.38.0: no fast delivery any more (owner, 2026-12-20): "express" from an
+// old app is charged as normal delivery.
+const SHIPPING_FEES = { standard: 1.5, express: 1.5 };
 const MAX_QTY_PER_LINE = 100;
 const round3 = (n) => Math.round(n * 1000) / 1000;
 
@@ -317,6 +320,13 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     };
   }
 
+  // 1.38.0: the receiver types the address only when something is delivered
+  // (all pickup = nothing to type). The buyer's address box was hidden.
+  if (gift?.recipientAddress && !Object.values(fulfillment).some((f) => f.mode === 'delivery')) {
+    gift.recipientAddress = false;
+  }
+  const addressByRecipient = Boolean(gift?.recipientAddress);
+
   // Server-authoritative totals: subtotal - discount, then tax + delivery.
   const discountedSubtotal = round3(subtotal - discountAmount);
   const taxAmount = round3(Object.values(fulfillment).reduce((s, f) => s + f.tax, 0));
@@ -339,15 +349,17 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
                              coupon_code, discount_amount, shipping_fee, tax_amount, shipping_option, user_id,
                              is_gift, gift_recipient_name, gift_recipient_phone, gift_sender_name, gift_message,
                              gift_hide_prices, gift_lang, gift_token, fulfillment, gift_recipient_chooses, delivery_lat, delivery_lng, gift_fee,
-                             loyalty_kind, loyalty_vendor_id, loyalty_discount)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [orderId, email, customerPhone || user?.phone || '', String(shippingAddress || ''), total, 'initiated', 'pending',
+                             loyalty_kind, loyalty_vendor_id, loyalty_discount, gift_recipient_address, gift_anonymous)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [orderId, email, customerPhone || user?.phone || '', addressByRecipient ? '' : String(shippingAddress || ''), total, 'initiated', 'pending',
           now, appliedCoupon, discountAmount, shippingFee, taxAmount, perStore ? 'per_store' : shippingOption, user?.id || null,
           gift ? 1 : 0, gift?.recipientName || null, gift?.recipientPhone || null, gift?.senderName || null,
           gift?.message || null, gift ? (gift.hidePrices ? 1 : 0) : 1, gift?.lang || null, gift?.token || null,
-          JSON.stringify(fulfillment), gift?.recipientChooses ? 1 : 0, deliveryLat != null && deliveryLng != null ? deliveryLat : null,
-          deliveryLat != null && deliveryLng != null ? deliveryLng : null, giftFee,
-          loyaltyReward?.kind || null, loyaltyReward?.vendorId || null, loyaltyReward?.amount || 0],
+          JSON.stringify(fulfillment), gift?.recipientChooses ? 1 : 0,
+          !addressByRecipient && deliveryLat != null && deliveryLng != null ? deliveryLat : null,
+          !addressByRecipient && deliveryLat != null && deliveryLng != null ? deliveryLng : null, giftFee,
+          loyaltyReward?.kind || null, loyaltyReward?.vendorId || null, loyaltyReward?.amount || 0,
+          addressByRecipient ? 1 : 0, gift?.anonymous ? 1 : 0],
       );
       Object.values(vendorReceipts).forEach((receipt) => {
         receipt.items.forEach((it) => {
@@ -378,7 +390,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       id: orderId,
       customerEmail: email,
       customerPhone,
-      shippingAddress,
+      shippingAddress: addressByRecipient ? '' : shippingAddress,
       total,
       discountAmount,
       taxAmount,
@@ -400,6 +412,8 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         gift_hide_prices: gift.hidePrices ? 1 : 0,
         gift_token: gift.token,
         gift_recipient_chooses: gift.recipientChooses ? 1 : 0,
+        gift_recipient_address: addressByRecipient ? 1 : 0,
+        gift_anonymous: gift.anonymous ? 1 : 0,
       }) : null,
       paymentStatus: 'initiated',
       status: 'pending',
@@ -550,6 +564,13 @@ router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (re
     return res.status(400).json({
       error: 'Wait: the gift receiver has not chosen the size and colour yet. You will get a notification when they do.',
       code: 'GIFT_WAITING_FOR_CHOICE',
+    });
+  }
+  // 1.38.0: nor typed where to deliver it.
+  if (isVendor && waitingForAddress(orderRow) && status !== 'cancelled') {
+    return res.status(400).json({
+      error: 'Wait: the gift receiver has not added the delivery address yet. You will get a notification when they do.',
+      code: 'GIFT_WAITING_FOR_ADDRESS',
     });
   }
   const changedStep = scoped.some((i) => i.status !== status);

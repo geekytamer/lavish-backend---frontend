@@ -361,6 +361,9 @@ router.get('/home', (req, res) => {
     homeOptions: layout.options,
     // 1.35.0: what the customer pays to send an order as a gift (admin "Prices").
     giftFee: prices.giftFee(db),
+    // 1.38.0 (app 2.34.0): the gift's receiver types the delivery address
+    // on the gift link (POST /gifts/:token/address); the buyer doesn't.
+    giftAddressByRecipient: true,
   });
 });
 

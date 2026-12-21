@@ -25,7 +25,7 @@ const { v4: uuid } = require('uuid');
 const email = require('./email');
 const push = require('./push');
 const whatsapp = require('./whatsapp');
-const { normalizePhone, giftLink, waitingForChoice } = require('../lib/gift');
+const { normalizePhone, giftLink, waitingForChoice, waitingForAddress, giftOnHold } = require('../lib/gift');
 const { label, CUSTOMER_STEPS } = require('../lib/orderStatus');
 const { getSetting } = require('../lib/settings');
 const { statement, periodBounds, omanDay } = require('../lib/payouts');
@@ -152,8 +152,9 @@ async function orderPaid(db, orderId) {
   await giftPaid(db, order).catch(logError('Gift message'));
 
   // A gift whose receiver picks size and colour: stores hear once they have
-  // picked (1.33.0, giftChosen), so nobody prepares the wrong size.
-  if (waitingForChoice(order)) return;
+  // picked (1.33.0, giftChosen), so nobody prepares the wrong size. Same
+  // while the receiver has not typed the address (1.38.0, giftAddressAdded).
+  if (giftOnHold(order)) return;
   await tellStores(db, order, items);
 }
 
@@ -209,7 +210,8 @@ async function tellStores(db, order, items) {
 async function giftChosen(db, orderId) {
   const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
   if (!order || order.payment_status !== 'paid') return;
-  await tellStores(db, order, orderItemsWithNames(db, orderId));
+  // 1.38.0: still waiting for the address: the stores hear after that.
+  if (!waitingForAddress(order)) await tellStores(db, order, orderItemsWithNames(db, orderId));
   const buyerId = customerUserId(db, order);
   if (buyerId) {
     const name = order.gift_recipient_name || '';
@@ -217,6 +219,23 @@ async function giftChosen(db, orderId) {
       audience: 'customer', userId: buyerId, type: 'gift_chosen', dedupeKey: `gift-chosen:${order.id}`,
       title: { en: `${name} chose the size 🎁`, ar: 'تم اختيار المقاس للهدية 🎁' },
       body: { en: 'The store is preparing your gift now.', ar: 'المتجر يجهّز هديتك الآن.' },
+      data: { orderId: order.id },
+    });
+  }
+}
+
+/** 1.38.0: the gift's receiver typed where to deliver it. */
+async function giftAddressAdded(db, orderId) {
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order || order.payment_status !== 'paid') return;
+  if (!waitingForChoice(order)) await tellStores(db, order, orderItemsWithNames(db, orderId));
+  const buyerId = customerUserId(db, order);
+  if (buyerId) {
+    const name = order.gift_recipient_name || '';
+    create(db, {
+      audience: 'customer', userId: buyerId, type: 'gift_chosen', dedupeKey: `gift-address:${order.id}`,
+      title: { en: `${name} added the address 🎁`, ar: 'تمت إضافة عنوان التوصيل للهدية 🎁' },
+      body: { en: 'The store can now prepare and deliver your gift.', ar: 'يمكن للمتجر الآن تجهيز هديتك وتوصيلها.' },
       data: { orderId: order.id },
     });
   }
@@ -745,6 +764,7 @@ module.exports = {
   customerUserId,
   orderPaid,
   giftChosen,
+  giftAddressAdded,
   giftPaid,
   catchUpGifts,
   customersWithPhone,
