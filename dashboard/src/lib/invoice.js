@@ -1,4 +1,5 @@
 import { llMarkSvg } from './llMark.js';
+import { measurementsText } from './tailoring.js';
 import { formatCurrencyStr, formatDateTime, shortId } from './formatters.jsx';
 import { getLang, isRTL, t } from '../i18n/index.js';
 
@@ -44,7 +45,7 @@ export function printInvoice(order, { isAdmin, storeName } = {}) {
   const rows = (order.items || [])
     .map(
       (it) => `<tr>
-        <td>${esc(it.product_name)}${[it.color, it.size].filter(Boolean).length ? `<div class="muted">${esc([it.color, it.size].filter(Boolean).join(' / '))}</div>` : ''}${it.note ? `<div class="muted">${esc(t('Customer note:'))} “${esc(it.note)}”</div>` : ''}</td>
+        <td>${esc(it.product_name)}${[it.color, it.size].filter(Boolean).length ? `<div class="muted">${esc([it.color, it.size].filter(Boolean).join(' / '))}</div>` : ''}${it.note ? `<div class="muted">${esc(t('Customer note:'))} “${esc(it.note)}”</div>` : ''}${Array.isArray(it.measurements) && it.measurements.length ? `<div class="muted">${esc(t('Tailoring'))}: ${esc(measurementsText(it.measurements))}</div>` : ''}</td>
         <td class="num">${esc(it.quantity)}</td>
         <td class="num">${esc(formatCurrencyStr(it.line_total))}</td>
       </tr>`,

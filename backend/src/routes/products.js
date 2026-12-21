@@ -7,6 +7,7 @@ const { toRelative } = require('../lib/url');
 const { serializeProduct } = require('../lib/serialize');
 const { PUBLIC_PRODUCT_SQL, PRODUCT_COLUMNS, PRODUCT_NAME_MAX } = require('../lib/catalog');
 const v = require('../lib/validate');
+const tailoring = require('../lib/tailoring');
 
 const router = express.Router();
 
@@ -170,6 +171,8 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
   const soldOut = flag(pick(body, 'soldOut', 'sold_out')) || 0;
   const soldOutSizesList = soldOutSizes(pick(body, 'soldOutSizes', 'sold_out_sizes'), sizes) || [];
   const oldPrice = compareAtPrice(body, cleanPrice) ?? null;
+  // 1.52.0: made to measure instead of fixed sizes.
+  const tailored = tailoring.clean(body.tailoring);
 
   let sku = normalizeSku(body.sku);
   if (sku && skuTaken(db, resolvedVendorId, sku)) {
@@ -188,8 +191,8 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
     db.run(
       `INSERT INTO products (id, vendor_id, name, description, price, sizes, colors, color_swatches, category_id, image_url,
                              gallery, is_featured, stock_quantity, tags, sku, status, created_at, updated_at,
-                             allow_notes, sold_out, sold_out_sizes, show_stock, compare_at_price)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             allow_notes, sold_out, sold_out_sizes, show_stock, compare_at_price, tailoring)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         productId, resolvedVendorId, cleanName, cleanDescription, cleanPrice,
         JSON.stringify(sizes), JSON.stringify(colors), swatches ? JSON.stringify(swatches) : null,
@@ -197,6 +200,7 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
         JSON.stringify((Array.isArray(gallery) ? gallery : []).filter(Boolean).map((g) => toRelative(g))),
         featured, cleanStock, JSON.stringify(Array.isArray(tags) ? tags : []), sku, status, now, now,
         allowNotes, soldOut, JSON.stringify(soldOutSizesList), showStock, oldPrice,
+        tailored ? JSON.stringify(tailored) : null,
       ],
     );
   } catch (err) {
@@ -241,6 +245,9 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   const soldOut = flag(pick(body, 'soldOut', 'sold_out'));
   const soldOutSizesList = soldOutSizes(pick(body, 'soldOutSizes', 'sold_out_sizes'), sizes || JSON.parse(existing.sizes || '[]'));
   const oldPrice = compareAtPrice(body, cleanPrice ?? existing.price);
+  // 1.52.0: tailoring on (settings) or off (null / false = fixed sizes).
+  const tailoringSent = Object.prototype.hasOwnProperty.call(body, 'tailoring');
+  const tailored = tailoringSent ? tailoring.clean(body.tailoring) : null;
 
   let sku = null;
   if (Object.prototype.hasOwnProperty.call(body, 'sku')) {
@@ -294,6 +301,9 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
   } catch (err) {
     if (isUniqueViolation(err)) return res.status(409).json({ error: `SKU ${sku} is already in use`, field: 'sku' });
     throw err;
+  }
+  if (tailoringSent) {
+    db.run('UPDATE products SET tailoring = ? WHERE id = ?', [tailored ? JSON.stringify(tailored) : null, existing.id]);
   }
   if (oldPrice !== undefined) {
     db.run('UPDATE products SET compare_at_price = ? WHERE id = ?', [oldPrice, existing.id]);

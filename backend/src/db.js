@@ -790,6 +790,11 @@ function ensureColumns() {
     "ALTER TABLE whatsapp_messages ADD COLUMN sent_at TEXT",
     "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_status ON whatsapp_messages(status, created_at)",
     "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_broadcast ON whatsapp_messages(broadcast_id)",
+    // 1.52.0: tailoring (made to measure). The product keeps the store's
+    // measurements and tailoring price; the order line keeps the customer's.
+    "ALTER TABLE products ADD COLUMN tailoring TEXT",
+    "ALTER TABLE order_items ADD COLUMN measurements TEXT",
+    "ALTER TABLE order_items ADD COLUMN tailoring_price REAL DEFAULT 0",
     // 1.45.0: Lavish Look's own running costs and the payments made for them.
     `CREATE TABLE IF NOT EXISTS expenses (
       id TEXT PRIMARY KEY,

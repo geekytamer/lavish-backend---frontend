@@ -1,5 +1,10 @@
 # Dashboard changelog
 
+## 1.52.0 (2026-12-21)
+Needs backend 1.52.0.
+- **Tailoring (تفصيل)** in Products → New / Edit product → Sizes: choose **Fixed sizes** (as before) or **Tailoring (made to measure)**. Tick the measurements you need, set the smallest and largest (cm), add your own measurement with an English and Arabic name, and set the tailoring price added to the product price. The garment picture customers see shows each chosen measurement with its number, and lights up the one you are editing.
+- Orders: a tailored line shows "Tailoring" and every measurement (name and cm) under the product, also on the printed invoice.
+
 ## 1.47.0 (2026-12-21)
 Needs backend 1.47.0.
 - Messages → WhatsApp: the example shows the new service-message words ("Notice about your Lavish Look account").

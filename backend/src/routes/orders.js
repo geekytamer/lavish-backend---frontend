@@ -17,6 +17,7 @@ const subs = require('../lib/subscriptions');
 const loyalty = require('../lib/loyalty');
 const problems = require('../lib/problems');
 const orderInvoice = require('../lib/orderInvoice');
+const tailoring = require('../lib/tailoring');
 
 const router = express.Router();
 
@@ -106,7 +107,7 @@ router.get('/', optionalAuth, v.handle(async (req, res) => {
   const ids = orderRows.map((o) => o.id);
   let items = [];
   if (ids.length) {
-    items = db.all(`SELECT * FROM order_items WHERE order_id IN (${ids.map(() => '?').join(',')})`, ids);
+    items = db.all(`SELECT * FROM order_items WHERE order_id IN (${ids.map(() => '?').join(',')})`, ids).map(tailoring.withMeasurements);
   }
   const byOrder = {};
   items.forEach((item) => {
@@ -171,7 +172,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   // Only products that are actually for sale can be ordered.
   const productIds = [...new Set(items.map((i) => i.productId))];
   const rows = db.all(
-    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock, sizes, colors FROM products
+    `SELECT id, name, vendor_id, price, stock_quantity, sold_out, sold_out_sizes, allow_notes, show_stock, sizes, colors, tailoring FROM products
       WHERE id IN (${productIds.map(() => '?').join(',')}) AND ${PUBLIC_PRODUCT_SQL}`,
     productIds,
   );
@@ -182,7 +183,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
   for (const item of items) {
     const product = productMap[item.productId];
     if (product.sold_out) return res.status(400).json({ error: `${product.name} is sold out` });
-    if (item.size && parseJson(product.sold_out_sizes, []).includes(String(item.size))) {
+    if (item.size && !product.tailoring && parseJson(product.sold_out_sizes, []).includes(String(item.size))) {
       return res.status(400).json({ error: `${product.name} is sold out in size ${item.size}` });
     }
   }
@@ -192,7 +193,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     const open = (json) => { try { return (JSON.parse(json || '[]') || []).length > 0; } catch (_e) { return false; } };
     gift.recipientChooses = items.some((i) => {
       const p = productMap[i.productId];
-      return (!i.size && open(p.sizes)) || (!i.color && open(p.colors));
+      return (!i.size && !tailoring.forProduct(p) && open(p.sizes)) || (!i.color && open(p.colors));
     });
   }
 
@@ -211,18 +212,34 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     }
   }
 
+  // 1.52.0: made-to-measure lines carry the customer's measurements, checked
+  // against the store's smallest and largest, and cost the tailoring price more.
+  const measured = new Map();
+  for (const item of items) {
+    const product = productMap[item.productId];
+    const t = tailoring.forProduct(product);
+    if (!t) continue;
+    try {
+      measured.set(item, { list: tailoring.readOrderLine(product, item.measurements), price: t.price });
+    } catch (err) {
+      return res.status(400).json({ error: err.message, code: 'MEASUREMENTS_NEEDED', productId: product.id });
+    }
+  }
+
   const vendorReceipts = {};
   items.forEach((item) => {
     const product = productMap[item.productId];
     const quantity = Number(item.quantity || 1);
-    const lineTotal = round3(product.price * quantity);
+    const made = measured.get(item);
+    const lineTotal = round3((product.price + (made ? made.price : 0)) * quantity);
     vendorReceipts[product.vendor_id] = vendorReceipts[product.vendor_id] || { subtotal: 0, items: [] };
     vendorReceipts[product.vendor_id].subtotal += lineTotal;
     // The customer's request for the store ("length 56"), only where the store allows notes.
     const notesOn = product.allow_notes && plans.requestAccess(req, product.vendor_id)?.features.customer_notes !== false;
     const note = notesOn ? v.text('note', item.note, MAX_NOTE) : null;
     vendorReceipts[product.vendor_id].items.push({
-      productId: item.productId, color: item.color, size: item.size, note, quantity, vendorId: product.vendor_id, lineTotal,
+      productId: item.productId, color: item.color, size: made ? null : item.size, note, quantity, vendorId: product.vendor_id, lineTotal,
+      measurements: made ? made.list : null, tailoringPrice: made ? made.price : 0,
     });
   });
   const subtotal = Object.values(vendorReceipts).reduce((sum, r) => sum + r.subtotal, 0);
@@ -368,10 +385,12 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
         receipt.items.forEach((it) => {
           exec(
             `INSERT INTO order_items (order_id, product_id, quantity, color, size, line_total, status, vendor_id,
-                                      commission_rate, discount_share, note, delivery_share, tax_share, service_fee)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                      commission_rate, discount_share, note, delivery_share, tax_share, service_fee,
+                                      measurements, tailoring_price)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [orderId, it.productId, it.quantity, it.color || null, it.size || null, it.lineTotal, 'pending', it.vendorId,
-              it.commissionRate, it.discountShare || 0, it.note || null, it.deliveryShare || 0, it.taxShare || 0, it.serviceFee || 0],
+              it.commissionRate, it.discountShare || 0, it.note || null, it.deliveryShare || 0, it.taxShare || 0, it.serviceFee || 0,
+              it.measurements ? JSON.stringify(it.measurements) : null, it.tailoringPrice || 0],
           );
         });
       });
@@ -527,7 +546,7 @@ router.get('/:id', optionalAuth, v.handle(async (req, res) => {
   const db = req.app.locals.db;
   const orderRow = db.get('SELECT * FROM orders WHERE id = ?', [req.params.id]);
   if (!orderRow) return res.status(404).json({ error: 'Not found' });
-  let items = db.all('SELECT * FROM order_items WHERE order_id = ?', [orderRow.id]);
+  let items = db.all('SELECT * FROM order_items WHERE order_id = ?', [orderRow.id]).map(tailoring.withMeasurements);
 
   const user = req.user;
   const vendorView = user?.role === 'vendor' && items.some((i) => i.vendor_id === user.vendorId);
@@ -620,7 +639,7 @@ router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (re
       [orderRow.id, isVendor ? req.user.vendorId : null, status, note, req.user.role, now]);
   });
   const updatedOrder = db.get('SELECT * FROM orders WHERE id = ?', [orderRow.id]) || orderRow;
-  const items = db.all('SELECT * FROM order_items WHERE order_id = ?', [orderRow.id]);
+  const items = db.all('SELECT * FROM order_items WHERE order_id = ?', [orderRow.id]).map(tailoring.withMeasurements);
 
   if (changedStep) {
     notify.orderStepChanged(db, { order: updatedOrder, vendorId: isVendor ? req.user.vendorId : null, status, note })

@@ -1,4 +1,5 @@
 const express = require('express');
+const tailoring = require('../lib/tailoring');
 const router = express.Router();
 const { createLimiter } = require('../lib/rateLimit');
 const { clientIp } = require('../lib/adGuard');
@@ -216,12 +217,12 @@ router.post('/validate', optionalAuth, v.handle(async (req, res) => {
     if (items.length) {
         const ids = [...new Set(items.map((i) => i && String(i.productId || '')).filter(Boolean))];
         const rows = ids.length
-            ? db.all(`SELECT id, vendor_id, price FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+            ? db.all(`SELECT id, vendor_id, price, tailoring FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ids) : [];
         const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
         lines = items.filter((i) => i && byId[i.productId]).map((i) => {
             const p = byId[i.productId];
             const q = Math.max(1, Math.min(99, Math.trunc(Number(i.quantity) || 1)));
-            return { productId: p.id, vendorId: p.vendor_id, lineTotal: p.price * q };
+            return { productId: p.id, vendorId: p.vendor_id, lineTotal: tailoring.unitPrice(p) * q };
         });
     }
     // A store code with an older app: only the store's items can be counted

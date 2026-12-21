@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.52.0 — 2026-12-21
+For dashboard 1.52.0 and app 2.44.0. Older apps keep working (they see tailored products without sizes). Numbers 1.48.0–1.51.0 are kept for store plans, Google/Apple sign-in, discount codes and the loyalty rule. Adds columns `products.tailoring`, `order_items.measurements`, `order_items.tailoring_price`, made automatically at start.
+- **Tailoring (تفصيل)** (owner, 2026-12-21). A store sells a product either in fixed sizes, as before, or made to measure. For tailoring it picks the measurements it needs from a ready list (full length, shoulder width, sleeve length, chest, waist, hips, shoulder to waist, sleeve opening) or adds its own (English + Arabic name), with the smallest and largest it accepts in cm, and one tailoring price added to the product price. Rules in `src/lib/tailoring.js`.
+- Products send `tailoring: { measurements: [{ key, nameEn, nameAr, min, max }], price }` (null = fixed sizes; a tailored product sends `sizes: []`).
+- `POST /orders` lines send `measurements: { key: cm }`. Every measurement must be there and inside the store's range, else 400 `MEASUREMENTS_NEEDED`. The line costs price + tailoring price and keeps `measurements` (name + value) and `tailoring_price`. Discount codes and loyalty previews count the tailoring price too.
+- The store sees the measurements on the order (`items[].measurements`), the invoice PDF (both copies), the store email and the store WhatsApp message.
+
 ## 1.47.0 — 2026-12-21
 For dashboard 1.47.0. No app change.
 - **WhatsApp messages are service messages, not adverts** (owner, 2026-12-21: "I don't need this for marketing"). Meta had classed the first templates as Marketing (more expensive, and people can mute them). New Utility templates with clearer words: `lavish_order_info` (customer messages about an order: order number, status, text, "See my order" button), `lavish_account_notice` (store messages and customer messages without an order), `lavish_gift_notice` (gift receiver). Words in `docs/WHATSAPP_GIFTS.md`. The old names still work by setting `WHATSAPP_ORDER_STATUS_TEMPLATE`, `WHATSAPP_ORDER_TEMPLATE`, `WHATSAPP_GIFT_TEMPLATE`.
