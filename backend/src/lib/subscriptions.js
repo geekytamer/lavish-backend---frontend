@@ -74,13 +74,17 @@ const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.pa
  */
 function lateInfo(row, allPrices, day = today()) {
   const stopped = row && row.status === 'stopped';
-  if (!row || !row.plan || !row.plan_until) return { stopped, daysLate: 0, level: null, canStop: false, endsInDays: null };
+  // 1.53.0: the store cancelled; it ends at the end of what it paid.
+  const cancelled = !!(row && row.cancel_at_end);
+  if (!row || !row.plan || !row.plan_until) return { stopped, cancelled, daysLate: 0, level: null, canStop: false, endsInDays: null };
   const left = daysBetween(day, row.plan_until);
-  if (left >= 0) return { stopped, daysLate: 0, level: null, canStop: false, endsInDays: left <= ENDS_SOON_DAYS ? left : null };
+  if (left >= 0) return { stopped, cancelled, daysLate: 0, level: null, canStop: false, endsInDays: left <= ENDS_SOON_DAYS ? left : null };
   const late = -left;
+  // A cancelled package that ended is not "late": the admin can stop it at once.
+  if (cancelled) return { stopped, cancelled, daysLate: late, level: null, canStop: !stopped, endsInDays: null };
   const l = allPrices.late;
   const level = late >= l.red ? 'red' : late >= l.orange ? 'orange' : late >= l.yellow ? 'yellow' : null;
-  return { stopped, daysLate: late, level: stopped ? null : level, canStop: !stopped && late >= l.stop, endsInDays: null };
+  return { stopped, cancelled, daysLate: late, level: stopped ? null : level, canStop: !stopped && late >= l.stop, endsInDays: null };
 }
 
 /** What one item costs: packages and extra features per month, services per order. */
@@ -114,6 +118,7 @@ function paymentOut(row) {
     paidAt: row.paid_at || null,
     appliedAt: row.applied_at || null,
     coversUntil: row.covers_until || null,
+    auto: !!row.auto,
     ...(row.vendor_name !== undefined ? { vendorName: row.vendor_name, vendorLogo: row.vendor_logo || null } : {}),
   };
 }
@@ -145,7 +150,7 @@ function feesOut(f) {
 /** Everything about one store's subscription (store page "My subscription" and admin). */
 function storeSubscription(db, vendorId) {
   const row = db.get(
-    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until, created_at FROM vendors WHERE id = ?',
+    'SELECT * FROM vendors WHERE id = ?',
     [vendorId],
   );
   if (!row) return null;
@@ -171,6 +176,8 @@ function storeSubscription(db, vendorId) {
     months: STORE_MONTHS,
     discounts: all.discounts,
     servicesOnHold: all.servicesOnHold,
+    // 1.53.0: saved card, automatic renewal, cancelled for the next renewal.
+    renewal: require('./storeRenewals').renewalInfo(db, row),
     // Each package's price for THIS store (its own price for the package it
     // has), the normal price, and the commission % it comes with.
     plans: allPlans.plans.map((p) => {
@@ -196,7 +203,7 @@ function storeSubscription(db, vendorId) {
 function listSubscriptions(db) {
   const allPlans = plans.loadPlans(db);
   const rows = db.all(
-    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until, created_at FROM vendors ORDER BY name',
+    'SELECT id, name, logo_url, status, plan, plan_until, feature_overrides, services, commission_rate, fee_overrides, fees_until, created_at, card_id, cancel_at_end FROM vendors ORDER BY name',
   );
   const all = prices.loadPrices(db);
   const open = db.all("SELECT * FROM store_payments WHERE status IN ('pending', 'paid') ORDER BY created_at DESC");
@@ -218,6 +225,8 @@ function listSubscriptions(db) {
       offer: fees.offerOf(all, r),
       late: lateInfo(r, all),
       stopped: r.status === 'stopped',
+      autoRenew: !!(r.card_id && r.plan && !r.cancel_at_end),
+      cancelAtEnd: !!r.cancel_at_end,
       requests: openBy[r.id] || [],
     };
   });

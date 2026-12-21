@@ -1,5 +1,10 @@
 # Dashboard changelog
 
+## 1.53.0 (2026-12-21)
+Needs backend 1.53.0.
+- **Store → My subscription: card and renewal box.** After a package is paid by card it says "Renews by itself", the day and the amount of the next charge, and the saved card ("Visa •••• 4242"). **Cancel subscription** asks first and says the package stays on until its end date; then the box says "Subscription cancelled" with **Keep my subscription** to undo. **Remove card** stops renewals and deletes the card. A renewal that did not go through shows a red line pointing to Pay now.
+- **Admin → Subscriptions**: tag "Auto-renew" or "Cancelled by store" on each store; in Manage, one line about the saved card or the cancel, and Stop is offered at once for a cancelled package that ended.
+
 ## 1.51.0 (2026-12-21)
 Needs backend 1.51.0.
 - **Loyalty cards → Lavish card: "Each order must be over ___ OMR"** (owner, 2026-12-21). Only orders over this amount (products, not delivery) add a stamp and get the reward. Empty = any amount. The title says the whole rule, e.g. "Buy 5 times (each over 10 OMR), get 15% off order 6". English and Arabic.

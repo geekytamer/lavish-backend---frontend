@@ -2,6 +2,14 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.53.0 — 2026-12-21
+For dashboard 1.53.0. No app change. New columns only (added by themselves at start). Thawani is still the test system.
+- **Store packages renew by card** (owner, 2026-12-21). When a store pays its package on the Thawani card page, the store gets a Thawani customer (`vendors.thawani_customer_id`) and the page saves its card (`save_card_on_success`). Only Thawani's card id and a label like "Visa •••• 4242" are kept (`card_id`, `card_label`), never the card number. The first payment works as before: pay, then the admin turns the package on.
+- **Automatic renewal** (`lib/storeRenewals.js`, checked every hour): one day before the package ends, the saved card is charged for the same package and the same length (1 or 6 months, `vendors.renew_months`) with a Thawani payment intent. A renewal that went through is **turned on by itself** (the admin already gave the store this package) and the store and the admin are told. If the bank asks the store to confirm, or the charge fails, the store is told and pays with "Pay now" on My subscription; the late flags work as before. Each period is tried once (`store_payments.auto`, `renew_for`, `intent_id`, `failure`). A store that already asked for its next period by itself is left alone. Setting `auto_renew_off = 1` turns all renewals off.
+- **Cancel for the next renewal**: `POST /subscriptions/me/cancel` (the package stays on until the end of what was paid, then does not renew; the admin is told), `POST /subscriptions/me/resume` (undo), `DELETE /subscriptions/me/card` (removes the card at Thawani too). A cancelled package that ended has no late flag and the admin can stop the store at once (`late.cancelled`).
+- `/subscriptions/me` and `/subscriptions/:vendorId` return `renewal: {card, autoRenew, cancelAtEnd, cancelledAt, months, next: {date, endsOn, months, amount}, lastAuto}`; each store in `/subscriptions` has `autoRenew`, `cancelAtEnd`; payments have `auto`.
+- **Not yet tried against Thawani itself**: the saved-card charge (`/api/v1/payment_intents`) is written from Thawani's documents and tested with a fake Thawani. Try one renewal on the test system before the live keys.
+
 ## 1.51.0 — 2026-12-21
 For dashboard 1.51.0 and app 2.43.0. Built on 1.50.0 (discount codes). No new table.
 - **Lavish loyalty card: smallest order** (owner, 2026-12-21: "5 invoices … each invoice more than 10 reals", reward 15%, "I can modify it from the admin page"). New Lavish card setting `minOrder` (OMR, products only, not delivery; null = any amount). Only paid orders over it add a stamp, and the reward is used only on an order over it. `PUT /loyalty/admin` takes `lavish.minOrder` (number, or null / "" for any amount). `GET /loyalty/me` sends `lavish.minOrder`.

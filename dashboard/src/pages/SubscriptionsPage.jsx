@@ -34,7 +34,7 @@ export function SubscriptionsPage() {
   const waiting = stores.filter((s) => s.requests.length);
   const ending = stores.filter((s) => s.plan && isEndingSoon(s.planUntil));
   // 1.48.0: stores that did not renew (yellow, orange, red) or were stopped.
-  const late = stores.filter((s) => s.late?.level || s.stopped);
+  const late = stores.filter((s) => s.late?.level || s.stopped || (s.late?.cancelled && s.late?.canStop));
   const shown = filter === 'waiting' ? waiting : filter === 'ending' ? ending : filter === 'late' ? late : stores;
   const plans = query.data?.plans || [];
 
@@ -105,6 +105,9 @@ export function SubscriptionsPage() {
                           {s.late.daysLate === 1 ? t("Late 1 day") : t("Late {0} days", { 0: s.late.daysLate })}{s.late.canStop ? ` · ${t("can stop")}` : ''}
                         </span>
                       ) : s.expired ? <span className="pill danger">{t("Ended")}</span> : null}
+                    {/* 1.53.0: renews from a saved card, or the store cancelled. */}
+                    {s.cancelAtEnd ? <span className="pill subtle">{t("Cancelled by store")}</span>
+                      : s.autoRenew ? <span className="pill success">{t("Auto-renew")}</span> : null}
                     {req ? <span className={`pill ${STATUS_PILL[req.status][0]}`}>{STATUS_PILL[req.status][1]}</span> : null}
                   </span>
                   <span className="btn small">{t("Manage")}</span>
@@ -213,10 +216,21 @@ function ManageStore({ vendorId, plans, onClose }) {
     >
       {query.isLoading || !draft ? <SkeletonRows rows={6} /> : query.isError ? <ErrorState error={query.error} compact /> : (
         <div className="stack gap-lg">
-          {data.stopped || data.late?.level ? (
-            <div className={`renew-banner ${data.stopped ? 'stopped' : data.late.level}`}>
+          {data.renewal && data.plan && !data.stopped && !data.late?.level && !(data.late?.cancelled && data.late?.canStop) ? (
+            <p className="muted xs" style={{ margin: 0 }}>
+              {data.renewal.cancelAtEnd
+                ? t("The store cancelled. Its package will not renew after {0}.", { 0: data.planUntil ? formatDate(data.planUntil) : '' })
+                : data.renewal.autoRenew
+                  ? t("Renews by itself from the store's saved card ({0}).", { 0: data.renewal.card?.label || '' })
+                  : t("No saved card. The store pays each time.")}
+            </p>
+          ) : null}
+          {data.stopped || data.late?.level || (data.late?.cancelled && data.late?.canStop) ? (
+            <div className={`renew-banner ${data.stopped ? 'stopped' : data.late.level || 'soon'}`}>
               <span className="sub-main">
-                <b>{data.stopped ? t("This store is stopped. It is hidden in the app.") : t("The package ended {0} days ago.", { 0: data.late.daysLate })}</b>
+                <b>{data.stopped ? t("This store is stopped. It is hidden in the app.")
+                  : data.late.level ? t("The package ended {0} days ago.", { 0: data.late.daysLate })
+                    : t("The store cancelled and its package ended {0} days ago.", { 0: data.late.daysLate })}</b>
                 <span>{data.stopped
                   ? t("When it pays, turning its package on opens it again. Or open it now.")
                   : data.late.canStop ? t("You can stop the store now. It will be hidden in the app until it pays.") : t("The store can still sell. Stop shows when it is very late.")}</span>
