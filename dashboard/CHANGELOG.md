@@ -7,6 +7,14 @@ Needs backend 1.50.0. (1.48.0 is kept for the store plans work, 1.49.0 for Googl
 - **Times each customer can use it:** Once, A set number, or As many as they like (this replaces the "Once per customer" switch).
 - The list shows the stores, the chosen customers, the times per customer and who pays. The form says that one order takes one code, never two together.
 - English and Arabic. Pictures: `/mnt/project-files/discount-codes/`.
+## 1.48.0 (2026-12-21)
+Needs backend 1.48.0.
+- **Two store plans: Basic and Pro** (owner, 2026-12-21), no product limits. Every package card lists "Store page, orders, invoices and payouts" and "WhatsApp, email and app alerts".
+- **Prices page**: offer price for each package, normal offer months (3), launch offer months (6) and the app launch day; "Paying 6 months at once" % (10); **Late payments** days for the yellow, orange and red flags and the Stop button; **Lavish services On hold** switch (on).
+- **Store → My subscription**: 1 month or 6 months (save 10%); the offer price with the normal price crossed out and a line about the offer; "How it works" (pay by card, Lavish checks it, the package is on); a banner 5 days before the end, then yellow, orange or red once it ended, and "stopped". Lavish services are hidden while on hold.
+- **Admin → Subscriptions**: new filter "Late or stopped", a late flag on each store (yellow, orange, red, "can stop"), the offer tag; in Manage, **Stop subscription** (asks first) when it is very late, and **Turn on again** for a stopped store.
+- **New page Overview → Income**: where Lavish's money comes from by month: Basic and Pro subscriptions, commission on orders, delivery and packing, gift fee.
+- English and Arabic.
 
 ## 1.47.0 (2026-12-21)
 Needs backend 1.47.0.

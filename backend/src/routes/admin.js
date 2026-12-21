@@ -113,6 +113,11 @@ router.patch('/settings', v.handle(async (req, res) => {
   res.json({ commissionRate: defaultCommissionRate(db) });
 }));
 
+// 1.48.0: Lavish income by month: subscriptions (Basic, Pro) and order fees.
+router.get('/income', v.handle(async (req, res) => {
+  res.json(require('../lib/income').income(req.app.locals.db, { months: req.query.months }));
+}));
+
 // 1.35.0: every price in one place (dashboard page "Prices"). The
 // commission (%) is its own setting and is edited here too.
 function pricesOut(db) {

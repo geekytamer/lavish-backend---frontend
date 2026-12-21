@@ -313,7 +313,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     if (tax > 0) spread(receipt.items, tax, 'taxShare');
     // 1.35.0: Lavish services the store has (delivery only on delivery
     // orders). Their price is taken from the store's weekly payment.
-    const lavish = subs.activeServices(store).filter((s) => s !== 'delivery' || mode === 'delivery');
+    const lavish = subs.activeServices(store, allPrices).filter((s) => s !== 'delivery' || mode === 'delivery');
     // 1.41.0: a store may have its own service prices (lib/fees).
     const serviceFee = prices.round3(lavish.reduce((sum, s) => sum + fees.servicePrice(db, store, s, { prices: allPrices }), 0));
     if (serviceFee > 0) spread(receipt.items, serviceFee, 'serviceFee');
