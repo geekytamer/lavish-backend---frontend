@@ -2198,6 +2198,7 @@ export default {
   "Design": "التصميم",
   "Every 3 months": "كل 3 أشهر",
   "Every year": "كل سنة",
+  "Every 6 months": "كل 6 أشهر",
   "Every 2 years": "كل سنتين",
   "Every 3 years": "كل 3 سنوات",
   "Every 5 years": "كل 5 سنوات",
