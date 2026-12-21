@@ -821,6 +821,27 @@ function ensureColumns() {
       created_at TEXT NOT NULL
     )`,
     "CREATE INDEX IF NOT EXISTS idx_expense_payments_paid ON expense_payments(paid_on)",
+    // 1.49.0: customers who sign in with Apple or Google. One row per outside
+    // account (provider + its id), pointing at our user. A user can have both.
+    `CREATE TABLE IF NOT EXISTS user_logins (
+      provider TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      email TEXT,
+      created_at TEXT NOT NULL,
+      last_used_at TEXT,
+      PRIMARY KEY (provider, subject)
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_user_logins_user ON user_logins(user_id)",
+    // 1.50.0: Lavish codes for chosen stores and chosen customers, how many
+    // times each customer may use a code, and who pays the discount. Older
+    // codes keep what they did: a code tied to one store is paid by that store.
+    "ALTER TABLE coupons ADD COLUMN vendor_ids TEXT",
+    "ALTER TABLE coupons ADD COLUMN customer_ids TEXT",
+    "ALTER TABLE coupons ADD COLUMN per_customer_limit INTEGER",
+    "ALTER TABLE coupons ADD COLUMN paid_by TEXT",
+    "UPDATE coupons SET paid_by = CASE WHEN vendor_id IS NOT NULL THEN 'store' ELSE 'lavish' END WHERE paid_by IS NULL",
+    "UPDATE coupons SET per_customer_limit = 1 WHERE once_per_customer = 1 AND per_customer_limit IS NULL",
   ];
   statements.forEach((sql) => {
     try {

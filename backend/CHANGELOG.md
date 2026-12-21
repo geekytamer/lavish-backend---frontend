@@ -3,10 +3,28 @@
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
 ## 1.51.0 — 2026-12-21
-For dashboard 1.51.0 and app 2.43.0. Built on 1.47.0 (1.48.0 store plans, 1.49.0 sign-in and 1.50.0 discount codes are other pull requests). No new table.
+For dashboard 1.51.0 and app 2.43.0. Built on 1.50.0 (discount codes). No new table.
 - **Lavish loyalty card: smallest order** (owner, 2026-12-21: "5 invoices … each invoice more than 10 reals", reward 15%, "I can modify it from the admin page"). New Lavish card setting `minOrder` (OMR, products only, not delivery; null = any amount). Only paid orders over it add a stamp, and the reward is used only on an order over it. `PUT /loyalty/admin` takes `lavish.minOrder` (number, or null / "" for any amount). `GET /loyalty/me` sends `lavish.minOrder`.
 - `POST /loyalty/preview` also returns `lavishNote`: `{ note: "no_stamp" | "reward_needs_more", minOrder, percent }` when the order is not over the amount, else null. Older apps ignore it.
 - To set the owner's rule: admin page Loyalty cards → orders 5, each order over 10 OMR, reward 15%.
+
+## 1.50.0 — 2026-12-21
+For dashboard 1.50.0 and app 2.42.0 (older apps work; they show the server's English words for the two new messages). 1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in. New columns on `coupons` (`vendor_ids`, `customer_ids`, `per_customer_limit`, `paid_by`), added automatically at start.
+- **Lavish codes for all stores or chosen stores** (owner, 2026-12-21). A code made by the admin works on every store's products, or only on the stores the admin picks (`vendor_ids`). Lavish Look pays the discount; the stores get their full share.
+- **Store codes stay on the store's own products** and the store pays, as before. Older admin codes tied to one store keep the store paying (nothing changes for them).
+- **All customers, returning customers, or chosen customers.** New `audience: 'chosen'` with `customer_ids`: only those signed-in accounts can use the code (`NOT_FOR_YOU` for others). A store can only choose people who paid for an order from it. New `GET /coupons/customers?q=` (search name, email, mobile) and `?ids=`.
+- **Times per customer: once, a set number, or as many as they like** (`per_customer_limit`; empty = no limit). The old "once per customer" switch still works and means 1.
+- **One code per order, never two together.** Two codes sent at once are refused (`ONE_CODE_ONLY`) on `/coupons/validate` and `POST /orders`. Codes and loyalty rewards still never go together.
+## 1.49.0 — 2026-12-21
+For app 2.41.0. Built on 1.48.0 (store plans). Adds table `user_logins`, made automatically at start. No dashboard change. Older apps work as before.
+- **Continue with Google / Apple** (owner, 2026-12-21: "sign in or sign up by his account in Google or in Apple"). Customers only; stores and admins keep the password.
+  - `GET /auth/providers` → `{google: {serverClientId, iosClientId} | null, apple: {ios, android: {clientId, redirectUri} | null} | null}`: which buttons the app shows. Only public IDs.
+  - `POST /auth/social` `{provider: google|apple, idToken, nonce?, name?}` → `{token, userId, role, user, isNew, linked, needsMobile}` (201 when the account is new). The token is checked with Google's / Apple's public keys, our app IDs, its time and (Apple) the nonce.
+  - Same email (proven by Google/Apple) as a customer account = the same account; store/admin email → 409 `SOCIAL_EMAIL_NOT_CUSTOMER`; an unproven email that is taken → 409 `SOCIAL_EMAIL_TAKEN`; bad token → 401 `SOCIAL_TOKEN`; not set up → 503 `SOCIAL_OFF`. Disabled accounts → 403.
+  - Apple "Hide my email" works; with no email the account gets `…@no-email.lavishlook.app`, which is never shown (`user.email: null`) and never mailed.
+  - `POST /auth/apple/callback`: Apple's web sign-in (Android) posts here and is sent back to the app (`intent://callback…`).
+  - `needsMobile: true` when the account has no mobile: the app asks for it once (gifts find people by mobile).
+- Server must have: the new settings `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `APPLE_BUNDLE_ID`, `APPLE_SERVICE_ID` (public IDs, not secrets). Without them the buttons stay hidden. Steps in `docs/SOCIAL_SIGN_IN.md`.
 ## 1.48.0 — 2026-12-21
 For dashboard 1.48.0. No app change. Changes saved settings once at start (see "One-time move").
 - **Two store plans instead of three** (owner, 2026-12-21). **Basic** (10 OMR a month): store page, orders, invoices, payouts, WhatsApp/email/app alerts, reviews, followers, sales graphs (analytics), stock count, old price, customer notes. **Pro** (20 OMR a month): everything in Basic + Home page designer, loyalty card, own discount codes. No product limits. Deleting reviews stays an admin exception per store. Plan ids `basic`, `pro`; `plus` is refused.
