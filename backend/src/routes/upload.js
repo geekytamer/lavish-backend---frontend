@@ -55,6 +55,12 @@ router.post('/', requireAuth(['admin', 'vendor', 'customer']), (req, res) => {
     }
     try {
       const saved = storage.saveFile(req.file.buffer, realType, req);
+      try {
+        req.app.locals.db.run('INSERT INTO uploads (path, user_id, role, created_at) VALUES (?, ?, ?, ?)',
+          [saved.path, req.user.id, req.user.role, new Date().toISOString()]);
+      } catch (e) {
+        console.error('Upload record failed', e?.message || e);
+      }
       res.status(201).json({ file: { ...saved, size: req.file.size, mimetype: realType } });
     } catch (e) {
       console.error('Upload failed', e);

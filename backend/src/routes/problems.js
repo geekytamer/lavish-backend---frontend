@@ -23,6 +23,7 @@ const P = require('../lib/problems');
 const { resolveUrl, toRelative } = require('../lib/url');
 const { createLimiter } = require('../lib/rateLimit');
 const notify = require('../services/notify');
+const storage = require('../services/storage');
 
 const router = express.Router();
 const reportLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
@@ -45,6 +46,7 @@ function canSee(user, problem) {
 /** Who may write in the chat now: anyone while it is open; Lavish always. */
 function canMessage(user, problem) {
   if (!user || !problem) return false;
+  if (problem.chat_cleared_at) return false; // 1.53.0: settled and deleted
   if (user.role === 'admin') return true;
   return P.OPEN_STATUSES.includes(problem.status);
 }
@@ -138,7 +140,74 @@ function resolve(db, problem, { outcome, amount = 0, decidedBy, paidBy = 'store'
   });
   const updated = loadProblem(db, problem.id);
   notify.problemResolved(db, updated);
-  return updated;
+  return clearIfSettled(db, updated);
+}
+
+/**
+ * 1.53.0 (owner, 2026-12-21): once a problem is settled, its chat is deleted.
+ * Gone: every chat message, the customer's report text and photos, and the
+ * store's written answer. Kept, for refunds, store payments and disputes: the
+ * reason, what was asked, the store's offer (refund, replacement or no) and
+ * amount, the outcome, the refund and its reference, and the dates.
+ *
+ *   both sides agreed (customer accepted, store gave what was asked, customer
+ *   withdrew): deleted at once, or when the refund is marked sent
+ *   Lavish decided, or the customer did not reply: kept KEEP_DECIDED_DAYS
+ *   days in case of a dispute, then deleted
+ */
+const KEEP_DECIDED_DAYS = 90;
+const AGREED = ['customer', 'store'];
+
+function chatReadyToDelete(row, now = new Date()) {
+  if (!row || row.chat_cleared_at || P.OPEN_STATUSES.includes(row.status)) return false;
+  if (row.outcome === 'refund' && row.refund_status !== 'sent') return false;
+  if (row.status === 'withdrawn' || AGREED.includes(row.decided_by)) return true;
+  const closed = new Date(row.closed_at || row.updated_at || 0).getTime();
+  return now.getTime() - closed > KEEP_DECIDED_DAYS * 86400000;
+}
+
+function clearChat(db, row) {
+  const messages = db.all('SELECT photos FROM problem_messages WHERE problem_id = ?', [row.id]);
+  const photos = [
+    ...(parseList(row.photos)),
+    ...messages.flatMap((m) => parseList(m.photos)),
+  ];
+  const now = new Date().toISOString();
+  db.transaction((exec) => {
+    exec('DELETE FROM problem_messages WHERE problem_id = ?', [row.id]);
+    exec(`UPDATE order_problems SET details = NULL, photos = '[]', store_message = NULL, chat_cleared_at = ?
+           WHERE id = ?`, [now, row.id]);
+  });
+  // Only photos a customer uploaded (for problems) are removed from the disk;
+  // a store's or admin's photo may also be used elsewhere.
+  photos.forEach((p) => {
+    const up = db.get('SELECT role FROM uploads WHERE path = ?', [p]);
+    if (up?.role !== 'customer') return;
+    const stillUsed = db.get("SELECT 1 FROM order_problems WHERE photos LIKE ? AND id != ?", [`%${p}%`, row.id])
+      || db.get('SELECT 1 FROM problem_messages WHERE photos LIKE ?', [`%${p}%`]);
+    if (!stillUsed && storage.deleteFile(p)) db.run('DELETE FROM uploads WHERE path = ?', [p]);
+  });
+  return loadProblem(db, row.id);
+}
+
+function parseList(json) {
+  try { const a = JSON.parse(json || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch (_e) { return []; }
+}
+
+/** Deletes the chat when the problem is settled; returns the row as it is now. */
+function clearIfSettled(db, row) {
+  return chatReadyToDelete(row) ? clearChat(db, row) : row;
+}
+
+/** Hourly: chats of settled problems (also the 90-day ones) are deleted. */
+function clearSettledChats(db, now = new Date()) {
+  const rows = db.all(`SELECT * FROM order_problems WHERE chat_cleared_at IS NULL AND status NOT IN (${OPEN_SQL})`);
+  let n = 0;
+  rows.forEach((r) => {
+    if (!chatReadyToDelete(r, now)) return;
+    try { clearChat(db, r); n += 1; } catch (e) { console.error('Problem chat delete failed', r.id, e?.message || e); }
+  });
+  return n;
 }
 
 /** Answered problems the customer left alone for `customerDays` close with the store's answer. */
@@ -331,7 +400,7 @@ router.post('/:id/withdraw', requireAuth(['customer']), v.handle(async (req, res
   if (!P.OPEN_STATUSES.includes(row.status)) return res.status(400).json({ error: 'This problem is already closed.' });
   const now = new Date().toISOString();
   db.run("UPDATE order_problems SET status = 'withdrawn', updated_at = ?, closed_at = ? WHERE id = ?", [now, now, row.id]);
-  res.json({ problem: present(db, req, loadProblem(db, row.id)) });
+  res.json({ problem: present(db, req, clearIfSettled(db, loadProblem(db, row.id))) });
 }));
 
 // Lavish decides (any problem that is not closed yet).
@@ -370,7 +439,7 @@ router.post('/:id/refund-sent', requireAuth(['admin']), v.handle(async (req, res
     [reference, now, now, row.id]);
   const updated = loadProblem(db, row.id);
   notify.problemRefundSent(db, updated);
-  res.json({ problem: present(db, req, updated) });
+  res.json({ problem: present(db, req, clearIfSettled(db, updated)) });
 }));
 
 // 1.39.0: a chat message from the customer, the store or Lavish.
@@ -393,5 +462,6 @@ router.post('/:id/messages', requireAuth(), v.handle(async (req, res) => {
 }));
 
 router.autoClose = autoClose;
+router.clearSettledChats = clearSettledChats;
 router.present = present;
 module.exports = router;

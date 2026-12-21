@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.53.0 (2026-12-21)
+Needs backend 1.53.0.
+- **Problems:** when a problem is settled its messages and photos are deleted, and the chat shows "Settled: the messages and photos were deleted" with the date. The decision, the amounts and the refund reference stay. Chats where Lavish decided are kept 90 days first.
+
 ## 1.50.0 (2026-12-21)
 Needs backend 1.50.0. (1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in.)
 - **Discount codes (admin):** "Which stores and products" is now **All stores** or **Stores I choose** (tick the stores, with a search). Lavish Look pays the discount on its own codes. With one chosen store you can also pick its products. Older codes made for one store say "Older code: the store pays".
