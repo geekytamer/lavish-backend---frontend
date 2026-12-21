@@ -2279,7 +2279,7 @@ export default {
   "Next payment becomes {0}.": "الدفعة القادمة تصبح {0}.",
   "Payments already saved stay in Payments & invoices.": "الدفعات المحفوظة تبقى في «الدفعات والفواتير».",
   "Delete this payment?": "حذف هذه الدفعة؟",
-  // 1.49.0: discount codes for chosen stores and customers.
+  // 1.50.0: discount codes for chosen stores and customers.
   "Choose at least one store.": "اختر متجرًا واحدًا على الأقل.",
   "Choose at least one customer.": "اختر عميلًا واحدًا على الأقل.",
   "Enter 2 or more.": "أدخل 2 أو أكثر.",

@@ -249,7 +249,7 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
       discountAmount = result.discount;
       appliedCoupon = coupon.code;
       // A store's code is paid by the store, on the lines it covers; a Lavish
-      // code (all stores or chosen stores) is paid by Lavish (1.49.0).
+      // code (all stores or chosen stores) is paid by Lavish (1.50.0).
       if (result.storePays && Array.isArray(result.lines)) couponLines = result.lines;
     }
   }

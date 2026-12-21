@@ -1,4 +1,4 @@
-# Test steps: discount codes 1.49.0 (server + dashboards), app 2.41.0
+# Test steps: discount codes 1.50.0 (server + dashboards), app 2.42.0
 
 Before: make a test customer account in the app (A) and keep one with no orders (B). Use a store that has products (Store 1) and another (Store 2).
 
@@ -20,4 +20,4 @@ Before: make a test customer account in the app (A) and keep one with no orders 
 11. A code and a ready loyalty reward: the reward waits for the next order (as before).
 
 ## Older codes
-12. Codes made before 1.49.0 still work the same. An admin code made for one store says "Older code: the store pays this discount, as before."
+12. Codes made before 1.50.0 still work the same. An admin code made for one store says "Older code: the store pays this discount, as before."

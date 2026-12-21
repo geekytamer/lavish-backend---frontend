@@ -89,7 +89,7 @@ function readCoupon(db, body, { creating, vendorId, existing, stores = [], store
         out.max_uses = v.isBlank(b.max_uses) || Number(b.max_uses) === 0
             ? null : Math.trunc(v.number('max_uses', b.max_uses, { min: 1, max: 1000000 }));
     }
-    // 1.49.0: how many times each customer may use it (empty = as often as
+    // 1.50.0: how many times each customer may use it (empty = as often as
     // they like). The older switch once_per_customer still means 1.
     if (has('per_customer_limit')) {
         const n = v.isBlank(b.per_customer_limit) || Number(b.per_customer_limit) === 0
@@ -100,7 +100,7 @@ function readCoupon(db, body, { creating, vendorId, existing, stores = [], store
         out.once_per_customer = b.once_per_customer ? 1 : 0;
         out.per_customer_limit = b.once_per_customer ? 1 : null;
     }
-    // 1.49.0: chosen customers. A store may only choose its own customers.
+    // 1.50.0: chosen customers. A store may only choose its own customers.
     if (has('customer_ids')) {
         const ids = idList(b.customer_ids);
         if (ids.length > MAX_CUSTOMERS) bad('customer_ids', `Choose at most ${MAX_CUSTOMERS} customers`);
@@ -171,7 +171,7 @@ router.get('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
 }));
 
 /**
- * 1.49.0: find customers to give a code to. ?q= searches name, email and
+ * 1.50.0: find customers to give a code to. ?q= searches name, email and
  * mobile; ?ids=a,b returns those (to show the ones already chosen). A store
  * only finds people who paid for an order from it.
  */
@@ -216,7 +216,7 @@ router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => 
     const storeCode = req.user.role === 'vendor';
     if (storeCode) vendorId = req.user.vendorId;
     else {
-        // 1.49.0: a Lavish code is for every store or for chosen stores, and
+        // 1.50.0: a Lavish code is for every store or for chosen stores, and
         // Lavish pays the discount. (An older dashboard sends one vendor_id.)
         stores = readStores(db, Array.isArray(body.vendor_ids) ? body.vendor_ids
             : (v.isBlank(body.vendor_id) ? [] : [body.vendor_id]));
@@ -261,7 +261,7 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
     let stores = coupons.storesOf(existing);
     let storesChanged = false;
     if (req.user.role === 'admin' && !storeCode && (has('vendor_ids') || has('vendor_id'))) {
-        // 1.49.0: Lavish codes keep a list of stores (one vendor_id from an
+        // 1.50.0: Lavish codes keep a list of stores (one vendor_id from an
         // older dashboard becomes a list of one).
         stores = readStores(db, has('vendor_ids') ? body.vendor_ids : (v.isBlank(body.vendor_id) ? [] : [body.vendor_id]));
         storesChanged = true;
@@ -311,7 +311,7 @@ router.post('/validate', optionalAuth, v.handle(async (req, res) => {
     const { code } = req.body || {};
     const total = Number(req.body?.total) || 0;
     if (!code) return res.status(400).json({ error: 'code is required' });
-    // One code per order, never two together (1.49.0).
+    // One code per order, never two together (1.50.0).
     if (coupons.moreThanOneCode(code)) {
         return res.status(400).json({ error: coupons.ONE_CODE_MESSAGE, code: 'ONE_CODE_ONLY' });
     }

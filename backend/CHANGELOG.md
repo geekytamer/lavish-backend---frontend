@@ -2,8 +2,8 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
-## 1.49.0 — 2026-12-21
-For dashboard 1.49.0 and app 2.41.0 (older apps work; they show the server's English words for the two new messages). 1.48.0 is kept for the store plans work. New columns on `coupons` (`vendor_ids`, `customer_ids`, `per_customer_limit`, `paid_by`), added automatically at start.
+## 1.50.0 — 2026-12-21
+For dashboard 1.50.0 and app 2.42.0 (older apps work; they show the server's English words for the two new messages). 1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in. New columns on `coupons` (`vendor_ids`, `customer_ids`, `per_customer_limit`, `paid_by`), added automatically at start.
 - **Lavish codes for all stores or chosen stores** (owner, 2026-12-21). A code made by the admin works on every store's products, or only on the stores the admin picks (`vendor_ids`). Lavish Look pays the discount; the stores get their full share.
 - **Store codes stay on the store's own products** and the store pays, as before. Older admin codes tied to one store keep the store paying (nothing changes for them).
 - **All customers, returning customers, or chosen customers.** New `audience: 'chosen'` with `customer_ids`: only those signed-in accounts can use the code (`NOT_FOR_YOU` for others). A store can only choose people who paid for an order from it. New `GET /coupons/customers?q=` (search name, email, mobile) and `?ids=`.

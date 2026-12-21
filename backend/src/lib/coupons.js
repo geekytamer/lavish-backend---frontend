@@ -5,18 +5,18 @@
 //   starts_at / expiry_date  start and end (date and time, ISO). An older
 //                            code with only a date ends at the end of that day.
 //   vendor_id                a store's code: only that store's products
-//   vendor_ids               1.49.0, Lavish codes: only these stores (JSON
+//   vendor_ids               1.50.0, Lavish codes: only these stores (JSON
 //                            list; empty = every store)
 //   product_ids              only these products (JSON list; empty = all)
 //   audience                 'everyone' | 'customers' (only people who already
 //                            paid for an order from that store, or from Lavish
-//                            Look for a Lavish-wide code) | 'chosen' (1.49.0:
+//                            Look for a Lavish-wide code) | 'chosen' (1.50.0:
 //                            only the customers in customer_ids)
 //   max_uses                 how many paid orders may use it in total
-//   per_customer_limit       1.49.0: how many times each customer may use it
+//   per_customer_limit       1.50.0: how many times each customer may use it
 //                            (null = as often as they like). The older
 //                            once_per_customer switch means 1.
-//   paid_by                  1.49.0: 'store' | 'lavish'. A store's own code is
+//   paid_by                  1.50.0: 'store' | 'lavish'. A store's own code is
 //                            paid by the store; a Lavish code by Lavish. Older
 //                            codes tied to one store stay paid by the store.
 //   created_by               'admin' | 'vendor'; a store's own code works only

@@ -16,7 +16,7 @@ import { t } from '../i18n/index.js';
 // 1.32.0: discount codes for the admin AND for stores (when their plan has
 // them). Each code has a start and end date and time, can be for some
 // products only, for returning customers only, and can have use limits.
-// 1.49.0: a Lavish code is for every store or chosen stores (Lavish pays); a
+// 1.50.0: a Lavish code is for every store or chosen stores (Lavish pays); a
 // store's code only its own products (the store pays). Both can be for
 // everyone, returning customers or chosen customers, and once, a number of
 // times or as often as each customer likes. One code per order, never two.

@@ -1,4 +1,4 @@
-// Server 1.49.0: Lavish codes for all or chosen stores and customers, uses per
+// Server 1.50.0: Lavish codes for all or chosen stores and customers, uses per
 // customer, one code per order, and who pays the discount.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
