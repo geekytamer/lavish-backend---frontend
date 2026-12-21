@@ -38,10 +38,19 @@ export const STATUS_PILL = {
   cancelled: ['subtle', t("Cancelled")],
 };
 
+// 1.41.0: what each status means, shown on the admin Payments list.
+export const STATUS_HELP = {
+  pending: t("The store asked but has not paid by card yet."),
+  paid: t("Money received. Press Turn on to give it to the store."),
+  applied: t("Paid and turned on. Nothing to do."),
+  cancelled: t("Given up or replaced by a newer request. Nothing was charged."),
+};
+
 export const METHOD_LABEL = {
   card: t("Card"),
   manual: t("Recorded by Lavish"),
   free: t("Per order, from weekly payment"),
+  gift: t("Free time from Lavish"),
 };
 
 export function priceText(amount, kind) {
@@ -54,3 +63,21 @@ export const isEndingSoon = (until) => {
   const days = (new Date(until) - Date.now()) / 86400000;
   return days <= 31;
 };
+
+/** 1.41.0: "12%" with up to 2 decimals. */
+export const pctText = (n) => `${Number(n || 0).toLocaleString('en', { maximumFractionDigits: 2 })}%`;
+
+/**
+ * What Lavish takes from one order of `sale` OMR (pickup or delivery), for the
+ * example on "My subscription". Same rules as the server's payouts.
+ */
+export function exampleCut(fees, services, sale = 10, delivery = true) {
+  const commission = Math.round(sale * (fees.commissionRate || 0) * 10) / 1000;
+  const lines = [{ key: 'commission', label: t("Commission {0}", { 0: pctText(fees.commissionRate) }), amount: commission }];
+  SERVICE_INFO.forEach((s) => {
+    if (!services?.[s.key] || (s.key === 'delivery' && !delivery)) return;
+    lines.push({ key: s.key, label: s.label, amount: fees.services[s.key]?.price || 0 });
+  });
+  const total = Math.round(lines.reduce((sum, l) => sum + l.amount, 0) * 1000) / 1000;
+  return { sale, lines, total, youGet: Math.round((sale - total) * 1000) / 1000 };
+}

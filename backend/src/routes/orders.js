@@ -12,6 +12,7 @@ const plans = require('../lib/plans');
 const { parseGift, giftOf, waitingForChoice, waitingForAddress } = require('../lib/gift');
 const shipments = require('../lib/shipments');
 const prices = require('../lib/prices');
+const fees = require('../lib/fees');
 const subs = require('../lib/subscriptions');
 const loyalty = require('../lib/loyalty');
 const problems = require('../lib/problems');
@@ -308,7 +309,8 @@ router.post('/', optionalAuth, v.handle(async (req, res) => {
     // 1.35.0: Lavish services the store has (delivery only on delivery
     // orders). Their price is taken from the store's weekly payment.
     const lavish = subs.activeServices(store).filter((s) => s !== 'delivery' || mode === 'delivery');
-    const serviceFee = prices.round3(lavish.reduce((sum, s) => sum + (allPrices.services[s] || 0), 0));
+    // 1.41.0: a store may have its own service prices (lib/fees).
+    const serviceFee = prices.round3(lavish.reduce((sum, s) => sum + fees.servicePrice(db, store, s, { prices: allPrices }), 0));
     if (serviceFee > 0) spread(receipt.items, serviceFee, 'serviceFee');
     receipt.fulfillment = mode;
     receipt.deliveryFee = fee;

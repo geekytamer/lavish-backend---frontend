@@ -1,5 +1,13 @@
 # Dashboard changelog
 
+## 1.41.0 (2026-12-21)
+Needs backend 1.41.0.
+- **Prices:** commission per package (Basic, Plus, Pro). Empty = the normal commission.
+- **Subscriptions:** each store row shows its commission and "Own fees". Manage has "What Lavish takes from this store": its own commission, package price, delivery and packing prices, an optional last day and a note the store reads. **Give free time** adds months or days to the package for free.
+- **Subscriptions → Payments:** every store payment, what it is for (package and months, until when), amount, how it was paid and its status, with a filter and a line explaining each status.
+- **Store "My subscription":** new card "What Lavish takes from you": commission %, package price, Lavish services per order, an example sale of 10 OMR and what the store gets. Packages show their commission. Free time shows in History.
+- English and Arabic.
+
 ## 1.39.0 (2026-12-20)
 Needs backend 1.39.0.
 - **Problems & refunds: each problem is a chat** (owner, 2026-12-20). The other side's messages are on one side and yours on the other: for a store, the customer on the left and the store on the right; for the admin, the customer on the left and the store and Lavish on the right. Lavish's messages have their own purple. The report, the store's answer, Lavish's decision and the refund are bubbles too, and small centred lines show steps like "The customer asked Lavish to help".

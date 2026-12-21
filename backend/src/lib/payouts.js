@@ -18,8 +18,8 @@
 // A line is "earned" once its order is paid and the line is not cancelled.
 // Periods follow Oman time (UTC+4); weeks start on Monday.
 
-const { defaultCommissionRate } = require('./settings');
 const problems = require('./problems');
+const fees = require('./fees');
 
 const OMAN_OFFSET_MS = 4 * 3600000;
 const EXCLUDED_LINE_STATUSES = ['cancelled', 'refunded'];
@@ -29,12 +29,12 @@ function rateOf(value, fallback) {
   return value == null || value === '' || !Number.isFinite(Number(value)) ? fallback : Number(value);
 }
 
-/** Commission % each store pays right now (store override or platform default). */
+/**
+ * Commission % each store pays right now: its own rate, else its package's,
+ * else the platform default (1.41.0, lib/fees).
+ */
 function currentRates(db) {
-  const fallback = defaultCommissionRate(db);
-  const rows = db.all('SELECT id, commission_rate FROM vendors');
-  const map = Object.fromEntries(rows.map((r) => [r.id, rateOf(r.commission_rate, fallback)]));
-  return (vendorId) => (vendorId in map ? map[vendorId] : fallback);
+  return fees.currentRates(db);
 }
 
 /** Money for one order line, as the store sees it. */

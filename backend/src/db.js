@@ -762,6 +762,12 @@ function ensureColumns() {
     "ALTER TABLE orders ADD COLUMN gift_recipient_address INTEGER DEFAULT 0",
     "ALTER TABLE orders ADD COLUMN gift_address_at TEXT",
     "ALTER TABLE orders ADD COLUMN gift_anonymous INTEGER DEFAULT 0",
+    // 1.41.0: a store's own fees (package price, service prices, note) and the
+    // last day they apply; what a package payment covers (until which day).
+    "ALTER TABLE vendors ADD COLUMN fee_overrides TEXT",
+    "ALTER TABLE vendors ADD COLUMN fees_until TEXT",
+    "ALTER TABLE store_payments ADD COLUMN covers_until TEXT",
+    "CREATE INDEX IF NOT EXISTS idx_store_payments_status ON store_payments(status, created_at)",
   ];
   statements.forEach((sql) => {
     try {

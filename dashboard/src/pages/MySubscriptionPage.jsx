@@ -1,15 +1,17 @@
 // 1.35.0 (owner, 2026-12-17): the store's package and Lavish services. The
 // store picks one and pays by card (Thawani); Lavish turns it on after that.
+// 1.41.0 (owner, 2026-12-21): "What Lavish takes from you" shows the store
+// its commission, package price and service prices, with an example order.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CheckCircle2, Clock, Crown, CreditCard, Minus, X } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Crown, CreditCard, Minus, Percent, X } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { Segmented } from '../components/Segmented.jsx';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, productLimitText } from '../lib/plans.js';
-import { EXTRA_FEATURES, SERVICE_INFO, STATUS_PILL, itemLabel } from '../lib/subscriptions.js';
+import { EXTRA_FEATURES, SERVICE_INFO, STATUS_PILL, exampleCut, itemLabel, pctText } from '../lib/subscriptions.js';
 import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
 import { getLang, t } from '../i18n/index.js';
 
@@ -87,6 +89,8 @@ export function MySubscriptionPage() {
         </span>
       </div>
 
+      {d.fees ? <WhatLavishTakes d={d} /> : null}
+
       {open.length ? (
         <div className="card">
           <p className="eyebrow">{t("Waiting")}</p>
@@ -128,7 +132,11 @@ export function MySubscriptionPage() {
             return (
               <div key={p.id} className={`pkg-card ${mine ? 'current' : ''}`}>
                 <div className="row gap-sm"><b>{nameOf(p)}</b>{mine ? <span className="pill brand">{t("Your package")}</span> : null}</div>
-                <div className="pkg-price">{formatCurrencyStr(p.price)} <span className="muted xs">{t("/ month")}</span></div>
+                <div className="pkg-price">
+                  {formatCurrencyStr(p.price)} <span className="muted xs">{t("/ month")}</span>
+                  {p.normalPrice != null && p.price !== p.normalPrice ? <s className="muted xs" style={{ marginInlineStart: 6 }}>{formatCurrencyStr(p.normalPrice)}</s> : null}
+                </div>
+                {p.commissionRate != null ? <div className="muted xs"><Percent size={12} /> {t("Commission {0} of each sale", { 0: pctText(p.commissionRate) })}</div> : null}
                 <ul className="pkg-list">
                   <li><Check size={14} /> {productLimitText(p.maxProducts)}</li>
                   {FEATURE_INFO.filter((f) => EXTRA_FEATURES.includes(f.key)).map((f) => (
@@ -157,7 +165,7 @@ export function MySubscriptionPage() {
                 <span className="svc-icon"><s.icon size={22} /></span>
                 <span className="sub-main">
                   <b>{s.label}</b>
-                  <span className="muted xs">{s.help} {t("{0} per order, taken from your weekly payment.", { 0: formatCurrencyStr(d.prices.services[s.key] || 0) })}</span>
+                  <span className="muted xs">{s.help} {t("{0} per order, taken from your weekly payment.", { 0: formatCurrencyStr(d.fees?.services?.[s.key]?.price ?? d.prices.services[s.key] ?? 0) })}</span>
                 </span>
                 {on ? <span className="pill success">{t("On")}</span> : waiting ? <span className="pill amber">{t("Waiting for Lavish")}</span> : (
                   <button type="button" className="btn small brand" disabled={busy} onClick={() => ask.mutate({ kind: 'service', item: s.key })}>{t("Ask for it")}</button>
@@ -192,13 +200,69 @@ export function MySubscriptionPage() {
           <div key={p.id} className="sub-line">
             <span className="sub-main">
               <b>{itemLabel(p.kind, p.item, d.plans)}</b>
-              <span className="muted xs">{formatDate(p.appliedAt || p.paidAt)}</span>
+              <span className="muted xs">
+                {formatDate(p.appliedAt || p.paidAt)}
+                {p.coversUntil ? ` · ${t("until {0}", { 0: formatDate(p.coversUntil) })}` : ''}
+                {p.method === 'gift' && p.note ? ` · ${p.note}` : ''}
+              </span>
             </span>
-            <b>{p.kind === 'service' ? t("per order") : formatCurrencyStr(p.amount)}</b>
-            <span className="pill success">{p.kind === 'service' ? t("From payments") : t("Paid")}</span>
+            <b>{p.kind === 'service' ? t("per order") : p.method === 'gift' ? t("Free") : formatCurrencyStr(p.amount)}</b>
+            <span className="pill success">{p.kind === 'service' ? t("From payments") : p.method === 'gift' ? t("Free time from Lavish") : t("Paid")}</span>
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// 1.41.0: everything Lavish takes from the store, in plain words + an example.
+function WhatLavishTakes({ d }) {
+  const f = d.fees;
+  const own = f.own || {};
+  const onServices = SERVICE_INFO.filter((x) => d.services[x.key]);
+  const ex = exampleCut(f, d.services, 10, true);
+  const why = f.commissionFrom === 'store'
+    ? (own.until ? t("Your own rate until {0}", { 0: formatDate(own.until) }) : t("Your own rate"))
+    : f.commissionFrom === 'plan' ? t("From your package") : t("Lavish's normal rate");
+  return (
+    <div className="card stack gap-sm">
+      <div>
+        <p className="eyebrow">{t("Your fees")}</p>
+        <h3>{t("What Lavish takes from you")}</h3>
+      </div>
+      {own.active && own.note ? <div className="pill amber" style={{ alignSelf: 'flex-start' }}>{own.note}{own.until ? ` · ${t("until {0}", { 0: formatDate(own.until) })}` : ''}</div> : null}
+      <div className="sub-line">
+        <span className="sub-main"><b>{t("Commission on each sale")}</b><span className="muted xs">{why}. {t("Taken from your weekly payment.")}</span></span>
+        <b>{pctText(f.commissionRate)}</b>
+      </div>
+      <div className="sub-line">
+        <span className="sub-main">
+          <b>{t("Package")}</b>
+          <span className="muted xs">
+            {d.plan ? t("Paid by card every month, before it is turned on.") : t("You have no package.")}
+            {f.planPriceFrom === 'store' && f.normalPlanPrice != null ? ` ${t("Normal price {0}.", { 0: formatCurrencyStr(f.normalPlanPrice) })}` : ''}
+          </span>
+        </span>
+        <b>{d.plan ? t("{0} a month", { 0: formatCurrencyStr(f.planPrice || 0) }) : '—'}</b>
+      </div>
+      {onServices.map((x) => (
+        <div key={x.key} className="sub-line">
+          <span className="sub-main"><b>{x.label}</b><span className="muted xs">{x.key === 'delivery' ? t("Only on delivery orders.") : t("On every order.")} {t("Taken from your weekly payment.")}</span></span>
+          <b>{t("{0} per order", { 0: formatCurrencyStr(f.services[x.key]?.price || 0) })}</b>
+        </div>
+      ))}
+      <div className="sub-box">
+        <p className="eyebrow">{t("Example: a sale of {0}", { 0: formatCurrencyStr(ex.sale) })}</p>
+        {ex.lines.map((l) => (
+          <div key={l.key} className="row gap-sm" style={{ justifyContent: 'space-between' }}>
+            <span className="muted small-text">{l.label}</span><span>- {formatCurrencyStr(l.amount)}</span>
+          </div>
+        ))}
+        <div className="row gap-sm" style={{ justifyContent: 'space-between', marginTop: 6 }}>
+          <b>{t("You get")}</b><b style={{ color: 'var(--success)' }}>{formatCurrencyStr(ex.youGet)}</b>
+        </div>
+      </div>
+      <p className="muted xs">{t("The delivery fee your customers pay and any tax go to you in full. Lavish pays you at the end of every week (My payments).")}</p>
     </div>
   );
 }
