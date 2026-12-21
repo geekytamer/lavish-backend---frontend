@@ -139,7 +139,7 @@ function Broadcast() {
   const api = useApiClient();
   const qc = useQueryClient();
   const { notify } = useToast();
-  const empty = { to: 'customers', titleEn: '', titleAr: '', bodyEn: '', bodyAr: '', link: '' };
+  const empty = { to: 'customers', titleEn: '', titleAr: '', bodyEn: '', bodyAr: '', link: '', whatsapp: false };
   const [form, setForm] = useState(empty);
   // The message waiting for "Send" in the dialog: the form, or a past one to resend.
   const [confirm, setConfirm] = useState(null);
@@ -151,10 +151,16 @@ function Broadcast() {
   const reach = info.data?.reach || {};
   const countFor = (to) => (to === 'customers' ? reach.customers : to === 'stores' ? reach.stores : (reach.customers || 0) + (reach.stores || 0)) || 0;
   const count = countFor(form.to);
+  // 1.44.0: WhatsApp numbers the message can reach.
+  const waFor = (to) => (to === 'customers' ? reach.whatsappCustomers : to === 'stores' ? reach.whatsappStores : (reach.whatsappCustomers || 0) + (reach.whatsappStores || 0)) || 0;
+  const whatsappReady = Boolean(info.data?.whatsappReady);
+  const dailyLimit = info.data?.whatsappDailyLimit || 250;
+  // Meta's Marketing price for Oman numbers (rate card of 1 Oct 2026), about US$0.034 each.
+  const waCost = (n) => `~US$${(n * 0.0341).toFixed(2)}`;
   const send = useMutation({
     mutationFn: (msg) => api.post('/admin/broadcast', msg),
     onSuccess: (d, msg) => {
-      notify({ type: 'success', message: t("Sent to {0} customers and {1} stores.", { 0: d.customers, 1: d.stores }) });
+      notify({ type: 'success', message: t("Sent to {0} customers and {1} stores.", { 0: d.customers, 1: d.stores }) + (d.whatsapp != null ? ` ${t("WhatsApp: {0} numbers, going out now.", { 0: d.whatsapp })}` : '') });
       if (!msg.resendOf) setForm(empty);
       qc.invalidateQueries({ queryKey: ['broadcast', api.base] });
     },
@@ -185,7 +191,7 @@ function Broadcast() {
     notify({ type: 'info', message: t("Cancelled. Nothing was sent.") });
   };
   const resendMsg = (s) => ({
-    to: s.to, titleEn: s.titleEn, titleAr: s.titleAr || '', bodyEn: s.bodyEn || '', bodyAr: s.bodyAr || '', link: s.link || '', resendOf: s.at,
+    to: s.to, titleEn: s.titleEn, titleAr: s.titleAr || '', bodyEn: s.bodyEn || '', bodyAr: s.bodyAr || '', link: s.link || '', whatsapp: Boolean(s.viaWhatsapp), resendOf: s.at,
   });
   const busy = !!pending || send.isPending;
 
@@ -206,6 +212,14 @@ function Broadcast() {
           <label className="label">{t("Text (English)")}<textarea className="input" rows={3} maxLength={300} value={form.bodyEn} onChange={(e) => set({ bodyEn: e.target.value })} /></label>
           <label className="label">{t("Text (Arabic)")}<textarea className="input" dir="rtl" rows={3} maxLength={300} value={form.bodyAr} onChange={(e) => set({ bodyAr: e.target.value })} /></label>
         </div>
+        <label className="row gap-sm" style={{ alignItems: 'flex-start', marginTop: 10, opacity: whatsappReady ? 1 : 0.6 }}>
+          <input type="checkbox" checked={form.whatsapp && whatsappReady} disabled={!whatsappReady} onChange={(e) => set({ whatsapp: e.target.checked })} style={{ marginTop: 3 }} />
+          <span>
+            <strong>{t("Also send on WhatsApp")}</strong>{whatsappReady ? <span className="muted xs"> · {t("{0} numbers", { 0: waFor(form.to) })}</span> : <span className="muted xs"> · {t("off until WhatsApp is connected")}</span>}
+            <span className="muted xs" style={{ display: 'block' }}>{t("From the Lavish Look number. WhatsApp counts this as an advert: Meta charges more for each message, people can tap Stop, and sending too often can lower the number's rating. Use it for real news only.")}</span>
+            {whatsappReady ? <span className="muted xs" style={{ display: 'block' }}>{t("Cost about {0}. At most {1} people a day (Meta's limit for the number): the rest goes the next day by itself.", { 0: waCost(waFor(form.to)), 1: dailyLimit })}</span> : null}
+          </span>
+        </label>
         {form.titleEn ? (
           <div className="form two" style={{ marginTop: 8 }}>
             <PhonePreview title={form.titleEn} body={form.bodyEn} lang="en" />
@@ -227,7 +241,14 @@ function Broadcast() {
               {info.data.sent.map((s) => (
                 <tr key={s.at}>
                   <td>{formatDateTime(s.at)}{s.resendOf ? <span className="muted xs"> · {t("sent again")}</span> : null}</td>
-                  <td>{toLabel[s.to] || s.to}</td>
+                  <td>
+                    {toLabel[s.to] || s.to}
+                    {s.whatsappProgress ? (
+                      <span className="muted xs" style={{ display: 'block' }}>
+                        {t("WhatsApp: {0} sent, {1} waiting, {2} failed", { 0: s.whatsappProgress.sent, 1: s.whatsappProgress.waiting, 2: s.whatsappProgress.failed })}
+                      </span>
+                    ) : null}
+                  </td>
                   <td>{s.titleEn}{s.titleAr ? <span className="muted"> · {s.titleAr}</span> : null}</td>
                   <td>{s.customers}</td>
                   <td>{s.stores}</td>
@@ -251,7 +272,7 @@ function Broadcast() {
       <ConfirmDialog
         open={!!confirm}
         title={confirm?.resendOf ? t("Send again to {0}?", { 0: toLabel[confirm?.to] }) : t("Send to {0}?", { 0: toLabel[confirm?.to] })}
-        message={t("{0} accounts get this message. You have {1} seconds to cancel after you press Send.", { 0: countFor(confirm?.to), 1: COUNTDOWN })}
+        message={`${t("{0} accounts get this message. You have {1} seconds to cancel after you press Send.", { 0: countFor(confirm?.to), 1: COUNTDOWN })}${confirm?.whatsapp && whatsappReady ? ` ${t("It also goes to {0} WhatsApp numbers (cost about {1}).", { 0: waFor(confirm?.to), 1: waCost(waFor(confirm?.to)) })}` : ''}`}
         confirmLabel={confirm?.resendOf ? t("Send again") : t("Send now")}
         busy={send.isPending}
         onConfirm={() => start(confirm)}

@@ -68,6 +68,14 @@ const config = {
   whatsappInvoiceTemplate: process.env.WHATSAPP_INVOICE_TEMPLATE || "lavish_order_invoice",
   // 1.44.0: a store's new order: its own PDF + the customer's name and mobile.
   whatsappStoreOrderTemplate: process.env.WHATSAPP_STORE_ORDER_TEMPLATE || "lavish_store_order",
+  // 1.44.0: customer order messages with a "See my order" button (opens the app on the order).
+  whatsappOrderStatusTemplate: process.env.WHATSAPP_ORDER_STATUS_TEMPLATE || "lavish_order_status",
+  // 1.44.0: admin "Send to many" on WhatsApp (a Marketing template).
+  whatsappAnnouncementTemplate: process.env.WHATSAPP_ANNOUNCEMENT_TEMPLATE || "lavish_announcement",
+  // Meta lets a number start chats with this many different people a day
+  // (250 until the business is verified, then 1,000, 10,000, ...). "Send to many"
+  // stays under it; the rest goes the next day. Raise it when Meta raises yours.
+  whatsappDailyLimit: Number(process.env.WHATSAPP_DAILY_LIMIT || 250),
   // Language for WhatsApp when we don't know the customer's app language.
   whatsappDefaultLang: (process.env.WHATSAPP_DEFAULT_LANG || "en").toLowerCase() === "ar" ? "ar" : "en",
   // Payout reminders are checked on this interval (minutes). 0 = off.

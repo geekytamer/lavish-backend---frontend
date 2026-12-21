@@ -783,6 +783,13 @@ function ensureColumns() {
     "ALTER TABLE vendors ADD COLUMN fees_until TEXT",
     "ALTER TABLE store_payments ADD COLUMN covers_until TEXT",
     "CREATE INDEX IF NOT EXISTS idx_store_payments_status ON store_payments(status, created_at)",
+    // 1.44.0: admin "Send to many" on WhatsApp waits in a queue (status 'queued')
+    // and goes out at a steady pace within Meta's daily limit.
+    "ALTER TABLE whatsapp_messages ADD COLUMN payload TEXT",
+    "ALTER TABLE whatsapp_messages ADD COLUMN broadcast_id TEXT",
+    "ALTER TABLE whatsapp_messages ADD COLUMN sent_at TEXT",
+    "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_status ON whatsapp_messages(status, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_broadcast ON whatsapp_messages(broadcast_id)",
   ];
   statements.forEach((sql) => {
     try {

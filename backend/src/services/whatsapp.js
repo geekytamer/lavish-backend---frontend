@@ -119,6 +119,28 @@ async function send(payload, what) {
 /** Tell a gift's recipient on WhatsApp. Never throws. */
 const sendGift = (gift) => send(giftTemplatePayload(gift), 'gift');
 
+/**
+ * Customer order message with a button (1.44.0): same body as the update
+ * template ({{1}} title, {{2}} text) and a URL button
+ * https://api.lavishlook.app/open/order/{{1}} that opens the app on the order.
+ */
+function orderStatusPayload({ to, lang, title, body, orderId }) {
+  const p = orderUpdatePayload({ to, lang, title, body });
+  p.template.name = config.whatsappOrderStatusTemplate;
+  p.template.components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(orderId) }] });
+  return p;
+}
+
+/** Admin message to many (1.44.0, Marketing template): {{1}} title, {{2}} text. */
+function announcementPayload({ to, lang, title, body }) {
+  const p = orderUpdatePayload({ to, lang, title, body });
+  p.template.name = config.whatsappAnnouncementTemplate;
+  return p;
+}
+
+const sendOrderStatus = (msg) => send(orderStatusPayload(msg), 'order status');
+const sendAnnouncement = (msg) => send(announcementPayload(msg), 'announcement');
+
 /** Send an order update (same text as the app notification) to a customer. Never throws. */
 const sendOrderUpdate = (msg) => send(orderUpdatePayload(msg), 'order update');
 
@@ -183,6 +205,6 @@ const sendStoreOrder = (msg) => send(storeOrderPayload(msg), 'store order');
 const sendInvoice = (msg) => send(invoicePayload(msg), 'invoice');
 
 module.exports = {
-  enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, sendStoreOrder,
-  giftTemplatePayload, orderUpdatePayload, invoicePayload, storeOrderPayload,
+  enabled, endpoint, sendGift, sendOrderUpdate, sendInvoice, sendStoreOrder, sendOrderStatus, sendAnnouncement,
+  giftTemplatePayload, orderUpdatePayload, invoicePayload, storeOrderPayload, orderStatusPayload, announcementPayload,
 };

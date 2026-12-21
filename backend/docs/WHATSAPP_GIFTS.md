@@ -103,6 +103,20 @@ The message language follows the app language of the buyer at checkout.
 When the buyer leaves the message empty `{{3}}` is "🎁"; when there is no
 sender name it is "someone special" / "شخص يحبك".
 
+## 2a. The order status template with a button (1.44.0)
+
+Same as `lavish_order_update` below (same words, same {{1}} {{2}}), named
+`lavish_order_status`, plus a **Visit website** button, Dynamic URL
+`https://api.lavishlook.app/open/order/{{1}}` (the server fills in the order id),
+text "See my order" / "شاهد طلبي". Last line of the body: "Tap below to see your
+order." / "اضغط بالأسفل لمشاهدة طلبك." Used for every customer message about an order.
+
+## 2e. The announcement template (admin "Send to many", optional)
+
+`lavish_announcement`, category **Marketing**, {{1}} title, {{2}} text. Only
+needed if the admin ticks "Also send on WhatsApp". At most
+`WHATSAPP_DAILY_LIMIT` (default 250) different people a day; the rest waits.
+
 ## 2b. The update template (1.18.0, used for everything since 1.44.0)
 
 WhatsApp Manager → **Message templates → Create template**:

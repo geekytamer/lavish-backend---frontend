@@ -53,12 +53,15 @@ after(() => {
 test('a paid guest order gets the "Order placed" message on WhatsApp, once', async () => {
   await notify.orderPaid(db, 'order-guest-1');
   await notify.orderPaid(db, 'order-guest-1'); // payment reported twice
-  const mine = sent.filter((m) => m.body.to === '96891234567' && m.body.template.name === 'lavish_order_update');
+  const mine = sent.filter((m) => m.body.to === '96891234567' && m.body.template.name === 'lavish_order_status');
   assert.strictEqual(mine.length, 1);
   const msg = mine[0];
   assert.match(msg.url, /\/1234567890\/messages$/);
   assert.strictEqual(msg.auth, 'Bearer test-token');
-  assert.strictEqual(msg.body.template.name, 'lavish_order_update');
+  assert.strictEqual(msg.body.template.name, 'lavish_order_status');
+  // 1.44.0: "See my order" button: /open/order/<id> opens the app on the order.
+  const button = msg.body.template.components.find((c) => c.type === 'button');
+  assert.deepStrictEqual(button.parameters, [{ type: 'text', text: 'order-guest-1' }]);
   assert.strictEqual(msg.body.template.language.code, 'en');
   const [title, body] = msg.body.template.components[0].parameters.map((p) => p.text);
   assert.strictEqual(title, 'Order placed');
@@ -74,7 +77,7 @@ test('order steps follow the app language of the customer (Arabic) and each step
   await notify.orderStepChanged(db, { order, vendorId: 'v-a', status: 'shipped' });
   await notify.orderStepChanged(db, { order, vendorId: 'v-a', status: 'delivered' });
   await new Promise((r) => setTimeout(r, 20));
-  const mine = sent.filter((m) => m.body.to === '96891112222' && m.body.template.name === 'lavish_order_update');
+  const mine = sent.filter((m) => m.body.to === '96891112222' && m.body.template.name === 'lavish_order_status');
   assert.strictEqual(mine.length, 2);
   assert.strictEqual(mine[0].body.template.language.code, 'ar');
   assert.strictEqual(mine[0].body.template.components[0].parameters[0].text, 'طلبك في الطريق إليك');
@@ -242,4 +245,47 @@ test('1.44.0: the admin can switch WhatsApp off per message; "New in" is off unl
   await wait();
   assert.strictEqual(sent.length, before);
   texts.saveCustom(db, {});
+});
+
+test('1.44.0: admin "Send to many" can also go on WhatsApp (customers with a mobile, stores with a phone)', async () => {
+  const before = sent.length;
+  const result = await notify.broadcast(db, {
+    to: 'everyone', title: { en: 'Eid sale', ar: 'تخفيضات العيد' }, body: { en: '20% off this week', ar: 'خصم 20% هذا الأسبوع' }, viaWhatsapp: true,
+  });
+  assert.ok(result.whatsapp >= 2);
+  await new Promise((r) => setTimeout(r, 250 * (result.whatsapp + 1)));
+  const mine = sent.slice(before);
+  assert.strictEqual(mine.length, result.whatsapp);
+  assert.deepStrictEqual(notify.broadcastProgress(db, result.broadcastId), { sent: result.whatsapp, waiting: 0, failed: 0 });
+  assert.ok(mine.every((m) => m.body.template.name === 'lavish_announcement'));
+  const huda = mine.find((m) => m.body.to === '96891112222');
+  assert.strictEqual(huda.body.template.language.code, 'ar');
+  assert.strictEqual(huda.body.template.components[0].parameters[0].text, 'تخفيضات العيد');
+  // Without the tick, nothing goes on WhatsApp.
+  const again = await notify.broadcast(db, { to: 'customers', title: { en: 'x' }, body: { en: 'y' } });
+  assert.strictEqual(again.whatsapp, undefined);
+});
+
+test('1.44.0: "Send to many" on WhatsApp never goes over the daily limit; the rest waits for the next day', async () => {
+  const config = require('../src/config');
+  const before = { limit: config.whatsappDailyLimit };
+  const now = new Date().toISOString();
+  for (let i = 0; i < 5; i += 1) {
+    db.run("INSERT INTO users (id, email, password_hash, role, name, phone, created_at) VALUES (?, ?, 'x', 'customer', 'Q', ?, ?)",
+      [`u-q${i}`, `q${i}@t.dev`, `9700 000${i}`, now]);
+  }
+  const people = db.get("SELECT COUNT(DISTINCT to_phone) AS n FROM whatsapp_messages WHERE status = 'sent'").n;
+  config.whatsappDailyLimit = people + 2; // room for 2 more people today
+  try {
+    const out = await notify.broadcast(db, { to: 'customers', title: { en: 'News' }, body: { en: 'Hello' }, viaWhatsapp: true });
+    await new Promise((r) => setTimeout(r, 1200));
+    const p = notify.broadcastProgress(db, out.broadcastId);
+    assert.ok(p.sent <= 2, `sent ${p.sent}`);
+    assert.ok(p.waiting >= out.whatsapp - 2);
+    // The next day there is room again.
+    const later = await notify.runWhatsappQueue(db, { now: new Date(Date.now() + 25 * 3600000), pauseMs: 0 });
+    assert.ok(later > 0);
+  } finally {
+    config.whatsappDailyLimit = before.limit;
+  }
 });

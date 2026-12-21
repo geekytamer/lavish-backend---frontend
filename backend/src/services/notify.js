@@ -146,8 +146,8 @@ async function sendWhatsappOnce(db, { key, orderId = null, to, template, lang, s
   );
   if (!claimed) return null;
   const result = await send();
-  db.run('UPDATE whatsapp_messages SET status = ?, error = ?, meta_id = ? WHERE id = ?',
-    [result.status, result.error || null, result.id || null, id]);
+  db.run('UPDATE whatsapp_messages SET status = ?, error = ?, meta_id = ?, sent_at = ? WHERE id = ?',
+    [result.status, result.error || null, result.id || null, new Date().toISOString(), id]);
   return result;
 }
 
@@ -214,9 +214,14 @@ async function whatsappToCustomer(db, order, { key, type, title, body, userId })
   const lang = customerLang(db, userId, order);
   const text = body[lang] || body.en;
   const words = WITH_COMPLAIN_NOTE.has(type) ? `${text} ${COMPLAIN_IN_APP[lang]}` : text;
+  // 1.44.0: with an order, the message has a "See my order" button that opens the app on it.
+  const withButton = Boolean(order?.id);
   return sendWhatsappOnce(db, {
-    key, orderId: order?.id || null, to, template: config.whatsappOrderTemplate, lang,
-    send: () => whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: words }),
+    key, orderId: order?.id || null, to, lang,
+    template: withButton ? config.whatsappOrderStatusTemplate : config.whatsappOrderTemplate,
+    send: () => (withButton
+      ? whatsapp.sendOrderStatus({ to, lang, title: title[lang] || title.en, body: words, orderId: order.id })
+      : whatsapp.sendOrderUpdate({ to, lang, title: title[lang] || title.en, body: words })),
   });
 }
 
@@ -718,7 +723,7 @@ async function payoutPaid(db, payout) {
  * Admin message to many people at once (1.19.0): all customers (phone app
  * list + push), all stores (dashboard bell) or everyone. Returns the counts.
  */
-async function broadcast(db, { to, title, body, link = '' }) {
+async function broadcast(db, { to, title, body, link = '', viaWhatsapp = false }) {
   const id = uuid();
   const now = new Date().toISOString();
   const data = JSON.stringify(link ? { broadcastId: id, link } : { broadcastId: id });
@@ -755,7 +760,89 @@ async function broadcast(db, { to, title, body, link = '' }) {
       }
     }
   }
-  return { customers: customers.length, stores: stores.length, phones };
+  // 1.44.0: also on WhatsApp from the Lavish Look number (Marketing template).
+  const wa = viaWhatsapp && whatsapp.enabled() ? broadcastWhatsapp(db, id, { customers, stores, title, body }) : 0;
+  return { broadcastId: id, customers: customers.length, stores: stores.length, phones, ...(viaWhatsapp ? { whatsapp: wa } : {}) };
+}
+
+/** Who "Send to many" reaches on WhatsApp: customers with a mobile, stores with a phone. */
+function broadcastPhones(db, { customers = [], stores = [] }) {
+  const seen = new Set();
+  const out = [];
+  customers.forEach((uid) => {
+    const to = normalizePhone(db.get('SELECT phone FROM users WHERE id = ?', [uid])?.phone);
+    if (to && !seen.has(to)) { seen.add(to); out.push({ to, lang: customerLang(db, uid, null) }); }
+  });
+  stores.forEach((vid) => {
+    const v = db.get('SELECT phone, contact_number FROM vendors WHERE id = ?', [vid]);
+    const to = normalizePhone(v?.phone) || normalizePhone(v?.contact_number);
+    if (to && !seen.has(to)) { seen.add(to); out.push({ to, lang: config.whatsappVendorLang }); }
+  });
+  return out;
+}
+
+/**
+ * The admin's message on WhatsApp: every number is put in a queue (saved in
+ * the database, so a restart loses nothing) and `runWhatsappQueue` sends them
+ * at a steady pace within Meta's daily limit. Returns how many are queued.
+ */
+function broadcastWhatsapp(db, id, { customers, stores, title, body }) {
+  const list = broadcastPhones(db, { customers, stores });
+  const now = new Date().toISOString();
+  db.transaction((exec) => {
+    list.forEach(({ to, lang }) => exec(
+      `INSERT OR IGNORE INTO whatsapp_messages (id, dedupe_key, to_phone, template, lang, status, payload, broadcast_id, created_at)
+       VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
+      [uuid(), `broadcast:${id}:${to}`, to, config.whatsappAnnouncementTemplate, lang,
+        JSON.stringify({ title: (lang === 'ar' && title.ar) || title.en, body: (lang === 'ar' && body.ar) || body.en || title.en }), id, now],
+    ));
+  });
+  setImmediate(() => runWhatsappQueue(db).catch(logError('WhatsApp queue')));
+  return list.length;
+}
+
+/** Different people we started a WhatsApp chat with in the last 24 hours. */
+function whatsappPeopleToday(db, now = new Date()) {
+  const since = new Date(now.getTime() - 24 * 3600000).toISOString();
+  return db.get("SELECT COUNT(DISTINCT to_phone) AS n FROM whatsapp_messages WHERE status = 'sent' AND sent_at > ?", [since])?.n || 0;
+}
+
+let queueRunning = false;
+/**
+ * Sends queued "Send to many" messages, about 5 a second, and never more than
+ * the daily limit of different people (orders and gifts count too and always
+ * go first). What is left waits for the next run (every minute). Server load
+ * is tiny: one small web request per message.
+ */
+async function runWhatsappQueue(db, { now = new Date(), pauseMs = 200 } = {}) {
+  if (queueRunning || !whatsapp.enabled()) return 0;
+  queueRunning = true;
+  let sent = 0;
+  try {
+    const room = Math.max(0, config.whatsappDailyLimit - whatsappPeopleToday(db, now));
+    if (!room) return 0;
+    const rows = db.all("SELECT * FROM whatsapp_messages WHERE status = 'queued' ORDER BY created_at LIMIT ?", [Math.min(room, 600)]);
+    for (const row of rows) {
+      let p = {};
+      try { p = JSON.parse(row.payload || '{}'); } catch { p = {}; }
+      db.run("UPDATE whatsapp_messages SET status = 'sending' WHERE id = ? AND status = 'queued'", [row.id]);
+      const result = await whatsapp.sendAnnouncement({ to: row.to_phone, lang: row.lang, title: p.title, body: p.body });
+      db.run('UPDATE whatsapp_messages SET status = ?, error = ?, meta_id = ?, sent_at = ? WHERE id = ?',
+        [result.status, result.error || null, result.id || null, new Date().toISOString(), row.id]);
+      sent += 1;
+      if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
+    }
+  } finally {
+    queueRunning = false;
+  }
+  return sent;
+}
+
+/** How a "Send to many" is doing on WhatsApp: sent, waiting, failed. */
+function broadcastProgress(db, broadcastId) {
+  const rows = db.all('SELECT status, COUNT(*) AS n FROM whatsapp_messages WHERE broadcast_id = ? GROUP BY status', [broadcastId]);
+  const by = Object.fromEntries(rows.map((r) => [r.status, r.n]));
+  return { sent: by.sent || 0, waiting: (by.queued || 0) + (by.sending || 0), failed: by.failed || 0 };
 }
 
 /**
@@ -1020,6 +1107,9 @@ module.exports = {
   whatsappToCustomer,
   whatsappInvoice,
   whatsappStoreOrder,
+  broadcastPhones,
+  broadcastProgress,
+  runWhatsappQueue,
   whatsappToVendor,
   orderStepChanged,
   deliveryStep,

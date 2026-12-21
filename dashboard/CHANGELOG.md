@@ -3,6 +3,7 @@
 ## 1.44.0 (2026-12-21)
 Needs backend 1.44.0.
 - **Messages → WhatsApp works** (owner, 2026-12-21). Once the Lavish Look number is connected on the server the tab says "WhatsApp is on". Pick **To customers** or **To stores**, and each message has its own **Send** switch. The words are the phone app words (change them in Phone app); the example shows the WhatsApp message as it arrives. "New products from a store the customer follows" is off until you switch it on.
+- **Send to many → "Also send on WhatsApp"** (tick box, off by default): shows how many numbers it reaches, the cost (about US$0.034 a message, Meta's advert price for Oman), and that at most the daily limit of people get it per day (the rest goes the next day). "Sent before" shows WhatsApp: sent, waiting, failed.
 - "Who gets what" shows the WhatsApp column, with the new customer invoice (PDF) and store complaints.
 - English and Arabic.
 
