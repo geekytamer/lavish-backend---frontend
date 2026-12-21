@@ -1,5 +1,12 @@
 # Dashboard changelog
 
+## 1.50.0 (2026-12-21)
+Needs backend 1.50.0. (1.48.0 is kept for the store plans work, 1.49.0 for Google and Apple sign-in.)
+- **Discount codes (admin):** "Which stores and products" is now **All stores** or **Stores I choose** (tick the stores, with a search). Lavish Look pays the discount on its own codes. With one chosen store you can also pick its products. Older codes made for one store say "Older code: the store pays".
+- **Who can use it:** All customers, Only returning customers, or **Customers I choose** (search by name, email or mobile; shows how many orders each person has). Stores only see people who bought from them.
+- **Times each customer can use it:** Once, A set number, or As many as they like (this replaces the "Once per customer" switch).
+- The list shows the stores, the chosen customers, the times per customer and who pays. The form says that one order takes one code, never two together.
+- English and Arabic. Pictures: `/mnt/project-files/discount-codes/`.
 ## 1.48.0 (2026-12-21)
 Needs backend 1.48.0.
 - **Two store plans: Basic and Pro** (owner, 2026-12-21), no product limits. Every package card lists "Store page, orders, invoices and payouts" and "WhatsApp, email and app alerts".
