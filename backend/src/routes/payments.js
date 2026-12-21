@@ -73,6 +73,13 @@ function markPaid(db, order, sessionId) {
       [now, sessionId || null, order.id],
     );
     if (changed) exec("UPDATE order_items SET status = 'paid' WHERE order_id = ?", [order.id]);
+    // 1.54.0: paid after its stock was put back (an old, left payment page):
+    // take the pieces off the stock again so the store's numbers stay right.
+    if (changed && exec('UPDATE orders SET stock_restored = 0 WHERE id = ? AND COALESCE(stock_restored, 0) = 1', [order.id])) {
+      db.all('SELECT product_id, quantity FROM order_items WHERE order_id = ?', [order.id]).forEach((it) => {
+        exec('UPDATE products SET stock_quantity = MAX(0, COALESCE(stock_quantity, 0) - ?) WHERE id = ?', [it.quantity, it.product_id]);
+      });
+    }
   });
   return changed > 0;
 }
@@ -91,6 +98,40 @@ function markCancelled(db, order) {
     }
   });
   return true;
+}
+
+// 1.54.0: orders left unpaid hold their pieces only for a while. Before this,
+// stock came back only when the customer pressed Cancel on the payment page,
+// so a closed app or browser kept the pieces "sold" for ever.
+//   never opened the payment page: released after OPEN_PAGE_HOURS
+//   opened it: released after LEFT_PAGE_HOURS, once Thawani says it is not paid
+const OPEN_PAGE_HOURS = 2;
+const LEFT_PAGE_HOURS = 24;
+async function releaseAbandoned(db, now = new Date()) {
+  const ago = (h) => new Date(now.getTime() - h * 3600000).toISOString();
+  const rows = db.all(
+    `SELECT * FROM orders WHERE payment_status IN ('initiated', 'pending') AND status != 'cancelled'
+       AND ((session_id IS NULL OR session_id = '') AND created_at < ? OR created_at < ?)
+     ORDER BY created_at LIMIT 200`,
+    [ago(OPEN_PAGE_HOURS), ago(LEFT_PAGE_HOURS)],
+  );
+  let released = 0;
+  for (const order of rows) {
+    try {
+      if (order.session_id) {
+        const result = await fetchThawaniPayment(order);
+        if (result.paid) {
+          if (markPaid(db, order, result.sessionId)) notifyPaid(db, order.id).catch(() => {});
+          continue;
+        }
+        if (result.state === 'unknown') continue; // Thawani did not answer: try again later
+      }
+      if (markCancelled(db, order)) released += 1;
+    } catch (e) {
+      console.error('[payments] release check failed', { orderId: order.id, error: e?.message || e });
+    }
+  }
+  return released;
 }
 
 // Verify with Thawani and update the order. Returns the resulting payment status.
@@ -295,4 +336,5 @@ router.get('/payment-methods', requireAuth(), v.handle(async (req, res) => {
 }));
 
 module.exports = router;
-module.exports._internal = { buildLineItems, expectedBaisa, fetchThawaniPayment, syncOrderPayment, markCancelled };
+module.exports.releaseAbandoned = releaseAbandoned;
+module.exports._internal = { buildLineItems, expectedBaisa, fetchThawaniPayment, syncOrderPayment, markCancelled, markPaid };

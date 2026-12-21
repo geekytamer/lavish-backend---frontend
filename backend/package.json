@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.53.0",
+  "version": "1.54.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -29,7 +29,7 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.1",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "pdfkit": "^0.17.2",
     "resend": "^6.8.0",
     "sql.js": "^1.13.0",

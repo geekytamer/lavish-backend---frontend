@@ -274,8 +274,18 @@ async function start() {
   setInterval(() => {
     try { shipments.stopOldLiveSharing(db); } catch (e) { console.error('Live sharing cleanup failed', e?.message || e); }
   }, 5 * 60000).unref();
+  // 1.54.0: unpaid orders give their pieces back after a while.
+  const release = () => paymentRoutes.releaseAbandoned(db)
+    .then((n) => { if (n) console.log(`[payments] ${n} unpaid order(s) released`); })
+    .catch((e) => console.error('Releasing unpaid orders failed', e?.message || e));
+  setTimeout(release, 60000);
+  setInterval(release, 15 * 60000).unref();
   // 1.37.0: problems the customer left alone after the store answered close by themselves.
-  const closeProblems = () => { try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); } };
+  const closeProblems = () => {
+    try { problemRoutes.autoClose(db); } catch (e) { console.error('Problem auto-close failed', e?.message || e); }
+    // 1.54.0: settled problems lose their chat (decided ones after 90 days).
+    try { problemRoutes.clearSettledChats(db); } catch (e) { console.error('Problem chat delete failed', e?.message || e); }
+  };
   setInterval(closeProblems, 60 * 60000).unref();
   // 1.44.0: "Send to many" on WhatsApp goes out from its queue, within Meta's daily limit.
   setInterval(() => notify.runWhatsappQueue(db).catch((e) => console.error('WhatsApp queue failed', e?.message || e)), 60000).unref();

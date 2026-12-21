@@ -21,6 +21,14 @@ const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 const codeLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 15 });
 const socialLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
+// 1.54.0: wrong passwords are also counted per account (from any network) and
+// per network (for any account), so guessing from many phones, or trying many
+// emails from one place, is stopped too. Only wrong tries count, and the
+// numbers are high enough that a shared mobile network is not blocked.
+const accountFailLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
+const networkFailLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 100 });
+const changePasswordLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const peek = (limiter, key) => limiter.count(key);
 
 // Compared against when the email is unknown, so a wrong email takes as long
 // as a wrong password and nobody can test which emails have accounts.
@@ -97,12 +105,21 @@ router.post('/login', v.handle(async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
 
-  const key = `${clientIp(req)}:${String(email).trim().toLowerCase()}`;
+  const account = String(email).trim().toLowerCase();
+  const key = `${clientIp(req)}:${account}`;
   const attempt = loginLimiter.hit(key);
-  if (!attempt.allowed) {
+  const tooMany = !attempt.allowed
+    || peek(accountFailLimiter, account) >= 30
+    || peek(networkFailLimiter, clientIp(req)) >= 100;
+  if (tooMany) {
     res.set('Retry-After', String(attempt.retryAfterSec));
-    return res.status(429).json({ error: 'Too many login attempts. Please try again later.' });
+    return res.status(429).json({ error: 'Too many login attempts. Please try again later.', code: 'TOO_MANY_TRIES' });
   }
+  const failed = () => {
+    accountFailLimiter.hit(account);
+    networkFailLimiter.hit(clientIp(req));
+    return res.status(401).json({ error: 'Invalid credentials' });
+  };
 
   const db = req.app.locals.db;
   // Exact match first (legacy rows may have mixed case), then case-insensitive.
@@ -110,12 +127,10 @@ router.post('/login', v.handle(async (req, res) => {
     db.get('SELECT * FROM users WHERE email = ?', [email]) ||
     db.get('SELECT * FROM users WHERE lower(email) = ?', [String(email).trim().toLowerCase()]);
   const ok = await bcrypt.compare(String(password), user ? user.password_hash : DUMMY_HASH);
-  if (!user || !ok) return res.status(401).json({ error: 'Invalid credentials' });
+  if (!user || !ok) return failed();
   // Admins only sign in through the hidden admin dashboard. Anywhere else the
   // answer is the same as a wrong password, so it gives nothing away.
-  if (user.role === 'admin' && !cameThroughAdminDoor(req)) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
+  if (user.role === 'admin' && !cameThroughAdminDoor(req)) return failed();
 
   if (user.status === 'disabled') {
     return res.status(403).json({ error: 'This account has been disabled', code: 'ACCOUNT_DISABLED' });
@@ -332,6 +347,9 @@ router.post('/change-password', requireAuth(), v.handle(async (req, res) => {
   if (!currentPassword || !newPassword) {
     return res.status(400).json({ error: 'currentPassword and newPassword are required' });
   }
+  if (!changePasswordLimiter.hit(req.user.id).allowed) {
+    return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.', code: 'TOO_MANY_TRIES' });
+  }
   const weak = passwordProblem(newPassword, req.user.role);
   if (weak) return res.status(400).json({ error: weak, field: 'newPassword' });
   const db = req.app.locals.db;
@@ -348,3 +366,4 @@ router.post('/change-password', requireAuth(), v.handle(async (req, res) => {
 
 module.exports = router;
 module.exports.publicUser = publicUser;
+module.exports._limiters = { loginLimiter, accountFailLimiter, networkFailLimiter, changePasswordLimiter };

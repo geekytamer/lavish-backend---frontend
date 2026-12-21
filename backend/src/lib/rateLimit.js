@@ -17,6 +17,11 @@ function createLimiter({ windowMs, max }) {
       rec.count += 1;
       return { allowed: rec.count <= max, retryAfterSec: Math.ceil((rec.resetAt - now) / 1000) };
     },
+    // How many hits this key has in the current window (does not add one).
+    count(key) {
+      const rec = hits.get(key);
+      return rec && Date.now() <= rec.resetAt ? rec.count : 0;
+    },
     reset(key) {
       hits.delete(key);
     },

@@ -171,6 +171,8 @@ function serialize(row, extra = {}, { forCustomer = false } = {}) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     closedAt: row.closed_at,
+    // 1.54.0: when the chat was deleted (settled), else null.
+    chatDeletedAt: row.chat_cleared_at || null,
     ...extra,
   };
   return out;

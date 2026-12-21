@@ -1,5 +1,8 @@
 # Dashboard changelog
 
+## 1.54.0 (2026-12-21)
+Needs backend 1.54.0.
+- **Problems:** when a problem is settled its messages and photos are deleted, and the chat shows "Settled: the messages and photos were deleted" with the date. The decision, the amounts and the refund reference stay. Chats where Lavish decided are kept 90 days first.
 ## 1.53.0 (2026-12-21)
 Needs backend 1.53.0.
 - **Store → My subscription: card and renewal box.** After a package is paid by card it says "Renews by itself", the day and the amount of the next charge, and the saved card ("Visa •••• 4242"). **Cancel subscription** asks first and says the package stays on until its end date; then the box says "Subscription cancelled" with **Keep my subscription** to undo. **Remove card** stops renewals and deletes the card. A renewal that did not go through shows a red line pointing to Pay now.

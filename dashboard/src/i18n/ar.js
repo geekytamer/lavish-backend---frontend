@@ -2087,6 +2087,7 @@ export default {
   "The customer accepted the store's answer": "قبل العميل رد المتجر",
   "The customer asked Lavish to help": "طلب العميل مساعدة لافيش",
   "The customer closed the problem": "أغلق العميل المشكلة",
+  "Settled: the messages and photos were deleted": "تمت التسوية: حُذفت الرسائل والصور",
   "The customer didn't reply, so the store's answer stands": "لم يرد العميل، فبقي رد المتجر",
   "The store pays": "المتجر يدفع",
   "The store sends a replacement": "يرسل المتجر قطعة بديلة",

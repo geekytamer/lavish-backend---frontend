@@ -2,6 +2,14 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.54.0 — 2026-12-21
+Safety review. Works with every app (app 2.46.0 adds one line of words). 1.51.0 is the loyalty rule, 1.52.0 tailoring and 1.53.0 store plan renewals. New column `order_problems.chat_cleared_at` and new table `uploads`, added automatically at start.
+- **Unpaid orders give their pieces back.** Before, an order held its stock until the customer pressed Cancel on the payment page; closing the app or the browser kept the pieces "sold" for ever. Now an order that never opened the payment page is released after 2 hours, and one that opened it after 24 hours, once Thawani says it was not paid (checked every 15 minutes). If such an order is paid later after all, the pieces are taken again.
+- **Nobody can place orders without end to empty a store's stock:** at most 15 orders per account and 40 per network in 10 minutes (`429 TOO_MANY_ORDERS`).
+- **Guessing passwords:** besides the 10 tries per network and email, wrong passwords are now counted per account from any network (30 an hour) and per network for any email (100 in 15 minutes) (`429 TOO_MANY_TRIES`). Changing the password: 10 tries in 15 minutes.
+- **A settled problem's chat is deleted** (owner, 2026-12-21). When the customer and the store agree (the customer accepts the store's answer, the store gives what was asked, or the customer closes the problem) the messages, the customer's report text and photos and the store's written answer are deleted at once; with a refund, when the refund is marked as sent. When Lavish decided or the customer did not reply, they are kept 90 days for disputes, then deleted. Kept always: the reason, what was asked and offered, the amounts, the outcome, the refund reference and the dates. Problems carry `chatDeletedAt`; nobody can write in a deleted chat.
+- Uploads remember who sent them (table `uploads`), so only customers' problem photos are removed from the disk.
+- The upload library (multer) is updated to 2.x, and one small library fix (`npm audit fix`).
 ## 1.53.0 — 2026-12-21
 For dashboard 1.53.0. No app change. New columns only (added by themselves at start). Thawani is still the test system.
 - **Store packages renew by card** (owner, 2026-12-21). When a store pays its package on the Thawani card page, the store gets a Thawani customer (`vendors.thawani_customer_id`) and the page saves its card (`save_card_on_success`). Only Thawani's card id and a label like "Visa •••• 4242" are kept (`card_id`, `card_label`), never the card number. The first payment works as before: pay, then the admin turns the package on.

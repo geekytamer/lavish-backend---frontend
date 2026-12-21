@@ -21,6 +21,14 @@ const tailoring = require('../lib/tailoring');
 
 const router = express.Router();
 
+// 1.54.0: placing orders holds stock until the order is paid or released, so
+// nobody may place orders without end to empty a store's shelves. Per network
+// the number is high (a shared mobile network), per account lower.
+const { createLimiter } = require('../lib/rateLimit');
+const { clientIp } = require('../lib/adGuard');
+const orderNetworkLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 40 });
+const orderAccountLimiter = createLimiter({ windowMs: 10 * 60 * 1000, max: 15 });
+
 // Statuses an admin/vendor can set from the dashboards. Shown as:
 // processing = Preparing, shipped = With delivery (see lib/orderStatus.js).
 const SETTABLE_STATUSES = ['pending', 'paid', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
@@ -134,6 +142,9 @@ class OrderError extends Error {
 }
 
 router.post('/', optionalAuth, v.handle(async (req, res) => {
+  if (!orderNetworkLimiter.hit(clientIp(req)).allowed || (req.user && !orderAccountLimiter.hit(req.user.id).allowed)) {
+    return res.status(429).json({ error: 'Too many orders in a short time. Please wait a few minutes.', code: 'TOO_MANY_ORDERS' });
+  }
   const {
     items = [], shippingAddress = '', customerEmail = '', customerPhone = '', id: clientOrderId, couponCode,
     shippingOption = 'standard',
@@ -660,3 +671,4 @@ router.patch('/:id/status', requireAuth(['admin', 'vendor']), v.handle(async (re
 }));
 
 module.exports = router;
+module.exports._limiters = { orderNetworkLimiter, orderAccountLimiter };

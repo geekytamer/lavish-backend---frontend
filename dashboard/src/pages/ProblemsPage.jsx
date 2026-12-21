@@ -182,6 +182,12 @@ function ProblemChat({ problem: p, isAdmin }) {
           </div>
         );
       })}
+      {p.chatDeletedAt ? (
+        <div className="pchat-line">
+          <span>{t("Settled: the messages and photos were deleted")}</span>
+          <span className="muted">{formatDateTime(p.chatDeletedAt)}</span>
+        </div>
+      ) : null}
       <div ref={end} />
     </div>
   );
