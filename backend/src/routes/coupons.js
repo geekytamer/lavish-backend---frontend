@@ -14,6 +14,21 @@ const validateLimiter = createLimiter({ windowMs: 60 * 1000, max: 20 });
 const DISCOUNT_TYPES = ['percentage', 'fixed'];
 const CODE_RE = /^[A-Z0-9_-]{3,30}$/;
 const MAX_PRODUCTS = 200;
+const MAX_STORES = 200;
+const MAX_CUSTOMERS = 1000;
+const PAID = "o.payment_status = 'paid' AND COALESCE(o.status, '') NOT IN ('cancelled', 'refunded')";
+
+const idList = (value) => (Array.isArray(value) ? [...new Set(value.map(String).map((x) => x.trim()).filter(Boolean))] : []);
+const marks = (list) => list.map(() => '?').join(',');
+
+/** Customers (signed-in accounts) who paid for an order with this store's items. */
+function storeBuyersSql(vendorId) {
+    return {
+        sql: `SELECT DISTINCT o.user_id FROM orders o JOIN order_items i ON i.order_id = o.id
+               WHERE i.vendor_id = ? AND o.user_id IS NOT NULL AND ${PAID}`,
+        params: [vendorId],
+    };
+}
 
 function bad(field, message) {
     throw new v.ValidationError(field, message);
@@ -33,7 +48,7 @@ function when(field, value) {
  * Clean the fields sent for a new (all) or changed (only those sent) code.
  * Returns column -> value.
  */
-function readCoupon(db, body, { creating, vendorId, existing }) {
+function readCoupon(db, body, { creating, vendorId, existing, stores = [], storeCode = false }) {
     const b = body || {};
     const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
     const out = {};
@@ -74,7 +89,35 @@ function readCoupon(db, body, { creating, vendorId, existing }) {
         out.max_uses = v.isBlank(b.max_uses) || Number(b.max_uses) === 0
             ? null : Math.trunc(v.number('max_uses', b.max_uses, { min: 1, max: 1000000 }));
     }
-    if (has('once_per_customer')) out.once_per_customer = b.once_per_customer ? 1 : 0;
+    // 1.49.0: how many times each customer may use it (empty = as often as
+    // they like). The older switch once_per_customer still means 1.
+    if (has('per_customer_limit')) {
+        const n = v.isBlank(b.per_customer_limit) || Number(b.per_customer_limit) === 0
+            ? null : Math.trunc(v.number('per_customer_limit', b.per_customer_limit, { min: 1, max: 1000 }));
+        out.per_customer_limit = n;
+        out.once_per_customer = n === 1 ? 1 : 0;
+    } else if (has('once_per_customer')) {
+        out.once_per_customer = b.once_per_customer ? 1 : 0;
+        out.per_customer_limit = b.once_per_customer ? 1 : null;
+    }
+    // 1.49.0: chosen customers. A store may only choose its own customers.
+    if (has('customer_ids')) {
+        const ids = idList(b.customer_ids);
+        if (ids.length > MAX_CUSTOMERS) bad('customer_ids', `Choose at most ${MAX_CUSTOMERS} customers`);
+        if (ids.length) {
+            const found = db.all(`SELECT id FROM users WHERE role = 'customer' AND id IN (${marks(ids)})`, ids);
+            if (found.length !== ids.length) bad('customer_ids', 'Some customers were not found');
+            if (storeCode) {
+                const buyers = storeBuyersSql(vendorId);
+                const own = db.all(`SELECT id FROM users WHERE id IN (${marks(ids)}) AND id IN (${buyers.sql})`, [...ids, ...buyers.params]);
+                if (own.length !== ids.length) bad('customer_ids', 'Choose only customers who bought from your store');
+            }
+        }
+        out.customer_ids = ids.length ? JSON.stringify(ids) : null;
+    }
+    const audience = 'audience' in out ? out.audience : existing?.audience;
+    const chosen = 'customer_ids' in out ? out.customer_ids : existing?.customer_ids;
+    if (audience === 'chosen' && !coupons.parseList(chosen).length) bad('customer_ids', 'Choose at least one customer');
     if (has('product_ids')) {
         const ids = Array.isArray(b.product_ids) ? [...new Set(b.product_ids.map(String).filter(Boolean))] : [];
         if (ids.length > MAX_PRODUCTS) bad('product_ids', `Choose at most ${MAX_PRODUCTS} products`);
@@ -83,13 +126,25 @@ function readCoupon(db, body, { creating, vendorId, existing }) {
                 `SELECT id, vendor_id FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ids,
             );
             if (found.length !== ids.length) bad('product_ids', 'Some products were not found');
-            if (vendorId && found.some((p) => p.vendor_id !== vendorId)) {
-                bad('product_ids', 'Choose only products of this store');
+            const allowedStores = vendorId ? [vendorId] : stores;
+            if (allowedStores.length && found.some((p) => !allowedStores.includes(p.vendor_id))) {
+                bad('product_ids', storeCode ? 'Choose only products of this store' : 'Choose only products of the chosen stores');
             }
         }
         out.product_ids = ids.length ? JSON.stringify(ids) : null;
     }
     return out;
+}
+
+/** Admin: the chosen stores (empty = every store). */
+function readStores(db, value) {
+    const ids = idList(value);
+    if (ids.length > MAX_STORES) bad('vendor_ids', `Choose at most ${MAX_STORES} stores`);
+    if (ids.length) {
+        const found = db.all(`SELECT id FROM vendors WHERE id IN (${marks(ids)})`, ids);
+        if (found.length !== ids.length) bad('vendor_ids', 'Store not found');
+    }
+    return ids;
 }
 
 function storeMayUseCodes(req, res) {
@@ -115,24 +170,67 @@ router.get('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
     res.json(out);
 }));
 
+/**
+ * 1.49.0: find customers to give a code to. ?q= searches name, email and
+ * mobile; ?ids=a,b returns those (to show the ones already chosen). A store
+ * only finds people who paid for an order from it.
+ */
+router.get('/customers', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
+    const db = req.app.locals.db;
+    const where = ["u.role = 'customer'", "COALESCE(u.status, 'active') != 'deleted'"];
+    const params = [];
+    const isStore = req.user.role === 'vendor';
+    if (isStore) {
+        const buyers = storeBuyersSql(req.user.vendorId);
+        where.push(`u.id IN (${buyers.sql})`);
+        params.push(...buyers.params);
+    }
+    const ids = String(req.query.ids || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, MAX_CUSTOMERS);
+    const q = String(req.query.q || '').trim().toLowerCase().slice(0, 60);
+    if (ids.length) {
+        where.push(`u.id IN (${marks(ids)})`);
+        params.push(...ids);
+    } else if (q) {
+        where.push("(lower(COALESCE(u.name, '')) LIKE ? OR lower(u.email) LIKE ? OR COALESCE(u.phone, '') LIKE ?)");
+        params.push(`%${q}%`, `%${q}%`, `%${q.replace(/[^0-9]/g, '') || q}%`);
+    }
+    const orderCount = isStore
+        ? `(SELECT COUNT(DISTINCT o.id) FROM orders o JOIN order_items i ON i.order_id = o.id
+             WHERE o.user_id = u.id AND i.vendor_id = ? AND ${PAID})`
+        : `(SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id AND ${PAID})`;
+    const rows = db.all(
+        `SELECT u.id, u.name, u.email, u.phone, ${orderCount} AS orders
+           FROM users u WHERE ${where.join(' AND ')}
+          ORDER BY orders DESC, COALESCE(u.name, u.email) LIMIT ${ids.length ? MAX_CUSTOMERS : 30}`,
+        [...(isStore ? [req.user.vendorId] : []), ...params],
+    );
+    res.json({ customers: rows.map((r) => ({ id: r.id, name: r.name || null, email: r.email, phone: r.phone || null, orders: r.orders || 0 })) });
+}));
+
 router.post('/', requireAuth(['admin', 'vendor']), v.handle(async (req, res) => {
     if (!storeMayUseCodes(req, res)) return;
     const db = req.app.locals.db;
     const body = req.body || {};
     let vendorId = null;
-    if (req.user.role === 'vendor') vendorId = req.user.vendorId;
-    else if (!v.isBlank(body.vendor_id)) {
-        vendorId = String(body.vendor_id);
-        if (!db.get('SELECT id FROM vendors WHERE id = ?', [vendorId])) bad('vendor_id', 'Store not found');
+    let stores = [];
+    const storeCode = req.user.role === 'vendor';
+    if (storeCode) vendorId = req.user.vendorId;
+    else {
+        // 1.49.0: a Lavish code is for every store or for chosen stores, and
+        // Lavish pays the discount. (An older dashboard sends one vendor_id.)
+        stores = readStores(db, Array.isArray(body.vendor_ids) ? body.vendor_ids
+            : (v.isBlank(body.vendor_id) ? [] : [body.vendor_id]));
     }
-    const fields = readCoupon(db, { active: true, ...body }, { creating: true, vendorId });
+    const fields = readCoupon(db, { active: true, ...body }, { creating: true, vendorId, stores, storeCode });
     if (db.get('SELECT id FROM coupons WHERE code = ?', [fields.code])) {
         return res.status(409).json({ error: 'A coupon with this code already exists', field: 'code' });
     }
     const id = uuid();
     const row = {
         id, ...fields, vendor_id: vendorId,
-        created_by: req.user.role === 'vendor' ? 'vendor' : 'admin',
+        vendor_ids: stores.length ? JSON.stringify(stores) : null,
+        paid_by: storeCode ? 'store' : 'lavish',
+        created_by: storeCode ? 'vendor' : 'admin',
         created_at: new Date().toISOString(),
     };
     const cols = Object.keys(row);
@@ -156,20 +254,27 @@ router.patch('/:id', requireAuth(['admin', 'vendor']), v.handle(async (req, res)
     // A store may still pause its codes after its plan changed.
     const onlyPausing = Object.keys(req.body || {}).every((k) => k === 'active') && !req.body.active;
     if (!onlyPausing && !storeMayUseCodes(req, res)) return;
-    let vendorId = existing.vendor_id;
     const body = { ...(req.body || {}) };
-    if (req.user.role === 'admin' && Object.prototype.hasOwnProperty.call(body, 'vendor_id')) {
-        vendorId = v.isBlank(body.vendor_id) ? null : String(body.vendor_id);
-        if (vendorId && !db.get('SELECT id FROM vendors WHERE id = ?', [vendorId])) bad('vendor_id', 'Store not found');
+    const storeCode = existing.created_by === 'vendor';
+    const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
+    let vendorId = storeCode ? existing.vendor_id : null;
+    let stores = coupons.storesOf(existing);
+    let storesChanged = false;
+    if (req.user.role === 'admin' && !storeCode && (has('vendor_ids') || has('vendor_id'))) {
+        // 1.49.0: Lavish codes keep a list of stores (one vendor_id from an
+        // older dashboard becomes a list of one).
+        stores = readStores(db, has('vendor_ids') ? body.vendor_ids : (v.isBlank(body.vendor_id) ? [] : [body.vendor_id]));
+        storesChanged = true;
     }
-    const fields = readCoupon(db, body, { creating: false, vendorId, existing });
-    if (req.user.role === 'admin' && vendorId !== existing.vendor_id) {
-        fields.vendor_id = vendorId;
-        // Products of another store no longer fit the code.
-        if (!('product_ids' in fields) && vendorId) {
+    const fields = readCoupon(db, body, { creating: false, vendorId, existing, stores: vendorId ? [] : stores, storeCode });
+    if (storesChanged) {
+        fields.vendor_id = null;
+        fields.vendor_ids = stores.length ? JSON.stringify(stores) : null;
+        // Products of stores no longer chosen no longer fit the code.
+        if (!('product_ids' in fields)) {
             const kept = coupons.parseList(existing.product_ids);
-            if (kept.length) {
-                const own = db.all(`SELECT id FROM products WHERE vendor_id = ? AND id IN (${kept.map(() => '?').join(',')})`, [vendorId, ...kept]);
+            if (kept.length && stores.length) {
+                const own = db.all(`SELECT id FROM products WHERE vendor_id IN (${marks(stores)}) AND id IN (${marks(kept)})`, [...stores, ...kept]);
                 fields.product_ids = own.length ? JSON.stringify(own.map((p) => p.id)) : null;
             }
         }
@@ -206,6 +311,10 @@ router.post('/validate', optionalAuth, v.handle(async (req, res) => {
     const { code } = req.body || {};
     const total = Number(req.body?.total) || 0;
     if (!code) return res.status(400).json({ error: 'code is required' });
+    // One code per order, never two together (1.49.0).
+    if (coupons.moreThanOneCode(code)) {
+        return res.status(400).json({ error: coupons.ONE_CODE_MESSAGE, code: 'ONE_CODE_ONLY' });
+    }
     const db = req.app.locals.db;
     const coupon = db.get('SELECT * FROM coupons WHERE code = ?', [String(code).trim().toUpperCase()]);
     if (!coupon || !coupon.active) return res.status(404).json({ error: 'Invalid or inactive promo code' });
@@ -233,7 +342,11 @@ router.post('/validate', optionalAuth, v.handle(async (req, res) => {
     const email = req.body?.email || null;
     const result = coupons.evaluate(db, coupon, { lines, subtotal: total, userId, email });
     if (!result.ok) {
-        return res.status(400).json({ error: result.error, code: result.code, ...(result.startsAt ? { startsAt: result.startsAt } : {}) });
+        return res.status(400).json({
+            error: result.error, code: result.code,
+            ...(result.startsAt ? { startsAt: result.startsAt } : {}),
+            ...(result.limit ? { limit: result.limit } : {}),
+        });
     }
     const end = coupons.endsAt(coupon);
     res.json({
@@ -243,7 +356,10 @@ router.post('/validate', optionalAuth, v.handle(async (req, res) => {
         discountAmount: result.discount,
         // Which store / products it is for, so the cart can say so.
         vendorId: coupon.vendor_id || null,
+        vendorIds: result.vendorIds,
         productIds: result.productIds,
+        // Who gives the discount: 'store' (a store's own code) or 'lavish'.
+        from: coupon.created_by === 'vendor' ? 'store' : 'lavish',
         endsAt: end ? end.toISOString() : null,
     });
 }));

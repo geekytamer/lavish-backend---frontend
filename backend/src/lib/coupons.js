@@ -5,17 +5,28 @@
 //   starts_at / expiry_date  start and end (date and time, ISO). An older
 //                            code with only a date ends at the end of that day.
 //   vendor_id                a store's code: only that store's products
+//   vendor_ids               1.49.0, Lavish codes: only these stores (JSON
+//                            list; empty = every store)
 //   product_ids              only these products (JSON list; empty = all)
 //   audience                 'everyone' | 'customers' (only people who already
 //                            paid for an order from that store, or from Lavish
-//                            Look for a Lavish-wide code)
+//                            Look for a Lavish-wide code) | 'chosen' (1.49.0:
+//                            only the customers in customer_ids)
 //   max_uses                 how many paid orders may use it in total
-//   once_per_customer        each customer once
+//   per_customer_limit       1.49.0: how many times each customer may use it
+//                            (null = as often as they like). The older
+//                            once_per_customer switch means 1.
+//   paid_by                  1.49.0: 'store' | 'lavish'. A store's own code is
+//                            paid by the store; a Lavish code by Lavish. Older
+//                            codes tied to one store stay paid by the store.
 //   created_by               'admin' | 'vendor'; a store's own code works only
 //                            while discount codes are part of the store's plan
+//
+// One order takes one code, never two together (and never with a loyalty
+// reward).
 const plans = require('./plans');
 
-const AUDIENCES = ['everyone', 'customers'];
+const AUDIENCES = ['everyone', 'customers', 'chosen'];
 const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 
 function parseList(json) {
@@ -69,12 +80,34 @@ function customerMatch(userId, email) {
   return parts.length ? { sql: `(${parts.join(' OR ')})`, params } : null;
 }
 
-function usedByCustomer(db, code, who) {
+function usesByCustomer(db, code, who) {
   const row = db.get(
     `SELECT COUNT(*) AS n FROM orders o WHERE o.coupon_code = ? AND ${PAID_ORDER_SQL} AND ${who.sql}`,
     [code, ...who.params],
   );
-  return !!(row && row.n);
+  return row ? row.n : 0;
+}
+
+/** How many times one customer may use the code (null = no limit). */
+function perCustomerLimit(coupon) {
+  const n = Number(coupon && coupon.per_customer_limit);
+  if (Number.isFinite(n) && n >= 1) return Math.trunc(n);
+  return coupon && coupon.once_per_customer ? 1 : null;
+}
+
+/** The stores a code works for (empty = every store). */
+function storesOf(coupon) {
+  if (!coupon) return [];
+  if (coupon.vendor_id) return [String(coupon.vendor_id)];
+  return parseList(coupon.vendor_ids);
+}
+
+/** True when the stores pay the discount on their own lines. */
+function storePays(coupon) {
+  if (!coupon) return false;
+  if (coupon.paid_by === 'store') return true;
+  if (coupon.paid_by === 'lavish') return false;
+  return !!coupon.vendor_id;
 }
 
 function boughtBefore(db, vendorId, who) {
@@ -116,6 +149,7 @@ function evaluate(db, coupon, { lines = null, subtotal = 0, userId = null, email
   }
 
   const productIds = parseList(coupon.product_ids);
+  const stores = storesOf(coupon);
   let eligible = null;
   let base;
   if (Array.isArray(lines) && lines.length) {
@@ -127,7 +161,7 @@ function evaluate(db, coupon, { lines = null, subtotal = 0, userId = null, email
       : {};
     eligible = lines.filter((l) => {
       const vendorId = l.vendorId || owner[l.productId];
-      if (coupon.vendor_id && vendorId !== coupon.vendor_id) return false;
+      if (stores.length && !stores.includes(String(vendorId))) return false;
       if (productIds.length && !productIds.includes(String(l.productId))) return false;
       return true;
     });
@@ -140,6 +174,7 @@ function evaluate(db, coupon, { lines = null, subtotal = 0, userId = null, email
     return fail(
       productIds.length ? 'This code is only for some products that are not in your cart'
         : coupon.vendor_id ? 'This code is only for products of one store that are not in your cart'
+          : stores.length ? 'This code is only for some stores that are not in your cart'
           : 'Add products to use this code',
       'NO_ELIGIBLE_ITEMS',
     );
@@ -150,15 +185,28 @@ function evaluate(db, coupon, { lines = null, subtotal = 0, userId = null, email
   }
 
   const who = customerMatch(userId, email);
+  if (coupon.audience === 'chosen') {
+    // Only for the customers the admin or the store picked (signed in).
+    if (!userId) return fail('Sign in to use this code', 'SIGN_IN');
+    if (!parseList(coupon.customer_ids).includes(String(userId))) {
+      return fail('This code is not for your account', 'NOT_FOR_YOU');
+    }
+  }
   if (coupon.audience === 'customers') {
     if (!who) return fail('Sign in to use this code: it is for returning customers', 'SIGN_IN');
     if (!boughtBefore(db, coupon.vendor_id, who)) {
       return fail('This code is only for customers who already bought from this store', 'NOT_A_CUSTOMER');
     }
   }
-  if (coupon.once_per_customer) {
+  const limit = perCustomerLimit(coupon);
+  if (limit) {
     if (!who) return fail('Sign in to use this code', 'SIGN_IN');
-    if (usedByCustomer(db, coupon.code, who)) return fail('You have already used this code', 'ALREADY_USED');
+    if (usesByCustomer(db, coupon.code, who) >= limit) {
+      return {
+        ...fail(limit === 1 ? 'You have already used this code' : `You have already used this code ${limit} times`, 'ALREADY_USED'),
+        limit,
+      };
+    }
   }
   if (coupon.max_uses && timesUsed(db, coupon.code) >= coupon.max_uses) {
     return fail('This code has been used up', 'USED_UP');
@@ -168,7 +216,18 @@ function evaluate(db, coupon, { lines = null, subtotal = 0, userId = null, email
     ? (base * Number(coupon.discount_value)) / 100
     : Number(coupon.discount_value);
   discount = round3(Math.max(0, Math.min(discount, base)));
-  return { ok: true, discount, base, vendorId: coupon.vendor_id || null, productIds, lines: eligible };
+  return {
+    ok: true, discount, base, vendorId: coupon.vendor_id || null, vendorIds: stores, productIds, lines: eligible,
+    storePays: storePays(coupon),
+  };
+}
+
+const ONE_CODE_MESSAGE = 'Only one discount code can be used on an order';
+
+/** True when more than one code was sent (a list, or "A, B"). */
+function moreThanOneCode(value) {
+  if (Array.isArray(value)) return value.filter((x) => String(x || '').trim()).length > 1;
+  return String(value || '').trim().split(/[\s,;+]+/).filter(Boolean).length > 1;
 }
 
 /** A coupons row as the dashboards read it. */
@@ -176,12 +235,19 @@ function serializeCoupon(db, row) {
   return {
     ...row,
     active: !!row.active,
-    once_per_customer: !!row.once_per_customer,
+    once_per_customer: perCustomerLimit(row) === 1,
+    per_customer_limit: perCustomerLimit(row),
     audience: AUDIENCES.includes(row.audience) ? row.audience : 'everyone',
     product_ids: parseList(row.product_ids),
+    vendor_ids: row.vendor_id ? [row.vendor_id] : parseList(row.vendor_ids),
+    customer_ids: parseList(row.customer_ids),
+    paid_by: storePays(row) ? 'store' : 'lavish',
     state: couponState(row),
     used: timesUsed(db, row.code),
   };
 }
 
-module.exports = { AUDIENCES, evaluate, serializeCoupon, couponState, endsAt, startsAt, parseList, timesUsed };
+module.exports = {
+  AUDIENCES, evaluate, perCustomerLimit, storesOf, storePays, boughtBefore, customerMatch, serializeCoupon, couponState, endsAt, startsAt, parseList, timesUsed,
+  ONE_CODE_MESSAGE, moreThanOneCode,
+};

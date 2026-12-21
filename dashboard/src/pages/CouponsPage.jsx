@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Copy, Edit, Lock, Percent, Plus, Search, Shuffle, Tag, Ticket, Trash2, Users, Wallet } from 'lucide-react';
+import { CalendarClock, Copy, Edit, Info, Lock, Percent, Plus, Repeat, Search, Shuffle, Store, Tag, Ticket, Trash2, Users, Wallet, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useApiClient } from '../lib/api.js';
 import { useApp } from '../context/app-context.js';
@@ -10,17 +10,21 @@ import { StatCard } from '../components/StatCard.jsx';
 import { Modal, ConfirmDialog } from '../components/Modal.jsx';
 import { ImageBox } from '../components/ImageBox.jsx';
 import { SearchBox, Segmented } from '../components/Segmented.jsx';
-import { Switch } from '../components/ProductEditor.jsx';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States.jsx';
 import { t } from '../i18n/index.js';
 
 // 1.32.0: discount codes for the admin AND for stores (when their plan has
 // them). Each code has a start and end date and time, can be for some
 // products only, for returning customers only, and can have use limits.
+// 1.49.0: a Lavish code is for every store or chosen stores (Lavish pays); a
+// store's code only its own products (the store pays). Both can be for
+// everyone, returning customers or chosen customers, and once, a number of
+// times or as often as each customer likes. One code per order, never two.
 
 const emptyForm = {
-  code: '', discount_type: 'percentage', discount_value: '', min_purchase: '', vendor_id: '', active: true,
-  starts_at: '', ends_at: '', scope: 'all', product_ids: [], audience: 'everyone', max_uses: '', once_per_customer: false,
+  code: '', discount_type: 'percentage', discount_value: '', min_purchase: '', active: true,
+  starts_at: '', ends_at: '', scope: 'all', product_ids: [], audience: 'everyone', max_uses: '',
+  stores: 'all', vendor_ids: [], customer_ids: [], uses: 'once', per_customer_limit: '2', paid_by: null,
 };
 const CODE_RE = /^[A-Z0-9_-]{3,30}$/;
 
@@ -80,12 +84,38 @@ export function CouponsPage() {
   const [form, setForm] = useState(emptyForm);
   const [touched, setTouched] = useState(false);
   const [toDelete, setToDelete] = useState(null);
+  const [storeSearch, setStoreSearch] = useState('');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [customerNames, setCustomerNames] = useState({});
 
   const coupons = useQuery({ queryKey: ['coupons', api.base], queryFn: () => api.get('/coupons') });
   const allowed = !isVendor || coupons.data?.allowed !== false;
   const vendors = useQuery({ queryKey: ['vendors', api.base], queryFn: () => api.get('/vendors').then((d) => d.vendors || []), enabled: !isVendor });
   const vendorName = useMemo(() => Object.fromEntries((vendors.data || []).map((v) => [v.id, v.name])), [vendors.data]);
-  const storeForProducts = isVendor ? vendorId : form.vendor_id;
+  // Products can be chosen for a store's own code, or a Lavish code for one store.
+  const oneStore = form.stores === 'some' && form.vendor_ids.length === 1 ? form.vendor_ids[0] : '';
+  const storeForProducts = isVendor ? vendorId : oneStore;
+  const customerQuery = customerSearch.trim();
+  const customerResults = useQuery({
+    queryKey: ['coupon-customers', api.base, customerQuery],
+    queryFn: () => api.get(`/coupons/customers?q=${encodeURIComponent(customerQuery)}`).then((d) => d.customers || []),
+    enabled: open && form.audience === 'chosen',
+  });
+  const chosenLookup = useQuery({
+    queryKey: ['coupon-customers-ids', api.base, editing?.id],
+    queryFn: () => api.get(`/coupons/customers?ids=${encodeURIComponent((editing?.customer_ids || []).join(','))}`).then((d) => d.customers || []),
+    enabled: open && Boolean(editing?.customer_ids?.length),
+  });
+  const nameOf = useMemo(() => {
+    const out = { ...customerNames };
+    [...(chosenLookup.data || []), ...(customerResults.data || [])].forEach((c) => { out[c.id] = c; });
+    return out;
+  }, [customerNames, chosenLookup.data, customerResults.data]);
+  const shownStores = useMemo(() => {
+    const q = storeSearch.trim().toLowerCase();
+    const all = vendors.data || [];
+    return q ? all.filter((v) => String(v.name || '').toLowerCase().includes(q)) : all;
+  }, [vendors.data, storeSearch]);
   const products = useQuery({
     queryKey: ['coupon-products', api.base, storeForProducts],
     queryFn: () => api.get(`/products?vendorId=${encodeURIComponent(storeForProducts)}`).then((d) => d.products || []),
@@ -99,7 +129,7 @@ export function CouponsPage() {
     return list.filter((c) => {
       if (tab !== 'all' && c.state !== tab) return false;
       if (!q) return true;
-      return [c.code, vendorName[c.vendor_id]].some((x) => String(x || '').toLowerCase().includes(q));
+      return [c.code, ...(c.vendor_ids || [c.vendor_id]).map((id) => vendorName[id])].some((x) => String(x || '').toLowerCase().includes(q));
     });
   }, [list, tab, search, vendorName]);
 
@@ -120,6 +150,9 @@ export function CouponsPage() {
   if (form.starts_at && form.ends_at && new Date(form.ends_at) <= new Date(form.starts_at)) errors.ends_at = t("The end must be after the start.");
   if (form.scope === 'some' && !form.product_ids.length) errors.product_ids = t("Choose at least one product.");
   if (form.max_uses !== '' && !(Number(form.max_uses) >= 1)) errors.max_uses = t("Enter 1 or more, or leave it empty.");
+  if (!isVendor && form.stores === 'some' && !form.vendor_ids.length) errors.vendor_ids = t("Choose at least one store.");
+  if (form.audience === 'chosen' && !form.customer_ids.length) errors.customer_ids = t("Choose at least one customer.");
+  if (form.uses === 'limit' && !(Number(form.per_customer_limit) >= 2)) errors.per_customer_limit = t("Enter 2 or more.");
   const shown = touched ? errors : {};
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['coupons'] });
@@ -137,10 +170,11 @@ export function CouponsPage() {
         active: form.active ? 1 : 0,
         audience: form.audience,
         max_uses: form.max_uses === '' ? null : Number(form.max_uses),
-        once_per_customer: form.once_per_customer,
-        product_ids: form.scope === 'some' ? form.product_ids : [],
+        per_customer_limit: form.uses === 'once' ? 1 : form.uses === 'limit' ? Number(form.per_customer_limit) : null,
+        customer_ids: form.audience === 'chosen' ? form.customer_ids : [],
+        product_ids: form.scope === 'some' && storeForProducts ? form.product_ids : [],
       };
-      if (!isVendor) payload.vendor_id = form.vendor_id || null;
+      if (!isVendor) payload.vendor_ids = form.stores === 'some' ? form.vendor_ids : [];
       return editing ? api.patch(`/coupons/${editing.id}`, payload) : api.post('/coupons', payload);
     },
     onSuccess: () => {
@@ -176,6 +210,8 @@ export function CouponsPage() {
   const openForm = (c) => {
     setEditing(c || null);
     setProductSearch('');
+    setStoreSearch('');
+    setCustomerSearch('');
     setForm(
       c
         ? {
@@ -183,7 +219,6 @@ export function CouponsPage() {
             discount_type: c.discount_type || 'percentage',
             discount_value: String(c.discount_value ?? ''),
             min_purchase: Number(c.min_purchase) ? String(c.min_purchase) : '',
-            vendor_id: c.vendor_id || '',
             active: Boolean(c.active),
             starts_at: toLocalInput(c.starts_at),
             ends_at: toLocalInput(c.expiry_date),
@@ -191,7 +226,12 @@ export function CouponsPage() {
             product_ids: c.product_ids || [],
             audience: c.audience || 'everyone',
             max_uses: c.max_uses ? String(c.max_uses) : '',
-            once_per_customer: Boolean(c.once_per_customer),
+            stores: c.vendor_ids?.length ? 'some' : 'all',
+            vendor_ids: c.vendor_ids || [],
+            customer_ids: c.customer_ids || [],
+            uses: c.per_customer_limit === 1 ? 'once' : c.per_customer_limit ? 'limit' : 'many',
+            per_customer_limit: c.per_customer_limit > 1 ? String(c.per_customer_limit) : '2',
+            paid_by: c.paid_by || null,
           }
         : { ...emptyForm, code: randomCode(isVendor ? 'SALE' : 'LAVISH') },
     );
@@ -213,6 +253,17 @@ export function CouponsPage() {
     }
   };
 
+  const toggleStore = (id) => set({
+    vendor_ids: form.vendor_ids.includes(id) ? form.vendor_ids.filter((x) => x !== id) : [...form.vendor_ids, id],
+    product_ids: [],
+    scope: 'all',
+  });
+  const toggleCustomer = (c) => {
+    setCustomerNames((m) => ({ ...m, [c.id]: c }));
+    set({ customer_ids: form.customer_ids.includes(c.id) ? form.customer_ids.filter((x) => x !== c.id) : [...form.customer_ids, c.id] });
+  };
+  const customerLabel = (c) => (c ? c.name || c.email || c.phone : t("Customer"));
+
   const toggleProduct = (id) => set({
     product_ids: form.product_ids.includes(id) ? form.product_ids.filter((x) => x !== id) : [...form.product_ids, id],
   });
@@ -222,11 +273,20 @@ export function CouponsPage() {
   };
 
   const appliesTo = (c) => {
-    const where = c.vendor_id ? (isVendor ? t("My products") : vendorName[c.vendor_id] || c.vendor_id) : t("All stores");
+    const stores = c.vendor_ids?.length ? c.vendor_ids : c.vendor_id ? [c.vendor_id] : [];
+    const where = isVendor ? t("My products")
+      : !stores.length ? t("All stores")
+        : stores.length === 1 ? vendorName[stores[0]] || stores[0]
+          : t("{0} stores", { 0: stores.length });
     const n = c.product_ids?.length || 0;
     const which = n === 1 ? t("1 product") : n ? t("{0} products", { 0: n }) : where;
-    return c.audience === 'customers' ? `${which} · ${t("returning customers")}` : which;
+    const people = c.audience === 'customers' ? t("returning customers")
+      : c.audience === 'chosen' ? (c.customer_ids?.length === 1 ? t("1 chosen customer") : t("{0} chosen customers", { 0: c.customer_ids?.length || 0 }))
+        : null;
+    return people ? `${which} · ${people}` : which;
   };
+
+  const usesText = (limit) => (limit === 1 ? t("Once per customer") : limit ? t("{0} times per customer", { 0: limit }) : t("Many times per customer"));
 
   const when = (c) => {
     const start = c.starts_at ? formatDateTime(c.starts_at) : null;
@@ -238,7 +298,8 @@ export function CouponsPage() {
   };
 
   const loading = coupons.isLoading;
-  const storeChosen = isVendor || Boolean(form.vendor_id);
+  const storeChosen = Boolean(storeForProducts);
+  const formLimit = form.uses === 'once' ? 1 : form.uses === 'limit' ? Number(form.per_customer_limit) || null : null;
 
   return (
     <div className="stack gap-lg">
@@ -317,7 +378,10 @@ export function CouponsPage() {
                         </button>
                       </td>
                       <td className="small-text">{describe(c)}</td>
-                      <td className="truncate small-text" style={{ maxWidth: 220 }}>{appliesTo(c)}</td>
+                      <td className="small-text" style={{ maxWidth: 240 }}>
+                        <div className="truncate">{appliesTo(c)}</div>
+                        <div className="muted xs">{usesText(c.per_customer_limit)}{!isVendor ? ` · ${c.paid_by === 'store' ? t("store pays") : t("Lavish pays")}` : ''}</div>
+                      </td>
                       <td className="small-text" style={{ minWidth: 160 }}>{when(c)}</td>
                       <td className="num small-text">{c.max_uses ? `${c.used} / ${c.max_uses}` : c.used}</td>
                       <td><span className={`pill ${tone}`}>{label}</span></td>
@@ -406,16 +470,37 @@ export function CouponsPage() {
         </section>
 
         <section className="form-section">
-          <div className="form-section-title"><Tag size={15} /> {t("Which products")}</div>
+          <div className="form-section-title"><Store size={15} /> {isVendor ? t("Which products") : t("Which stores and products")}</div>
           {!isVendor ? (
-            <label className="label">
-              {t("Store")}
-              <select className="input" value={form.vendor_id} onChange={(e) => set({ vendor_id: e.target.value, product_ids: [], scope: e.target.value ? form.scope : 'all' })}>
-                <option value="">{t("All stores (Lavish Look pays the discount)")}</option>
-                {(vendors.data || []).map((v) => <option key={v.id} value={v.id}>{v.name} {t("only")}</option>)}
-              </select>
-              <span className="field-hint">{form.vendor_id ? t("A store code only discounts that store's items, and the store pays the discount.") : t("Works on every product in the cart.")}</span>
-            </label>
+            <>
+              <Segmented
+                ariaLabel={t("Which stores")}
+                value={form.stores}
+                onChange={(stores) => set({ stores, product_ids: [], scope: 'all' })}
+                options={[{ value: 'all', label: t("All stores") }, { value: 'some', label: t("Stores I choose") }]}
+              />
+              {form.stores === 'some' ? (
+                <div className="stack gap-sm">
+                  <SearchBox value={storeSearch} onChange={setStoreSearch} placeholder={t("Search stores")} icon={Search} />
+                  <div className="muted xs">{t("{0} chosen", { 0: form.vendor_ids.length })}</div>
+                  <div className="coupon-products">
+                    {vendors.isLoading ? <SkeletonRows rows={3} /> : shownStores.map((v) => (
+                      <label key={v.id} className={clsx('coupon-product', form.vendor_ids.includes(v.id) && 'on')}>
+                        <input type="checkbox" checked={form.vendor_ids.includes(v.id)} onChange={() => toggleStore(v.id)} />
+                        <ImageBox src={v.logoUrl || v.logo_url} style={{ width: 36, height: 36 }} rounded={18} iconSize={14} />
+                        <span className="truncate">{v.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {shown.vendor_ids ? <span className="field-error">{shown.vendor_ids}</span> : null}
+                </div>
+              ) : null}
+              <span className="field-hint">
+                {form.paid_by === 'store'
+                  ? t("Older code: the store pays this discount, as before.")
+                  : form.stores === 'some' ? t("Works only on the chosen stores' products. Lavish Look pays the discount.") : t("Works on every product in the app. Lavish Look pays the discount.")}
+              </span>
+            </>
           ) : null}
           {storeChosen ? (
             <>
@@ -453,23 +538,76 @@ export function CouponsPage() {
             value={form.audience}
             onChange={(audience) => set({ audience })}
             options={[
-              { value: 'everyone', label: t("Everyone") },
-              { value: 'customers', label: storeChosen ? (isVendor ? t("Only my customers") : t("Only the store's customers")) : t("Only returning customers") },
+              { value: 'everyone', label: t("All customers") },
+              { value: 'customers', label: isVendor ? t("Only my customers") : t("Only returning customers") },
+              { value: 'chosen', label: t("Customers I choose") },
             ]}
           />
           {form.audience === 'customers' ? (
-            <span className="field-hint">{storeChosen ? t("Only signed-in customers who already paid for an order from this store.") : t("Only signed-in customers who already paid for an order on Lavish Look.")}</span>
+            <span className="field-hint">{isVendor ? t("Only signed-in customers who already paid for an order from this store.") : t("Only signed-in customers who already paid for an order on Lavish Look.")}</span>
           ) : null}
+          {form.audience === 'chosen' ? (
+            <div className="stack gap-sm">
+              <span className="field-hint">{isVendor ? t("Only the customers you choose, from people who bought from your store. They must be signed in.") : t("Only the customers you choose. They must be signed in.")}</span>
+              {form.customer_ids.length ? (
+                <div className="chip-set">
+                  {form.customer_ids.map((id) => (
+                    <button key={id} type="button" className="chip selected" onClick={() => toggleCustomer({ id, ...nameOf[id] })} aria-label={t("Remove {0}", { 0: customerLabel(nameOf[id]) })}>
+                      {customerLabel(nameOf[id])} <span className="chip-x"><X size={12} /></span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <SearchBox value={customerSearch} onChange={setCustomerSearch} placeholder={t("Search by name, email or mobile")} icon={Search} />
+              <div className="coupon-products">
+                {customerResults.isLoading ? <SkeletonRows rows={3} /> : !(customerResults.data || []).length ? (
+                  <div className="muted xs" style={{ padding: 8 }}>{isVendor ? t("No customers found. Only people who bought from your store are shown.") : t("No customers found.")}</div>
+                ) : customerResults.data.map((c) => (
+                  <label key={c.id} className={clsx('coupon-product', form.customer_ids.includes(c.id) && 'on')}>
+                    <input type="checkbox" checked={form.customer_ids.includes(c.id)} onChange={() => toggleCustomer(c)} />
+                    <span className="truncate">
+                      <span className="font-bold">{c.name || c.email}</span>
+                      <span className="muted xs" style={{ display: 'block' }}>{[c.phone, c.name ? c.email : null].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <span className="muted xs nowrap">{c.orders === 1 ? t("1 order") : t("{0} orders", { 0: c.orders || 0 })}</span>
+                  </label>
+                ))}
+              </div>
+              <div className="muted xs">{t("{0} chosen", { 0: form.customer_ids.length })}</div>
+              {shown.customer_ids ? <span className="field-error">{shown.customer_ids}</span> : null}
+            </div>
+          ) : null}
+
+          <div className="form-section-title" style={{ marginTop: 8 }}><Repeat size={15} /> {t("Times each customer can use it")}</div>
+          <Segmented
+            ariaLabel={t("Times each customer can use it")}
+            value={form.uses}
+            onChange={(uses) => set({ uses })}
+            options={[
+              { value: 'once', label: t("Once") },
+              { value: 'limit', label: t("A set number") },
+              { value: 'many', label: t("As many as they like") },
+            ]}
+          />
+          {form.uses === 'limit' ? (
+            <label className="label" style={{ maxWidth: 220 }}>
+              {t("Times per customer")}
+              <input className={clsx('input', shown.per_customer_limit && 'invalid')} type="number" min="2" step="1" value={form.per_customer_limit} onChange={(e) => set({ per_customer_limit: e.target.value })} />
+              {shown.per_customer_limit ? <span className="field-error">{shown.per_customer_limit}</span> : null}
+            </label>
+          ) : null}
+          <span className="field-hint">{form.uses === 'many' ? t("Each customer can use it on every order.") : t("Customers must be signed in, so we can count their orders.")}</span>
+
           <div className="form two">
             <label className="label">
               {t("Total uses (optional)")}
               <input className={clsx('input', shown.max_uses && 'invalid')} type="number" min="1" placeholder={t("No limit")} value={form.max_uses} onChange={(e) => set({ max_uses: e.target.value })} />
               {shown.max_uses ? <span className="field-error">{shown.max_uses}</span> : <span className="field-hint">{t("For example the first 50 orders.")}</span>}
             </label>
-            <div className="label">
-              &nbsp;
-              <Switch checked={form.once_per_customer} onChange={(once_per_customer) => set({ once_per_customer })} title={t("Once per customer")} help={t("Each customer can use it one time (signed in).")} />
-            </div>
+          </div>
+          <div className="row gap-sm muted xs" style={{ alignItems: 'flex-start' }}>
+            <Info size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>{t("One code per order: a customer can never use two codes together, or a code with a loyalty reward.")}</span>
           </div>
           <label className="switch">
             <input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} />
@@ -484,7 +622,9 @@ export function CouponsPage() {
             <div className="muted xs">
               {describe({ ...form, discount_value: form.discount_value || 0 })}
               {' · '}
-              {appliesTo({ vendor_id: isVendor ? vendorId : form.vendor_id, product_ids: form.scope === 'some' ? form.product_ids : [], audience: form.audience })}
+              {appliesTo({ vendor_ids: isVendor ? [vendorId] : form.stores === 'some' ? form.vendor_ids : [], product_ids: form.scope === 'some' && storeChosen ? form.product_ids : [], audience: form.audience, customer_ids: form.customer_ids })}
+              {' · '}
+              {usesText(formLimit)}
               {' · '}
               {when({ starts_at: fromLocalInput(form.starts_at), expiry_date: fromLocalInput(form.ends_at) })}
             </div>
