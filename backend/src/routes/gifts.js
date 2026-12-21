@@ -7,10 +7,11 @@
 //   POST /api/gifts/:token/choose   the receiver picks size and colour (1.33.0)
 //   POST /api/gifts/:token/address  the receiver types where to deliver (1.38.0)
 const express = require('express');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { resolveUrl } = require('../lib/url');
 const {
-  normalizePhone, giftLink, openChoices, waitingForChoice, waitingForAddress, MAX_ADDRESS, MAX_CITY,
+  normalizePhone, giftLink, openChoices, waitingForChoice, waitingForAddress, receiverCheck, phoneEnding,
+  MAX_ADDRESS, MAX_CITY,
 } = require('../lib/gift');
 const notify = require('../services/notify');
 const { createLimiter } = require('../lib/rateLimit');
@@ -62,6 +63,12 @@ function serializeGift(db, order, req) {
     // address itself is never sent back here (the buyer has this link too).
     needsAddress: waitingForAddress(order),
     addressAt: order.gift_address_at || null,
+    // 1.43.0: only the receiver (signed in with the gift's mobile) may pick or
+    // type the address. `receiver` is 'ok', 'sign_in', 'add_mobile' or
+    // 'other_account' for whoever asked; `phoneEnding` = last 2 digits.
+    receiverOnly: true,
+    receiver: receiverCheck(order, req?.user),
+    phoneEnding: phoneEnding(order),
     status: order.status,
     statusLabel: step.en,
     statusLabelAr: step.ar,
@@ -96,6 +103,18 @@ function findGift(db, token) {
   if (!token || typeof token !== 'string' || token.length > 64) return null;
   const order = db.get("SELECT * FROM orders WHERE gift_token = ? AND is_gift = 1 AND payment_status = 'paid'", [token]);
   return order || null;
+}
+
+const RECEIVER_ERRORS = {
+  sign_in: { code: 'GIFT_SIGN_IN', error: 'Please sign in with the mobile number this gift was sent to.' },
+  add_mobile: { code: 'GIFT_ADD_MOBILE', error: 'Please add your mobile number to your account first.' },
+  other_account: { code: 'GIFT_NOT_RECEIVER', error: 'Only the person receiving this gift can do this. Sign in with the mobile number it was sent to.' },
+};
+
+/** Null when the signed-in customer is the receiver, else the 403 answer. */
+function receiverError(order, user) {
+  const check = receiverCheck(order, user);
+  return check === 'ok' ? null : RECEIVER_ERRORS[check];
 }
 
 class ChoiceError extends Error {
@@ -204,7 +223,7 @@ router.get('/received', requireAuth(['customer']), v.handle(async (req, res) => 
   res.json({ gifts: rows.map((o) => serializeGift(db, o, req)) });
 }));
 
-router.get('/:token', v.handle(async (req, res) => {
+router.get('/:token', optionalAuth, v.handle(async (req, res) => {
   if (!lookupLimiter.hit(clientIp(req)).allowed) return res.status(429).json({ error: 'Too many requests' });
   const db = req.app.locals.db;
   const order = findGift(db, req.params.token);
@@ -212,11 +231,13 @@ router.get('/:token', v.handle(async (req, res) => {
   res.json({ gift: serializeGift(db, order, req) });
 }));
 
-router.post('/:token/choose', v.handle(async (req, res) => {
+router.post('/:token/choose', optionalAuth, v.handle(async (req, res) => {
   if (!chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).json({ error: 'Too many requests' });
   const db = req.app.locals.db;
   const order = findGift(db, req.params.token);
   if (!order) return res.status(404).json({ error: 'Gift not found' });
+  const notReceiver = waitingForChoice(order) ? receiverError(order, req.user) : null;
+  if (notReceiver) return res.status(403).json(notReceiver);
   try {
     const updated = await chooseGift(db, order, req.body?.items);
     res.json({ gift: serializeGift(db, updated, req) });
@@ -226,11 +247,13 @@ router.post('/:token/choose', v.handle(async (req, res) => {
   }
 }));
 
-router.post('/:token/address', v.handle(async (req, res) => {
+router.post('/:token/address', optionalAuth, v.handle(async (req, res) => {
   if (!chooseLimiter.hit(clientIp(req)).allowed) return res.status(429).json({ error: 'Too many requests' });
   const db = req.app.locals.db;
   const order = findGift(db, req.params.token);
   if (!order) return res.status(404).json({ error: 'Gift not found' });
+  const notReceiver = waitingForAddress(order) ? receiverError(order, req.user) : null;
+  if (notReceiver) return res.status(403).json(notReceiver);
   try {
     const updated = await saveGiftAddress(db, order, req.body);
     res.json({ gift: serializeGift(db, updated, req) });
@@ -247,3 +270,6 @@ module.exports.ChoiceError = ChoiceError;
 module.exports.chooseLimiter = chooseLimiter;
 module.exports.serializeGift = serializeGift;
 module.exports.findGift = findGift;
+module.exports.RECEIVER_ERRORS = RECEIVER_ERRORS;
+module.exports.waitingForChoice = waitingForChoice;
+module.exports.waitingForAddress = waitingForAddress;

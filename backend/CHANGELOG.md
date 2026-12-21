@@ -2,6 +2,13 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.43.0 — 2026-12-21
+For app 2.39.0. Built on 1.41.0 (1.42.0 is the policies editor, PR #49, not merged yet). No new tables; no dashboard change.
+- **Only the gift's receiver can finish a gift** (owner, 2026-12-21: the sender opened the link and typed an address). Picking size/colour (`POST /gifts/:token/choose`) and typing the address (`POST /gifts/:token/address`) now need the customer signed in with the mobile the gift was sent to. Otherwise 403 with `code` `GIFT_SIGN_IN` (not signed in), `GIFT_ADD_MOBILE` (account has no mobile) or `GIFT_NOT_RECEIVER` (another mobile, e.g. the sender's).
+- `GET /gifts/:token` (now reads the sign-in when sent) adds `receiverOnly: true`, `receiver` (`ok`, `sign_in`, `add_mobile`, `other_account` for whoever asked) and `phoneEnding` (last 2 digits of the receiver's mobile).
+- **New gift web page** `/gift/<code>` in the app's look (white + purple): a closed gift card tied with a ribbon; tapping it unties the ribbon (bow flies off, hearts and sparkles), then shows the sender's message, the gift and its delivery, and three steps: download the app, sign in with the mobile ending in NN, open Gifts > Received gifts. The page has **no forms** any more; posts from a page opened before the update get "open the app" (403).
+- Apps before 2.39.0 show the server's message ("Please sign in with the mobile number this gift was sent to") if someone other than the receiver tries.
+
 ## 1.41.0 — 2026-12-21
 For dashboard 1.41.0. Built on 1.39.0 (1.40.0 is kept for the Lavish Business app, PR #47, not merged). Adds columns `vendors.fee_overrides`, `vendors.fees_until`, `store_payments.covers_until`, made automatically at start. No app change; older apps keep working.
 - **Commission per package** (owner, 2026-12-21: "I will make 3 plans"). Prices now has `commission: {basic, plus, pro}` (% of each sale, `null` = the normal commission). A store's commission is: its own rate, else its package's, else the normal one (`lib/fees.js`). New orders freeze it as before.

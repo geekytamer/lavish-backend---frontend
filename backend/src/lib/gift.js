@@ -77,6 +77,26 @@ function waitingForAddress(order) {
   return Boolean(order && order.is_gift && order.gift_recipient_address && !order.gift_address_at);
 }
 
+/**
+ * 1.43.0 (owner, 2026-12-21): only the receiver may pick sizes or type the
+ * address, not the sender or anyone else who has the link. The receiver is
+ * the signed-in customer whose mobile is the one the gift was sent to.
+ * Returns 'ok', 'sign_in' (nobody signed in), 'add_mobile' (the account has
+ * no mobile) or 'other_account' (another mobile, e.g. the sender's).
+ */
+function receiverCheck(order, user) {
+  if (!user || user.role !== 'customer') return 'sign_in';
+  const phone = normalizePhone(user.phone);
+  if (!phone) return 'add_mobile';
+  return phone === order.gift_recipient_phone ? 'ok' : 'other_account';
+}
+
+/** Last two digits of the receiver's mobile, so they know which number to sign in with. */
+function phoneEnding(order) {
+  const digits = String(order?.gift_recipient_phone || '').replace(/\D/g, '');
+  return digits.length >= 2 ? digits.slice(-2) : null;
+}
+
 /** The stores wait while the receiver still has to pick or type the address. */
 function giftOnHold(order) {
   return waitingForChoice(order) || waitingForAddress(order);
@@ -133,6 +153,7 @@ function giftOf(order, { withToken = true } = {}) {
 }
 
 module.exports = {
+  receiverCheck, phoneEnding,
   normalizePhone, parseGift, giftLink, giftOf, waitingForChoice, waitingForAddress, giftOnHold, openChoices,
   MAX_MESSAGE, MAX_NAME, MAX_ADDRESS, MAX_CITY,
 };
