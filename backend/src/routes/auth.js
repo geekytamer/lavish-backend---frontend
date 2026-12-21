@@ -30,14 +30,14 @@ const socialLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
 const accountFailLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 30 });
 const networkFailLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 100 });
 const changePasswordLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
-// 1.56.0: codes for a new username/password and for "Forgot password".
+// 1.57.0: codes for a new username/password and for "Forgot password".
 const codeSendLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 5 }); // per account
 const forgotLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 8 }); // per network
 const peek = (limiter, key) => limiter.count(key);
 const isStaff = (user) => user && (user.role === 'admin' || user.role === 'vendor');
 const langOf = (body) => (body && body.lang === 'ar' ? 'ar' : 'en');
 
-// Sign-in name: the email, or (1.56.0) the username the account chose.
+// Sign-in name: the email, or (1.57.0) the username the account chose.
 function findByLogin(db, login) {
   const raw = String(login ?? '');
   const clean = raw.trim().toLowerCase();
@@ -160,7 +160,7 @@ router.post('/login', v.handle(async (req, res) => {
 
   loginLimiter.reset(key);
 
-  // 1.56.0: the password was given by an admin. Nothing opens until the
+  // 1.57.0: the password was given by an admin. Nothing opens until the
   // account has chosen its own username and password (POST /auth/setup/...).
   if (isStaff(user) && Number(user.must_setup) === 1) {
     return res.json({
@@ -198,7 +198,7 @@ router.post('/login/code', v.handle(async (req, res) => {
   finishLogin(db, user, res);
 }));
 
-// --- 1.56.0: stores and admins choose their own username and password -------
+// --- 1.57.0: stores and admins choose their own username and password -------
 // (owner, 2026-12-21: "I give them the first username and password; after the
 // first sign-in they make their own, with a code from WhatsApp they must type
 // within 2 minutes; nobody, not even the admin, knows the new password".)
@@ -282,7 +282,7 @@ router.post('/setup/confirm', v.handle(async (req, res) => {
   finishLogin(db, db.get('SELECT * FROM users WHERE id = ?', [user.id]), res);
 }));
 
-// --- 1.56.0: "Forgot password" for stores and admins ------------------------
+// --- 1.57.0: "Forgot password" for stores and admins ------------------------
 // Step 1: the email or username. The answer is always the same, so nobody can
 // test which accounts exist; the code is only sent when the account is real.
 router.post('/forgot', v.handle(async (req, res) => {

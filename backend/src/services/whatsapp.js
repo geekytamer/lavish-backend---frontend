@@ -208,7 +208,7 @@ const sendStoreOrder = (msg) => send(storeOrderPayload(msg), 'store order');
 const sendInvoice = (msg) => send(invoicePayload(msg), 'invoice');
 
 /**
- * One-time code for store and admin accounts (1.56.0). An Authentication
+ * One-time code for store and admin accounts (1.57.0). An Authentication
  * template with a "Copy code" button: Meta writes the words itself
  * ("123456 is your verification code"), we only send the code, once for the
  * body and once for the button.

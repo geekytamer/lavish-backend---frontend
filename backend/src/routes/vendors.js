@@ -167,7 +167,7 @@ router.post('/', requireAuth(['admin']), v.handle(async (req, res) => {
       exec(`UPDATE vendors SET ${column} = ? WHERE id = ?`, [value, vendorId]); // columns from FULFILLMENT_FIELDS / plans
     });
     exec(
-      // must_setup = 1 (1.56.0): the store chooses its own username and password at the first sign-in.
+      // must_setup = 1 (1.57.0): the store chooses its own username and password at the first sign-in.
       'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, status, must_setup) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
       [userId, loginEmail, hashedPassword, 'vendor', vendorId, now, 'active'],
     );

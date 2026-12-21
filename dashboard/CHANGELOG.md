@@ -1,11 +1,15 @@
 # Dashboard changelog
 
-## 1.56.0 (2026-12-21)
-Needs backend 1.56.0.
+## 1.57.0 (2026-12-21)
+Needs backend 1.57.0.
 - **Stores and admins choose their own username and password** (owner, 2026-12-21). The password you give a store or a new admin is only a first password. At the first sign-in the dashboard asks for a new username and a new password (10 characters or more), then for a 6-digit code sent to their WhatsApp. The code works for 2 minutes, with a countdown and "Send a new code". Nobody at Lavish can see the new password. After that they sign in with the username or the email.
 - **Forgot password?** on both sign-in pages: type the email or username, get a code on WhatsApp, choose a new password.
 - Until Meta approves the WhatsApp template `lavish_login_code`, and when an account has no mobile, the code goes to the account's email.
 - **Users page:** a store or admin account shows its username and "Must choose own password" or "Own password". The form has "Mobile (WhatsApp) for the code". A password you type there for someone else is again only a first password. The button "Ask stores to choose own passwords" does it for every store that still uses a password you gave it (they are signed out and choose at the next sign-in).
+
+## 1.56.0 (2026-12-21)
+Needs backend 1.56.0.
+- Loyalty cards → Lavish card: the words say that only the orders that add a stamp must be over the amount; the order that uses the reward can be any amount. English and Arabic.
 
 ## 1.55.0 (2026-12-21)
 Needs backend 1.55.0. No change you can see: only the number moves with the server (it hides stores' plan and card fields from the public store list).

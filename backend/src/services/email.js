@@ -278,7 +278,7 @@ async function sendAdminLoginCode({ to, code }) {
   });
 }
 
-// 1.56.0: the code for choosing a new username/password or "Forgot password",
+// 1.57.0: the code for choosing a new username/password or "Forgot password",
 // when WhatsApp could not deliver it. Returns true only if the email went out.
 async function sendAccountCode({ to, code, purpose }) {
   const big = `<p style="font-size:32px;font-weight:700;letter-spacing:8px;margin:16px 0;">${esc(code)}</p>`;

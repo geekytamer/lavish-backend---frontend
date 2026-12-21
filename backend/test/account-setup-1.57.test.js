@@ -1,4 +1,4 @@
-// 1.56.0: stores and admins choose their own username and password with a
+// 1.57.0: stores and admins choose their own username and password with a
 // 2-minute code (WhatsApp, else email), and "Forgot password".
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lavish-156-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lavish-157-'));
 process.env.DB_PATH = path.join(tmpDir, 'test.sqlite');
 process.env.JWT_SECRET = 'test-secret';
 process.env.ADMIN_DOOR = 'door-word';

@@ -1,4 +1,4 @@
-// 1.56.0: sends a store's or admin's one-time code. WhatsApp first (owner,
+// 1.57.0: sends a store's or admin's one-time code. WhatsApp first (owner,
 // 2026-12-21), from the Lavish Look number, with the Authentication template
 // WHATSAPP_CODE_TEMPLATE. When WhatsApp can't send it (no mobile on the
 // account, the template is not approved yet, WhatsApp is down) the code goes

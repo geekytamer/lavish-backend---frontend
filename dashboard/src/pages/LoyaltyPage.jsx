@@ -241,7 +241,7 @@ export function AdminLoyaltyPage() {
           <p className="eyebrow">{t("Lavish card · all stores")}</p>
           <h3 style={{ margin: '4px 0' }}>{lavishRuleText(Number(s.lavish.orders) || 1, Number(s.lavish.percent) || 0, Number(s.lavish.minOrder) || 0)}</h3>
           <p className="muted small-text">
-            {t("Every paid order over the amount below, from any store, adds a stamp. The reward is on the products of the next order over that amount (not delivery). Lavish pays it: stores get their full share.")}
+            {t("Every paid order over the amount below, from any store, adds a stamp. The reward is on the products of the next order, any amount (not delivery). Lavish pays it: stores get their full share.")}
           </p>
         </div>
         <Switch
@@ -253,12 +253,12 @@ export function AdminLoyaltyPage() {
         <div className="row gap-md" style={{ flexWrap: 'wrap' }}>
           <NumberField label={t("Paid orders needed")} value={s.lavish.orders} max={50} onChange={(x) => setL({ orders: x })} />
           <label className="label" style={{ flex: 1, minWidth: 160 }}>
-            {t("Each order must be over")}
+            {t("Each stamp order must be over")}
             <div className="input-group">
               <input className="input" type="number" min="0" step="0.001" placeholder={t("Any amount")} value={s.lavish.minOrder} onChange={(e) => setL({ minOrder: e.target.value })} />
               <span className="input-addon" style={{ borderInlineEnd: 'none', borderInlineStart: '1px solid var(--border)' }}>{t("OMR")}</span>
             </div>
-            <span className="field-hint">{t("Products only, not delivery. Empty = any amount.")}</span>
+            <span className="field-hint">{t("Products only, not delivery. Empty = any amount. The order that uses the reward can be any amount.")}</span>
           </label>
           <NumberField label={t("Reward on the next order")} value={s.lavish.percent} max={100} step="0.5" addon="%" onChange={(x) => setL({ percent: x })} />
           <label className="label" style={{ flex: 1, minWidth: 160 }}>

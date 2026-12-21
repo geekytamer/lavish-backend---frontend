@@ -8,7 +8,7 @@ const v = require('../lib/validate');
 const router = express.Router();
 
 const USER_FIELDS = 'id, email, role, vendor_id, created_at, name, phone, status, last_login_at, username, must_setup, password_set_at';
-// 1.56.0: a store or admin password typed by an admin is only a first
+// 1.57.0: a store or admin password typed by an admin is only a first
 // password: the account must choose its own at the next sign-in.
 const firstPasswordFlag = (role) => (role === 'admin' || role === 'vendor' ? 1 : 0);
 const USER_STATUSES = ['active', 'disabled'];
@@ -109,7 +109,7 @@ router.patch('/:id', v.handle(async (req, res) => {
   res.json({ user: db.get(`SELECT ${USER_FIELDS} FROM users WHERE id = ?`, [existing.id]) });
 }));
 
-// 1.56.0: every store account that still uses a password an admin gave it must
+// 1.57.0: every store account that still uses a password an admin gave it must
 // choose its own at the next sign-in. Accounts that already chose are left alone.
 router.post('/require-setup', v.handle(async (req, res) => {
   const db = req.app.locals.db;

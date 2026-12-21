@@ -111,7 +111,7 @@ const config = {
   // 1.23.0: admins get a 6-digit code by email after their password.
   // ADMIN_EMAIL_CODE=off turns it off (emergency only, e.g. email is down).
   adminEmailCode: (process.env.ADMIN_EMAIL_CODE || 'on').toLowerCase() !== 'off',
-  // 1.56.0: stores and admins get a 6-digit code on WhatsApp when they choose
+  // 1.57.0: stores and admins get a 6-digit code on WhatsApp when they choose
   // their own username and password, and for "Forgot password". The template
   // is an Authentication template with a Copy code button, in en and ar.
   whatsappCodeTemplate: process.env.WHATSAPP_CODE_TEMPLATE || 'lavish_login_code',

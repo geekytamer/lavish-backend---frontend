@@ -1,4 +1,4 @@
-# Test steps: stores and admins choose their own sign-in, 1.56.0 (server + dashboards)
+# Test steps: stores and admins choose their own sign-in, 1.57.0 (server + dashboards)
 
 No app change. Until the WhatsApp template `lavish_login_code` is approved by Meta, the code arrives by email instead of WhatsApp; everything else is the same.
 

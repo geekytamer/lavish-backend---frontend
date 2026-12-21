@@ -1,4 +1,4 @@
-// 1.56.0: one-time 6-digit codes for store and admin accounts: choosing their
+// 1.57.0: one-time 6-digit codes for store and admin accounts: choosing their
 // own username and password the first time, and "Forgot password".
 // The code goes to the account's WhatsApp number and works for 2 minutes
 // (owner, 2026-12-21). Kept in memory (one server process); only a hash of the

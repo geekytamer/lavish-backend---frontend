@@ -136,12 +136,12 @@ export function AppProvider({ children }) {
   // and finish with confirmCode (1.23.0).
   const login = useCallback(async ({ email: loginEmail, password, remember = true }) => {
     const data = await post('/auth/login', { email: loginEmail, password });
-    // 1.56.0: needsSetup = first sign-in with a password an admin gave.
+    // 1.57.0: needsSetup = first sign-in with a password an admin gave.
     if (data.needsCode || data.needsSetup) return data;
     return acceptLogin(data, loginEmail, remember);
   }, [post, acceptLogin]);
 
-  // 1.56.0: choose your own username and password (code on WhatsApp, 2 minutes).
+  // 1.57.0: choose your own username and password (code on WhatsApp, 2 minutes).
   const startSetup = useCallback(
     ({ setupToken, username, newPassword }) => post('/auth/setup/start', { setupToken, username, newPassword, lang: getLang() }),
     [post],
@@ -151,7 +151,7 @@ export function AppProvider({ children }) {
     return acceptLogin(data, username, remember);
   }, [post, acceptLogin]);
 
-  // 1.56.0: forgot password (same kind of code).
+  // 1.57.0: forgot password (same kind of code).
   const startForgot = useCallback(({ email: loginEmail }) => post('/auth/forgot', { email: loginEmail, lang: getLang() }), [post]);
   const confirmForgot = useCallback(async ({ challenge, code, newPassword, email: loginEmail, remember = true }) => {
     const data = await post('/auth/forgot/confirm', { challenge, code, newPassword });

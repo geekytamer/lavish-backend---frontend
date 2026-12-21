@@ -79,7 +79,7 @@ export function UsersPage() {
     onError,
   });
 
-  // 1.56.0: stores still on a password the admin gave them.
+  // 1.57.0: stores still on a password the admin gave them.
   const waitingStores = users.filter((u) => u.role === 'vendor' && !u.must_setup && !u.password_set_at).length;
   const [askAll, setAskAll] = useState(false);
   const requireAll = useMutation({

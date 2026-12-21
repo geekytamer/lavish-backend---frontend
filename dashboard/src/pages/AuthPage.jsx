@@ -80,7 +80,7 @@ export function AuthPage() {
   // 1.23.0: admins type a 6-digit code from their email after the password.
   const [codeStep, setCodeStep] = useState(null); // { challenge, sentTo }
   const [code, setCode] = useState('');
-  // 1.56.0: 'setup' = first sign-in, choose your own username and password;
+  // 1.57.0: 'setup' = first sign-in, choose your own username and password;
   // 'forgot' = forgot password. Both end with a 2-minute code (sent: { challenge, until, ... }).
   const [mode, setMode] = useState('login');
   const [setupToken, setSetupToken] = useState('');
