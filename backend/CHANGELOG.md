@@ -9,6 +9,16 @@ For dashboard 1.52.0 and app 2.44.0. Older apps keep working (they see tailored 
 - `POST /orders` lines send `measurements: { key: cm }`. Every measurement must be there and inside the store's range, else 400 `MEASUREMENTS_NEEDED`. The line costs price + tailoring price and keeps `measurements` (name + value) and `tailoring_price`. Discount codes and loyalty previews count the tailoring price too.
 - The store sees the measurements on the order (`items[].measurements`), the invoice PDF (both copies), the store email and the store WhatsApp message.
 
+## 1.49.0 — 2026-12-21
+For app 2.41.0. Built on 1.48.0 (store plans). Adds table `user_logins`, made automatically at start. No dashboard change. Older apps work as before.
+- **Continue with Google / Apple** (owner, 2026-12-21: "sign in or sign up by his account in Google or in Apple"). Customers only; stores and admins keep the password.
+  - `GET /auth/providers` → `{google: {serverClientId, iosClientId} | null, apple: {ios, android: {clientId, redirectUri} | null} | null}`: which buttons the app shows. Only public IDs.
+  - `POST /auth/social` `{provider: google|apple, idToken, nonce?, name?}` → `{token, userId, role, user, isNew, linked, needsMobile}` (201 when the account is new). The token is checked with Google's / Apple's public keys, our app IDs, its time and (Apple) the nonce.
+  - Same email (proven by Google/Apple) as a customer account = the same account; store/admin email → 409 `SOCIAL_EMAIL_NOT_CUSTOMER`; an unproven email that is taken → 409 `SOCIAL_EMAIL_TAKEN`; bad token → 401 `SOCIAL_TOKEN`; not set up → 503 `SOCIAL_OFF`. Disabled accounts → 403.
+  - Apple "Hide my email" works; with no email the account gets `…@no-email.lavishlook.app`, which is never shown (`user.email: null`) and never mailed.
+  - `POST /auth/apple/callback`: Apple's web sign-in (Android) posts here and is sent back to the app (`intent://callback…`).
+  - `needsMobile: true` when the account has no mobile: the app asks for it once (gifts find people by mobile).
+- Server must have: the new settings `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `APPLE_BUNDLE_ID`, `APPLE_SERVICE_ID` (public IDs, not secrets). Without them the buttons stay hidden. Steps in `docs/SOCIAL_SIGN_IN.md`.
 ## 1.48.0 — 2026-12-21
 For dashboard 1.48.0. No app change. Changes saved settings once at start (see "One-time move").
 - **Two store plans instead of three** (owner, 2026-12-21). **Basic** (10 OMR a month): store page, orders, invoices, payouts, WhatsApp/email/app alerts, reviews, followers, sales graphs (analytics), stock count, old price, customer notes. **Pro** (20 OMR a month): everything in Basic + Home page designer, loyalty card, own discount codes. No product limits. Deleting reviews stays an admin exception per store. Plan ids `basic`, `pro`; `plus` is refused.
