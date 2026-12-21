@@ -11,6 +11,7 @@ const loginCodes = require('../lib/loginCodes');
 const { passwordProblem } = require('../lib/passwords');
 const { revokeSessions } = require('../middleware/auth');
 const notify = require('../services/notify');
+const social = require('../lib/socialAuth');
 
 const router = express.Router();
 
@@ -19,6 +20,7 @@ const router = express.Router();
 const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 const codeLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 15 });
+const socialLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
 
 // Compared against when the email is unknown, so a wrong email takes as long
 // as a wrong password and nobody can test which emails have accounts.
@@ -40,9 +42,10 @@ function finishLogin(db, user, res) {
 }
 
 function publicUser(row) {
+  const placeholder = /@no-email\.lavishlook\.app$/i.test(row.email || '');
   return {
     id: row.id,
-    email: row.email,
+    email: placeholder ? null : row.email,
     role: row.role,
     vendorId: row.vendor_id || null,
     name: row.name || null,
@@ -151,6 +154,152 @@ router.post('/login/code', v.handle(async (req, res) => {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
   finishLogin(db, user, res);
+}));
+
+// 1.49.0: which "Continue with ..." buttons the app shows. The IDs are public
+// (they are inside every copy of the app anyway); nothing secret is sent.
+router.get('/providers', (req, res) => {
+  const appleWeb = config.appleServiceId
+    ? { clientId: config.appleServiceId, redirectUri: appleRedirectUri(req) }
+    : null;
+  res.json({
+    google: social.enabled('google')
+      ? { serverClientId: config.googleWebClientId || null, iosClientId: config.googleIosClientId || null }
+      : null,
+    apple: social.enabled('apple') ? { ios: Boolean(config.appleBundleId), android: appleWeb } : null,
+  });
+});
+
+function appleRedirectUri(req) {
+  const base = (config.publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  return `${base}/api/auth/apple/callback`;
+}
+
+// Apple's web sign-in (used on Android) posts its answer here; we hand it to
+// the app through an Android "intent" link that only our app opens.
+router.post('/apple/callback', express.urlencoded({ extended: false, limit: '20kb' }), (req, res) => {
+  const allowed = ['code', 'id_token', 'state', 'user', 'error'];
+  const params = new URLSearchParams();
+  for (const k of allowed) {
+    if (typeof req.body?.[k] === 'string') params.set(k, req.body[k]);
+  }
+  const pkg = config.androidPackage.replace(/[^A-Za-z0-9._]/g, '');
+  res.redirect(303, `intent://callback?${params.toString()}#Intent;package=${pkg};scheme=signinwithapple;end`);
+});
+
+// A random password nobody knows: accounts made with Apple or Google have no
+// password until the customer sets one (they sign in with the button).
+async function unusablePasswordHash() {
+  return bcrypt.hash(`social:${require('crypto').randomBytes(32).toString('hex')}`, 10);
+}
+
+// 1.49.0: "Continue with Google / Apple". Signs in, or makes a new customer
+// account the first time. Body: { provider: 'google'|'apple', idToken,
+// nonce? (Apple), name? (Apple sends the name only the very first time) }.
+router.post('/social', v.handle(async (req, res) => {
+  const { provider, idToken, nonce, name } = req.body || {};
+  if (!socialLimiter.hit(clientIp(req)).allowed) {
+    return res.status(429).json({ error: 'Too many tries. Please wait a few minutes.' });
+  }
+  if (!['google', 'apple'].includes(provider)) {
+    return res.status(400).json({ error: 'Unknown sign-in provider', code: 'SOCIAL_UNKNOWN' });
+  }
+  if (!social.enabled(provider)) {
+    return res.status(503).json({ error: 'This sign-in is not available yet.', code: 'SOCIAL_OFF' });
+  }
+  let who;
+  try {
+    who = await social.verifyIdToken(provider, idToken, { nonce });
+  } catch (e) {
+    if (e instanceof social.SocialTokenError) {
+      return res.status(401).json({ error: e.message, code: 'SOCIAL_TOKEN' });
+    }
+    throw e;
+  }
+  const cleanName = v.text('name', typeof name === 'string' ? name : null, 100);
+  const db = req.app.locals.db;
+  const now = new Date().toISOString();
+
+  let user = null;
+  let isNew = false;
+  let linked = false;
+  let login = db.get('SELECT user_id FROM user_logins WHERE provider = ? AND subject = ?', [provider, who.subject]);
+  if (login) user = db.get('SELECT * FROM users WHERE id = ?', [login.user_id]);
+  if (login && !user) {
+    // The account was deleted; start again as if new.
+    db.run('DELETE FROM user_logins WHERE provider = ? AND subject = ?', [provider, who.subject]);
+    login = null;
+  }
+
+  if (!user && who.email && who.emailVerified) {
+    // Same email as an account made with a password: it's the same person
+    // (Google/Apple proved they own that email), so both ways open it.
+    const existing = db.get('SELECT * FROM users WHERE lower(email) = ?', [who.email]);
+    if (existing) {
+      if (existing.role !== 'customer') {
+        // Store and admin accounts keep signing in with their password only.
+        return res.status(409).json({
+          error: 'This email belongs to a store account. Please use another account.',
+          code: 'SOCIAL_EMAIL_NOT_CUSTOMER',
+        });
+      }
+      user = existing;
+      linked = true;
+    }
+  }
+
+  if (!user) {
+    // Apple can hide the email entirely; the account then gets a placeholder
+    // email that never receives mail (the app asks for nothing else).
+    const email = who.email || `${provider}.${social.sha256(who.subject).slice(0, 20)}@no-email.lavishlook.app`;
+    if (db.get('SELECT id FROM users WHERE lower(email) = ?', [email])) {
+      // Email taken but not proven (unverified): never join the two.
+      return res.status(409).json({
+        error: 'An account with this email already exists. Sign in with your email and password.',
+        code: 'SOCIAL_EMAIL_TAKEN',
+      });
+    }
+    const id = uuid();
+    db.run(
+      'INSERT INTO users (id, email, password_hash, role, vendor_id, created_at, name, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, email, await unusablePasswordHash(), 'customer', null, now, cleanName, null, 'active'],
+    );
+    user = db.get('SELECT * FROM users WHERE id = ?', [id]);
+    isNew = true;
+  }
+
+  if (user.role !== 'customer') {
+    return res.status(409).json({
+      error: 'This email belongs to a store account. Please use another account.',
+      code: 'SOCIAL_EMAIL_NOT_CUSTOMER',
+    });
+  }
+  if (user.status === 'disabled') {
+    return res.status(403).json({ error: 'This account has been disabled', code: 'ACCOUNT_DISABLED' });
+  }
+
+  if (login) {
+    db.run('UPDATE user_logins SET last_used_at = ?, email = COALESCE(?, email) WHERE provider = ? AND subject = ?',
+      [now, who.email, provider, who.subject]);
+  } else {
+    db.run('INSERT INTO user_logins (provider, subject, user_id, email, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [provider, who.subject, user.id, who.email, now, now]);
+  }
+  if (cleanName && !user.name) db.run('UPDATE users SET name = ? WHERE id = ?', [cleanName, user.id]);
+
+  db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [now, user.id]);
+  const fresh = db.get('SELECT * FROM users WHERE id = ?', [user.id]);
+  res.status(isNew ? 201 : 200).json({
+    token: signToken(fresh),
+    userId: fresh.id,
+    role: fresh.role,
+    vendorId: null,
+    user: publicUser(fresh),
+    isNew,
+    linked,
+    // Gifts are found by mobile, so the app asks for it once (can be skipped).
+    needsMobile: !fresh.phone,
+  });
 }));
 
 router.get('/me', requireAuth(), v.handle(async (req, res) => {

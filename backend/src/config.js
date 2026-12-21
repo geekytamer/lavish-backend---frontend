@@ -111,6 +111,20 @@ const config = {
   // 1.23.0: admins get a 6-digit code by email after their password.
   // ADMIN_EMAIL_CODE=off turns it off (emergency only, e.g. email is down).
   adminEmailCode: (process.env.ADMIN_EMAIL_CODE || 'on').toLowerCase() !== 'off',
+  // 1.49.0: customers sign in with Google and Apple. These are public IDs from
+  // the Google and Apple consoles (not secrets). Unset = that button is hidden
+  // in the app. See docs/SOCIAL_SIGN_IN.md.
+  // GOOGLE_WEB_CLIENT_ID: the "Web client" OAuth ID (Android sends tokens for it).
+  // GOOGLE_IOS_CLIENT_ID: the iOS OAuth client ID. GOOGLE_CLIENT_IDS: any extra, comma separated.
+  googleWebClientId: (process.env.GOOGLE_WEB_CLIENT_ID || '').trim(),
+  googleIosClientId: (process.env.GOOGLE_IOS_CLIENT_ID || '').trim(),
+  googleExtraClientIds: (process.env.GOOGLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean),
+  // APPLE_BUNDLE_ID: the iPhone app's bundle ID (Sign in with Apple on iPhone).
+  // APPLE_SERVICE_ID: the Services ID used by Android phones (Apple's web sign-in).
+  appleBundleId: (process.env.APPLE_BUNDLE_ID || '').trim(),
+  appleServiceId: (process.env.APPLE_SERVICE_ID || '').trim(),
+  // Android package that Apple's web sign-in returns to.
+  androidPackage: (process.env.ANDROID_PACKAGE || 'app.lavishlook').trim(),
 };
 
 config.usingDefaultJwtSecret = !process.env.JWT_SECRET;

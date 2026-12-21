@@ -820,6 +820,18 @@ function ensureColumns() {
       created_at TEXT NOT NULL
     )`,
     "CREATE INDEX IF NOT EXISTS idx_expense_payments_paid ON expense_payments(paid_on)",
+    // 1.49.0: customers who sign in with Apple or Google. One row per outside
+    // account (provider + its id), pointing at our user. A user can have both.
+    `CREATE TABLE IF NOT EXISTS user_logins (
+      provider TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      email TEXT,
+      created_at TEXT NOT NULL,
+      last_used_at TEXT,
+      PRIMARY KEY (provider, subject)
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_user_logins_user ON user_logins(user_id)",
   ];
   statements.forEach((sql) => {
     try {

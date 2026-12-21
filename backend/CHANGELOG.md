@@ -2,6 +2,17 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.49.0 — 2026-12-21
+For app 2.41.0. Built on 1.47.0 (1.48.0 is kept for the store plans). Adds table `user_logins`, made automatically at start. No dashboard change. Older apps work as before.
+- **Continue with Google / Apple** (owner, 2026-12-21: "sign in or sign up by his account in Google or in Apple"). Customers only; stores and admins keep the password.
+  - `GET /auth/providers` → `{google: {serverClientId, iosClientId} | null, apple: {ios, android: {clientId, redirectUri} | null} | null}`: which buttons the app shows. Only public IDs.
+  - `POST /auth/social` `{provider: google|apple, idToken, nonce?, name?}` → `{token, userId, role, user, isNew, linked, needsMobile}` (201 when the account is new). The token is checked with Google's / Apple's public keys, our app IDs, its time and (Apple) the nonce.
+  - Same email (proven by Google/Apple) as a customer account = the same account; store/admin email → 409 `SOCIAL_EMAIL_NOT_CUSTOMER`; an unproven email that is taken → 409 `SOCIAL_EMAIL_TAKEN`; bad token → 401 `SOCIAL_TOKEN`; not set up → 503 `SOCIAL_OFF`. Disabled accounts → 403.
+  - Apple "Hide my email" works; with no email the account gets `…@no-email.lavishlook.app`, which is never shown (`user.email: null`) and never mailed.
+  - `POST /auth/apple/callback`: Apple's web sign-in (Android) posts here and is sent back to the app (`intent://callback…`).
+  - `needsMobile: true` when the account has no mobile: the app asks for it once (gifts find people by mobile).
+- Server must have: the new settings `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `APPLE_BUNDLE_ID`, `APPLE_SERVICE_ID` (public IDs, not secrets). Without them the buttons stay hidden. Steps in `docs/SOCIAL_SIGN_IN.md`.
+
 ## 1.47.0 — 2026-12-21
 For dashboard 1.47.0. No app change.
 - **WhatsApp messages are service messages, not adverts** (owner, 2026-12-21: "I don't need this for marketing"). Meta had classed the first templates as Marketing (more expensive, and people can mute them). New Utility templates with clearer words: `lavish_order_info` (customer messages about an order: order number, status, text, "See my order" button), `lavish_account_notice` (store messages and customer messages without an order), `lavish_gift_notice` (gift receiver). Words in `docs/WHATSAPP_GIFTS.md`. The old names still work by setting `WHATSAPP_ORDER_STATUS_TEMPLATE`, `WHATSAPP_ORDER_TEMPLATE`, `WHATSAPP_GIFT_TEMPLATE`.
