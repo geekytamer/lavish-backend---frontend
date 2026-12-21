@@ -27,6 +27,7 @@ import {
   Building2,
   Users,
   Wallet,
+  WalletCards,
 } from 'lucide-react';
 import { useApp } from '../context/app-context.js';
 import { version as appVersion } from '../../package.json';
@@ -45,6 +46,7 @@ const adminGroups = [
   { id: 'overview', label: t("Overview"), icon: LayoutDashboard, items: [
     { to: '/', label: t("Home"), icon: LayoutDashboard, end: true },
     { to: '/statistics', label: t("Statistics"), icon: BarChart3 },
+    { to: '/expenses', label: t("Expenses"), icon: WalletCards },
   ] },
   { id: 'sales', label: t("Sales"), icon: Receipt, items: [
     { to: '/orders', label: t("Orders"), icon: Receipt },
@@ -146,6 +148,7 @@ const vendorNav = [
 
 const titles = {
   '/statistics': t("Statistics"),
+  '/expenses': t("Expenses"),
   '/': t("Home"),
   '/subscriptions': t("Store subscriptions"),
   '/prices': t("Prices"),
