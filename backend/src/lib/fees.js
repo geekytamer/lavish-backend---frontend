@@ -12,6 +12,11 @@
 // service prices (vendors.fee_overrides JSON), optionally only until a date
 // (vendors.fees_until, the last day they apply) with a note the store reads.
 // After that date the store pays the normal fees of its package again.
+//
+// 1.48.0 (owner, 2026-12-21): the new-store offer (prices.offer). A new store
+// pays the offer price of its package for its first months (3 normally; 6 for
+// stores that join in the first 6 months after the app launch). A store's own
+// package price (exception) wins over the offer.
 const prices = require('./prices');
 const plans = require('./plans');
 const { defaultCommissionRate } = require('./settings');
@@ -50,6 +55,43 @@ function overridesActive(row, day = today()) {
   return !until || until >= day;
 }
 
+function addMonths(ymd, months) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10);
+}
+
+/**
+ * The new-store offer for one store (a vendors row with created_at):
+ * {launch, months, from, until, active, prices}. `until` is the first day at the
+ * normal price; null while the launch day is not set (the offer starts then).
+ */
+function offerOf(allPrices, row, day = today()) {
+  const o = allPrices.offer || {};
+  const joined = String((row && row.created_at) || day).slice(0, 10);
+  let launch = true;
+  let from = null;
+  let months = o.launchMonths || 0;
+  if (o.launchDate) {
+    if (joined < addMonths(o.launchDate, o.launchMonths || 0)) {
+      from = joined > o.launchDate ? joined : o.launchDate;
+    } else {
+      launch = false;
+      from = joined;
+      months = o.months || 0;
+    }
+  }
+  const until = from && months ? addMonths(from, months) : null;
+  const active = months > 0 && (!from || day < until);
+  return { launch, months, from, until, active, prices: { ...(o.plans || {}) } };
+}
+
+/** Monthly price of a package during the offer (null = no offer price). */
+function offerPrice(offer, planId) {
+  if (!offer || !offer.active || !planId) return null;
+  const n = offer.prices[planId];
+  return n == null ? null : n;
+}
+
 /** Commission % of a package (null = the platform commission). */
 function planCommission(allPrices, planId) {
   if (!planId) return null;
@@ -82,6 +124,8 @@ function storeFees(db, row, cache = {}) {
 
   const normalPlanPrice = planId ? allPrices.plans[planId] ?? 0 : null;
   const ownPrice = active && planId && own.planPrice != null;
+  const offer = offerOf(allPrices, row);
+  const onOffer = !ownPrice && offerPrice(offer, planId) != null;
   const services = Object.fromEntries(prices.SERVICES.map((s) => {
     const mine = active && own.services[s] != null;
     return [s, { price: mine ? own.services[s] : allPrices.services[s] || 0, normal: allPrices.services[s] || 0, from: mine ? 'store' : 'default' }];
@@ -94,9 +138,10 @@ function storeFees(db, row, cache = {}) {
     planCommission: fromPlan ?? defaultRate,
     defaultRate,
     plan: planId,
-    planPrice: ownPrice ? own.planPrice : normalPlanPrice,
+    planPrice: ownPrice ? own.planPrice : onOffer ? offerPrice(offer, planId) : normalPlanPrice,
     normalPlanPrice,
-    planPriceFrom: ownPrice ? 'store' : 'plan',
+    planPriceFrom: ownPrice ? 'store' : onOffer ? 'offer' : 'plan',
+    offer,
     services,
     own: { ...own, active: hasOwn && active, expired: hasOwn && !active },
   };
@@ -122,11 +167,36 @@ function priceFor(db, row, kind, item) {
     const f = storeFees(db, row, { prices: allPrices });
     // A store's own package price is for the package it has.
     if (f.planPriceFrom === 'store' && item === row.plan) return f.planPrice;
+    // 1.48.0: the new-store offer price, for either package.
+    const fromOffer = offerPrice(f.offer, item);
+    if (fromOffer != null && allPrices.plans[item] != null) return fromOffer;
     return allPrices.plans[item] ?? null;
   }
   if (kind === 'feature') return allPrices.extras[item] ?? null;
   if (kind === 'service') return storeFees(db, row, { prices: allPrices }).services[item]?.price ?? null;
   return null;
+}
+
+/**
+ * 1.48.0: what `months` months of a package cost, starting on `from`
+ * (YYYY-MM-DD). Months that start inside the new-store offer cost the offer
+ * price, the others the normal price. Before the launch day is set, at most the
+ * offer's months are at the offer price.
+ */
+function planAmount(db, row, item, months, from = today()) {
+  const allPrices = prices.loadPrices(db);
+  const f = storeFees(db, row, { prices: allPrices });
+  const normal = allPrices.plans[item];
+  if (normal == null) return null;
+  if (f.planPriceFrom === 'store' && item === row.plan) return round3(f.planPrice * months);
+  const special = offerPrice(f.offer, item);
+  let total = 0;
+  for (let i = 0; i < months; i += 1) {
+    const start = addMonths(from, i);
+    const inOffer = special != null && (f.offer.until ? start < f.offer.until : i < f.offer.months);
+    total += inOffer ? special : normal;
+  }
+  return round3(total);
 }
 
 /** Service price this store pays per order (orders.js). */
@@ -193,6 +263,8 @@ module.exports = {
   currentRates,
   commissionFor,
   priceFor,
+  planAmount,
+  offerOf,
   servicePrice,
   pickFeesInput,
   PLAN_IDS: plans.PLAN_IDS,

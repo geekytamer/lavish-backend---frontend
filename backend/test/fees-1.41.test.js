@@ -76,23 +76,24 @@ const fees = require('../src/lib/fees');
 test('each package has its own commission; a store gets its package rate', async () => {
   const saved = await call('PUT', '/api/admin/prices', {
     token: tokens.admin,
-    body: { commissionRate: 15, plans: { basic: 10, plus: 18, pro: 25 }, services: { delivery: 1.5, packing: 0.3 }, commission: { basic: 20, plus: 12, pro: '' } },
+    // 1.48.0: two packages; the new-store offer is off here (tests/plans-two-1.48 covers it).
+    body: { commissionRate: 15, plans: { basic: 25, pro: 18 }, services: { delivery: 1.5, packing: 0.3 }, commission: { basic: '', pro: 12 }, offer: { months: 0, launchMonths: 0 } },
   });
   assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
-  assert.deepStrictEqual(saved.body.commission, { basic: 20, plus: 12, pro: null });
-  assert.strictEqual((await call('PUT', '/api/admin/prices', { token: tokens.admin, body: { commission: { basic: 150 } } })).body.commission.basic, 20, 'over 100% ignored');
+  assert.deepStrictEqual(saved.body.commission, { basic: null, pro: 12 });
+  assert.strictEqual((await call('PUT', '/api/admin/prices', { token: tokens.admin, body: { commission: { pro: 150 } } })).body.commission.pro, 12, 'over 100% ignored');
 
-  await call('PUT', '/api/subscriptions/v-a', { token: tokens.admin, body: { plan: 'plus' } });
-  await call('PUT', '/api/subscriptions/v-b', { token: tokens.admin, body: { plan: 'pro' } });
+  await call('PUT', '/api/subscriptions/v-a', { token: tokens.admin, body: { plan: 'pro' } });
+  await call('PUT', '/api/subscriptions/v-b', { token: tokens.admin, body: { plan: 'basic' } });
   const rate = payouts.currentRates(db);
-  assert.strictEqual(rate('v-a'), 12, 'Plus = 12%');
-  assert.strictEqual(rate('v-b'), 15, 'Pro has no own rate = platform 15%');
+  assert.strictEqual(rate('v-a'), 12, 'Pro = 12%');
+  assert.strictEqual(rate('v-b'), 15, 'Basic has no own rate = platform 15%');
 
   const me = await call('GET', '/api/subscriptions/me', { token: tokens.vendorA });
   assert.strictEqual(me.body.fees.commissionRate, 12);
   assert.strictEqual(me.body.fees.commissionFrom, 'plan');
   assert.strictEqual(me.body.fees.planPrice, 18);
-  assert.deepStrictEqual(me.body.plans.map((p) => p.commissionRate), [20, 12, 15]);
+  assert.deepStrictEqual(me.body.plans.map((p) => p.commissionRate), [15, 12]);
 
   // An order freezes the package rate.
   const r = await call('POST', '/api/orders', { body: { id: 'o-1', items: [{ productId: 'p-a1', quantity: 1 }], fulfillment: { 'v-a': 'pickup' } } });
@@ -115,15 +116,15 @@ test('admin gives one store its own fees until a date; the store is told', async
   assert.strictEqual(f.services.packing.price, 0.3, 'packing keeps the normal price');
   assert.strictEqual(f.own.note, 'Launch offer');
   assert.strictEqual(f.own.active, true);
-  assert.strictEqual(put.body.plans.find((p) => p.id === 'plus').price, 9, 'store sees its own package price');
+  assert.strictEqual(put.body.plans.find((p) => p.id === 'pro').price, 9, 'store sees its own package price');
   assert.ok(db.get("SELECT id FROM notifications WHERE audience = 'vendor' AND vendor_id = 'v-a' AND title_en = 'Your Lavish fees changed'"));
 
   // Renewing the package charges the store's own price.
-  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'plus', months: 2 } });
+  const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro', months: 2 } });
   assert.strictEqual(asked.body.payment.amount, 18);
   // Another package is the normal price.
-  const pro = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'pro' } });
-  assert.strictEqual(pro.body.payment.amount, 25);
+  const other = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorA, body: { kind: 'plan', item: 'basic' } });
+  assert.strictEqual(other.body.payment.amount, 25);
 
   // Delivery by Lavish uses the store's own price on new orders.
   db.run(`UPDATE vendors SET services = '{"delivery":true}' WHERE id = 'v-a'`);
@@ -172,11 +173,11 @@ test('free time on a package (extension) moves the end date and is listed', asyn
 });
 
 test('admin payments list: every payment, what it is for, its status', async () => {
-  const sid = db.get("SELECT session_id FROM store_payments WHERE vendor_id = 'v-a' AND item = 'pro' AND status = 'pending'").session_id;
+  const sid = db.get("SELECT session_id FROM store_payments WHERE vendor_id = 'v-a' AND item = 'basic' AND status = 'pending'").session_id;
   sessions[sid].payment_status = 'paid';
   const list = await call('GET', '/api/subscriptions/payments', { token: tokens.admin });
   assert.strictEqual(list.status, 200, JSON.stringify(list.body));
-  const pro = list.body.payments.find((p) => p.item === 'pro');
+  const pro = list.body.payments.find((p) => p.item === 'basic');
   assert.strictEqual(pro.status, 'paid', 'card payment checked with Thawani on the way');
   assert.strictEqual(pro.vendorName, 'Store A');
   assert.ok(list.body.counts.applied >= 1);

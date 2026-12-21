@@ -23,7 +23,6 @@ const baseUrl = () => (config.publicUrl || '').replace(/\/$/, '') || `http://loc
 // Names used in notifications and on the card payment page.
 const ITEM_NAMES = {
   basic: ['Basic package', 'الباقة الأساسية'],
-  plus: ['Plus package', 'باقة بلس'],
   pro: ['Pro package', 'باقة برو'],
   delivery: ['Delivery by Lavish', 'التوصيل من لافيش'],
   packing: ['Packing & wrapping by Lavish', 'التكييس والتغليف من لافيش'],

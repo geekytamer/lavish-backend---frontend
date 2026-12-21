@@ -73,11 +73,12 @@ test('prices: only the admin reads and saves them; bad numbers are ignored', asy
   assert.strictEqual((await call('GET', '/api/admin/prices', { token: tokens.vendorA })).status, 403);
   const saved = await call('PUT', '/api/admin/prices', {
     token: tokens.admin,
-    body: { giftFee: 0.2, plans: { basic: 10, plus: 18, pro: 25 }, services: { delivery: 1.5, packing: '0.300' }, extras: { promo_codes: -4 }, commissionRate: 15 },
+    // 1.48.0: two packages; the new-store offer is off here (plans-two-1.48 covers it).
+    body: { giftFee: 0.2, plans: { basic: 10, pro: 25 }, services: { delivery: 1.5, packing: '0.300' }, extras: { promo_codes: -4 }, commissionRate: 15, offer: { months: 0, launchMonths: 0 } },
   });
   assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
   assert.strictEqual(saved.body.giftFee, 0.2);
-  assert.deepStrictEqual(saved.body.plans, { basic: 10, plus: 18, pro: 25 });
+  assert.deepStrictEqual(saved.body.plans, { basic: 10, pro: 25 });
   assert.deepStrictEqual(saved.body.services, { delivery: 1.5, packing: 0.3 });
   assert.strictEqual(saved.body.extras.promo_codes, 0, 'negative price ignored');
   assert.strictEqual(saved.body.commissionRate, 15);
@@ -148,7 +149,7 @@ test('a store only sees its own subscription; a cancelled card page changes noth
   const asked = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'feature', item: 'promo_codes' } });
   assert.strictEqual(asked.body.payment.amount, 0, 'free extra (price 0) is paid at once');
   assert.strictEqual(asked.body.payment.status, 'paid');
-  const plus = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'plan', item: 'plus' } });
+  const plus = await call('POST', '/api/subscriptions/me/requests', { token: tokens.vendorB, body: { kind: 'plan', item: 'basic' } });
   const back = await call('GET', `/api/subscriptions/thawani/return?payment=${plus.body.payment.id}&result=cancel`, { redirect: 'manual' });
   assert.match(back.location, /payment=cancelled$/);
   assert.strictEqual(db.get('SELECT status FROM store_payments WHERE id = ?', [plus.body.payment.id]).status, 'pending');

@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeDollarSign, CalendarPlus, Check, Crown, Percent, Receipt, Save, Store, X } from 'lucide-react';
+import { BadgeDollarSign, CalendarPlus, Check, Crown, Gift, Percent, Receipt, Save, Store, X } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { Switch } from '../components/ProductEditor.jsx';
@@ -91,6 +91,11 @@ export function SubscriptionsPage() {
                     {SERVICE_INFO.filter((x) => s.services[x.key]).map((x) => (
                       <span key={x.key} className="pill brand"><x.icon size={12} /> {x.key === 'delivery' ? t("Delivery") : t("Packing")}</span>
                     ))}
+                    {s.offer?.active ? (
+                      <span className="pill brand" title={t("New store offer")}>
+                        <Gift size={12} /> {s.offer.until ? t("Offer until {0}", { 0: formatDate(s.offer.until) }) : t("Launch offer")}
+                      </span>
+                    ) : null}
                     {s.expired ? <span className="pill danger">{t("Ended")}</span> : null}
                     {req ? <span className={`pill ${STATUS_PILL[req.status][0]}`}>{STATUS_PILL[req.status][1]}</span> : null}
                   </span>

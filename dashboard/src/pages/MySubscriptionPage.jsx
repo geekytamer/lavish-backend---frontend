@@ -5,13 +5,13 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CheckCircle2, Clock, Crown, CreditCard, Minus, Percent, X } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Crown, CreditCard, Gift, Minus, Percent, X } from 'lucide-react';
 import { useApiClient } from '../lib/api.js';
 import { useToast } from '../context/toast-context.js';
 import { Segmented } from '../components/Segmented.jsx';
 import { ErrorState, SkeletonRows } from '../components/States.jsx';
 import { FEATURE_INFO, productLimitText } from '../lib/plans.js';
-import { EXTRA_FEATURES, SERVICE_INFO, STATUS_PILL, exampleCut, itemLabel, pctText } from '../lib/subscriptions.js';
+import { EXTRA_FEATURES, SERVICE_INFO, STATUS_PILL, exampleCut, itemLabel, offerText, packageTotal, pctText } from '../lib/subscriptions.js';
 import { formatCurrencyStr, formatDate } from '../lib/formatters.jsx';
 import { getLang, t } from '../i18n/index.js';
 
@@ -124,11 +124,15 @@ export function MySubscriptionPage() {
             options={MONTHS.map((m) => ({ value: m, label: m === 1 ? t("1 month") : t("{0} months", { 0: m }) }))}
           />
         </div>
+        {offerText(d.fees?.offer) ? (
+          <div className="pill brand" style={{ alignSelf: 'flex-start', whiteSpace: 'normal' }}><Gift size={14} /> {offerText(d.fees.offer)}</div>
+        ) : null}
         <div className="pkg-cards">
           {d.plans.map((p) => {
             const mine = p.id === d.plan;
             const waiting = waitingFor('plan', p.id);
-            const total = p.price * months;
+            // 1.48.0: months inside the new-store offer cost the offer price.
+            const total = packageTotal(p, months, d.fees?.offer, mine && d.planUntil && !d.expired ? d.planUntil : null);
             return (
               <div key={p.id} className={`pkg-card ${mine ? 'current' : ''}`}>
                 <div className="row gap-sm"><b>{nameOf(p)}</b>{mine ? <span className="pill brand">{t("Your package")}</span> : null}</div>
@@ -138,6 +142,8 @@ export function MySubscriptionPage() {
                 </div>
                 {p.commissionRate != null ? <div className="muted xs"><Percent size={12} /> {t("Commission {0} of each sale", { 0: pctText(p.commissionRate) })}</div> : null}
                 <ul className="pkg-list">
+                  <li><Check size={14} /> {t("Store page, orders, invoices and payouts")}</li>
+                  <li><Check size={14} /> {t("WhatsApp, email and app alerts")}</li>
                   <li><Check size={14} /> {productLimitText(p.maxProducts)}</li>
                   {FEATURE_INFO.filter((f) => EXTRA_FEATURES.includes(f.key)).map((f) => (
                     <li key={f.key} className={p.features[f.key] ? '' : 'off'}>{p.features[f.key] ? <Check size={14} /> : <Minus size={14} />} {f.label}</li>
@@ -241,6 +247,7 @@ function WhatLavishTakes({ d }) {
           <span className="muted xs">
             {d.plan ? t("Paid by card every month, before it is turned on.") : t("You have no package.")}
             {f.planPriceFrom === 'store' && f.normalPlanPrice != null ? ` ${t("Normal price {0}.", { 0: formatCurrencyStr(f.normalPlanPrice) })}` : ''}
+            {f.planPriceFrom === 'offer' && f.normalPlanPrice != null ? ` ${t("New store offer. Normal price {0}.", { 0: formatCurrencyStr(f.normalPlanPrice) })}` : ''}
           </span>
         </span>
         <b>{d.plan ? t("{0} a month", { 0: formatCurrencyStr(f.planPrice || 0) }) : '—'}</b>

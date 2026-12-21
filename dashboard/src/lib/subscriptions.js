@@ -2,7 +2,7 @@
 // Prices) and the store's "My subscription".
 import { Gift, Truck } from 'lucide-react';
 import { FEATURE_INFO } from './plans.js';
-import { formatCurrencyStr } from './formatters.jsx';
+import { formatCurrencyStr, formatDate } from './formatters.jsx';
 import { t } from '../i18n/index.js';
 
 export const SERVICE_INFO = [
@@ -19,7 +19,35 @@ export const SERVICE_INFO = [
 // Features a store can also buy alone, outside a package (same list as the server).
 export const EXTRA_FEATURES = ['page_builder', 'promo_codes', 'follower_alerts', 'delete_reviews', 'analytics', 'loyalty_cards'];
 
-export const PLAN_LABELS = { basic: t("Basic"), plus: t("Plus"), pro: t("Pro") };
+export const PLAN_LABELS = { basic: t("Basic"), pro: t("Pro") };
+
+const addMonths = (ymd, months) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10);
+};
+
+/**
+ * 1.48.0: what `months` months of a package cost (same rule as the server):
+ * months that start inside the new-store offer cost the offer price.
+ * `p` is a package from /subscriptions/me (price, normalPrice, offerPrice).
+ */
+export function packageTotal(p, months, offer, from) {
+  if (p.offerPrice == null || !offer?.active) return Math.round(p.price * months * 1000) / 1000;
+  const start = from || new Date().toISOString().slice(0, 10);
+  let total = 0;
+  for (let i = 0; i < months; i += 1) {
+    const inOffer = offer.until ? addMonths(start, i) < offer.until : i < offer.months;
+    total += inOffer ? p.offerPrice : p.normalPrice;
+  }
+  return Math.round(total * 1000) / 1000;
+}
+
+/** 1.48.0: one line about the new-store offer, or null when it does not apply. */
+export function offerText(offer) {
+  if (!offer?.active) return null;
+  if (!offer.until) return t("New store offer: you pay the offer price for your first {0} months after the app launch.", { 0: offer.months });
+  return t("New store offer: you pay the offer price until {0}.", { 0: formatDate(offer.until) });
+}
 
 /** Readable name of what a payment is for. */
 export function itemLabel(kind, item, plans) {
