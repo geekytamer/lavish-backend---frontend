@@ -877,6 +877,15 @@ function ensureColumns() {
       role TEXT,
       created_at TEXT NOT NULL
     )`,
+    // 1.58.0: one row per dashboard sign-in (admin, store) with the time of
+    // its last request, so a sign-in nobody used for 2 hours stops working.
+    `CREATE TABLE IF NOT EXISTS dashboard_sessions (
+      sid TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL
+    )`,
+    "CREATE INDEX IF NOT EXISTS idx_dashboard_sessions_user ON dashboard_sessions(user_id)",
   ];
   statements.forEach((sql) => {
     try {

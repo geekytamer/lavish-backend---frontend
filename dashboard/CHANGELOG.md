@@ -1,5 +1,12 @@
 # Dashboard changelog
 
+## 1.58.0 (2026-12-22)
+Needs backend 1.58.0.
+- **Signed out after 2 hours without use** (owner, 2026-12-22), in the store dashboard and the admin dashboard. If nobody presses, types, scrolls or moves the mouse for 2 hours, the dashboard closes by itself and shows the sign-in page with "You were signed out because nothing was done for 2 hours. Please sign in again." This also happens with the page left open, after closing and opening the laptop, and with "Keep me signed in". Working in one tab keeps the other tabs of the same browser open.
+- The server checks the same 2 hours, so a copied sign-in stops working too.
+- **Sign out** now ends the sign-in on the server at once.
+- After this update everyone signs in once again.
+
 ## 1.57.0 (2026-12-21)
 Needs backend 1.57.0.
 - **Stores and admins choose their own username and password** (owner, 2026-12-21). The password you give a store or a new admin is only a first password. At the first sign-in the dashboard asks for a new username and a new password (10 characters or more), then for a 6-digit code sent to their WhatsApp. The code works for 2 minutes, with a countdown and "Send a new code". Nobody at Lavish can see the new password. After that they sign in with the username or the email.

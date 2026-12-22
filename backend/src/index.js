@@ -287,6 +287,10 @@ async function start() {
     try { problemRoutes.clearSettledChats(db); } catch (e) { console.error('Problem chat delete failed', e?.message || e); }
   };
   setInterval(closeProblems, 60 * 60000).unref();
+  // 1.58.0: forget dashboard sign-ins that ended because nobody used them.
+  setInterval(() => {
+    try { require('./middleware/auth').clearIdleSessions(); } catch (e) { console.error('Sign-in cleanup failed', e?.message || e); }
+  }, 30 * 60000).unref();
   // 1.44.0: "Send to many" on WhatsApp goes out from its queue, within Meta's daily limit.
   setInterval(() => notify.runWhatsappQueue(db).catch((e) => console.error('WhatsApp queue failed', e?.message || e)), 60000).unref();
   // 1.53.0: store packages renew from the saved card about a day before they end.

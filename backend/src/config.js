@@ -103,6 +103,13 @@ const config = {
   // after 14 days. Customers keep JWT_EXPIRES_IN (unset = stay signed in).
   jwtExpiresAdmin: process.env.JWT_EXPIRES_ADMIN || '12h',
   jwtExpiresVendor: process.env.JWT_EXPIRES_VENDOR || '14d',
+  // 1.58.0: a dashboard sign-in (admin or store) ends when nothing was done
+  // with it for this many minutes (owner, 2026-12-22: 2 hours). 0 = off.
+  dashboardIdleMinutes: (() => {
+    const raw = process.env.DASHBOARD_IDLE_MINUTES;
+    const n = Number(raw);
+    return raw && Number.isFinite(n) && n >= 0 ? n : 120;
+  })(),
   // 1.23.0: the admin dashboard lives at a secret address. ADMIN_DOOR is that
   // secret (the same word as the address). When set, admin accounts can only
   // sign in from the admin dashboard, which sends it in the X-Lavish-Door

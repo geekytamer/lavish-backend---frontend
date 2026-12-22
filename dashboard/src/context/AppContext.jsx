@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_API_BASE,
+  DEFAULT_IDLE_MINUTES,
+  activeKey,
   LEGACY_STORAGE_KEYS,
   PORTAL_ROLE,
   currentPortal,
@@ -41,6 +43,23 @@ function tokenExpired(token) {
   }
 }
 
+// 1.58.0: when the person last did something in this browser (any tab).
+const readActive = (portal) => {
+  try {
+    return Number(localStorage.getItem(activeKey(portal))) || 0;
+  } catch {
+    return 0;
+  }
+};
+const writeActive = (portal, at) => {
+  try {
+    localStorage.setItem(activeKey(portal), String(at));
+  } catch {
+    // ignore
+  }
+};
+const idleMsOf = (saved) => (Number(saved?.idleMinutes) > 0 ? Number(saved.idleMinutes) : DEFAULT_IDLE_MINUTES) * 60000;
+
 /** A saved session is usable only if it is complete, not expired and for this door. */
 function usable(saved, portal) {
   return Boolean(
@@ -62,10 +81,14 @@ function loadInitialSession(portal) {
   } catch {
     // ignore
   }
+  // 1.58.0: a saved sign-in nobody used for 2 hours is not opened again.
+  const active = readActive(portal);
+  const fresh = (saved) => usable(saved, portal) && (!active || Date.now() - active < idleMsOf(saved));
   const tabSession = readJson(sessionStorage, sessionKey(portal));
-  if (usable(tabSession, portal)) return tabSession;
+  if (fresh(tabSession)) return tabSession;
   const remembered = readJson(localStorage, rememberKey(portal));
-  if (usable(remembered, portal)) return remembered;
+  if (fresh(remembered)) return remembered;
+  if (usable(remembered, portal)) writeJson(localStorage, rememberKey(portal), null);
   return EMPTY;
 }
 
@@ -107,7 +130,11 @@ export function AppProvider({ children }) {
     if (data.role === 'vendor' && !data.vendorId) {
       throw new Error(t("This merchant account is not linked to a store yet. Please contact Lavish support."));
     }
-    const next = { token: data.token, role: data.role, vendorId: data.vendorId || '', email: loginEmail };
+    const next = {
+      token: data.token, role: data.role, vendorId: data.vendorId || '', email: loginEmail,
+      idleMinutes: Number(data.idleMinutes) || DEFAULT_IDLE_MINUTES,
+    };
+    writeActive(portal, Date.now());
     writeJson(localStorage, rememberKey(portal), remember ? next : null);
     setSignOutReason('');
     setSession(next);
@@ -163,10 +190,22 @@ export function AppProvider({ children }) {
     return acceptLogin(data, loginEmail, remember);
   }, [post, acceptLogin]);
 
+  // 1.58.0: tells the server too, so the sign-in stops working at once.
+  const endOnServer = useCallback((oldToken) => {
+    if (!oldToken) return;
+    fetch(`${DEFAULT_API_BASE}/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${oldToken}` },
+      body: '{}',
+      keepalive: true,
+    }).catch(() => {});
+  }, []);
+
   const logout = useCallback(() => {
+    endOnServer(token);
     setSignOutReason('');
     clearSession();
-  }, [clearSession]);
+  }, [clearSession, endOnServer, token]);
 
   const handleUnauthorized = useCallback(
     (reason = 'expired') => {
@@ -175,6 +214,61 @@ export function AppProvider({ children }) {
     },
     [clearSession],
   );
+
+  // 1.58.0 (owner, 2026-12-22): nothing done for 2 hours = signed out at once,
+  // also with the page left open. Doing something = pressing, typing, moving
+  // the mouse or scrolling, in any tab of this browser.
+  useEffect(() => {
+    if (!token) return undefined;
+    const idleMs = idleMsOf(session);
+    let lastActive = Math.max(readActive(portal), Date.now() - 1000);
+    let lastSaved = 0;
+    let lastPing = Date.now();
+
+    const signOutIdle = () => {
+      endOnServer(token);
+      handleUnauthorized('idle');
+    };
+    const check = () => {
+      lastActive = Math.max(lastActive, readActive(portal));
+      if (Date.now() - lastActive >= idleMs) signOutIdle();
+    };
+    const onActivity = () => {
+      const now = Date.now();
+      // Back after 2 hours (for example the laptop was closed): out first.
+      if (now - Math.max(lastActive, readActive(portal)) >= idleMs) {
+        signOutIdle();
+        return;
+      }
+      lastActive = now;
+      if (now - lastSaved > 5000) {
+        lastSaved = now;
+        writeActive(portal, now);
+      }
+      // Working on one page for a long time (a long form) sends nothing to the
+      // server, so tell it now and then that the person is still here.
+      if (now - lastPing > 5 * 60000) {
+        lastPing = now;
+        fetch(`${DEFAULT_API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+          .then((res) => (res.status === 401 ? res.json().catch(() => ({})).then((d) => handleUnauthorized(d?.code === 'SESSION_IDLE' ? 'idle' : 'expired')) : null))
+          .catch(() => {});
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+
+    const events = ['pointerdown', 'keydown', 'mousemove', 'wheel', 'touchstart', 'scroll'];
+    events.forEach((name) => window.addEventListener(name, onActivity, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = setInterval(check, 30000);
+    check();
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, onActivity, { capture: true }));
+      document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(timer);
+    };
+  }, [token, portal, session, endOnServer, handleUnauthorized]);
 
   const value = useMemo(
     () => ({

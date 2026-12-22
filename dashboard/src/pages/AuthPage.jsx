@@ -9,6 +9,7 @@ import { LLMark } from '../components/LLMark.jsx';
 
 const REASONS = {
   expired: t("Your session has ended. Please sign in again."),
+  idle: t("You were signed out because nothing was done for 2 hours. Please sign in again."),
   suspended: t("This store is suspended. Please contact Lavish support."),
 };
 

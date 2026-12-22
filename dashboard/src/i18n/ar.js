@@ -852,6 +852,7 @@ export default {
   "This product has orders, so it was hidden instead of deleted. Its sales history is kept.": "هذا المنتج لديه طلبات، لذا تم إخفاؤه بدلًا من حذفه. يتم الاحتفاظ بسجل مبيعاته.",
   "This removes the store, its products and its sign-in. Stores that already have orders can't be deleted; suspend those instead.": "سيؤدي هذا إلى حذف المتجر ومنتجاته وبيانات دخوله. المتاجر التي لديها طلبات لا يمكن حذفها؛ أوقفها بدلًا من ذلك.",
   "This store has orders, so it cannot be deleted. Suspend it instead to keep its sales history.": "هذا المتجر لديه طلبات، لذا لا يمكن حذفه. أوقفه بدلًا من ذلك للاحتفاظ بسجل مبيعاته.",
+  "You were signed out because nothing was done for 2 hours. Please sign in again.": "تم تسجيل خروجك لأنه لم يتم أي عمل لمدة ساعتين. يرجى تسجيل الدخول من جديد.",
   "This store is suspended. Please contact Lavish support.": "هذا المتجر موقوف. يرجى التواصل مع دعم Lavish.",
   "Title": "العنوان",
   "Title (English): {0}": "العنوان (بالإنجليزية): {0}",
