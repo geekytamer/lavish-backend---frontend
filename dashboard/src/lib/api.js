@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { DEFAULT_API_BASE } from './config.js';
+import { DEFAULT_API_BASE, activeKey, currentPortal } from './config.js';
 import { useApp } from '../context/app-context.js';
 
 const normalizeBase = (value) => {
@@ -27,6 +27,19 @@ const toError = (res, data, fallback) => {
   return error;
 };
 
+// 1.58.0: requests sent while nobody touched the page for 2 minutes (the bell
+// checking for new notifications) are marked, so the server does not count
+// them as someone using the dashboard.
+const QUIET_AFTER_MS = 2 * 60000;
+const quietHeader = () => {
+  try {
+    const active = Number(localStorage.getItem(activeKey(currentPortal()))) || 0;
+    return active && Date.now() - active > QUIET_AFTER_MS ? { 'X-Lavish-Background': '1' } : {};
+  } catch {
+    return {};
+  }
+};
+
 /**
  * Small fetch wrapper. `onUnauthorized` runs when the API rejects the token
  * (401), so an expired or revoked session signs the user out instead of
@@ -40,7 +53,9 @@ export function createApiClient({ apiBase = DEFAULT_API_BASE, token, onUnauthori
     const data = await parseResponse(res);
     if (!res.ok) {
       if ((res.status === 401 || data?.code === 'VENDOR_SUSPENDED') && token && onUnauthorized) {
-        onUnauthorized(data?.code === 'VENDOR_SUSPENDED' ? 'suspended' : 'expired');
+        // 1.58.0: SESSION_IDLE = nothing was done for 2 hours.
+        const reasons = { VENDOR_SUSPENDED: 'suspended', SESSION_IDLE: 'idle' };
+        onUnauthorized(reasons[data?.code] || 'expired');
       }
       throw toError(res, data, fallback);
     }
@@ -50,7 +65,7 @@ export function createApiClient({ apiBase = DEFAULT_API_BASE, token, onUnauthori
   const request = async (path, options = {}) => {
     const res = await fetch(`${base}${path}`, {
       ...options,
-      headers: { 'Content-Type': 'application/json', ...authHeader, ...options.headers },
+      headers: { 'Content-Type': 'application/json', ...authHeader, ...quietHeader(), ...options.headers },
     });
     return handle(res, 'Request failed');
   };

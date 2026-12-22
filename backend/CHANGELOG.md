@@ -2,6 +2,14 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.58.0 — 2026-12-22
+For dashboard 1.58.0. No app change: customers stay signed in as before. New table `dashboard_sessions`, made by itself at start. After the update every store and admin signs in once again.
+- **A store or admin sign-in ends after 2 hours without use** (owner, 2026-12-22). Each dashboard sign-in has a row in `dashboard_sessions` with the time of its last request. A request more than 2 hours after the last one answers `401 SESSION_IDLE` and the sign-in never works again. Using the dashboard starts the 2 hours again. The time is `DASHBOARD_IDLE_MINUTES` (120; 0 turns it off).
+- The old limits stay on top: an admin sign-in ends 12 hours after signing in and a store sign-in after 14 days, even when it is used all the time.
+- Each sign-in is counted by itself: a laptop left alone ends, the phone in use does not.
+- `POST /auth/logout`: Sign out in a dashboard now ends that sign-in on the server at once (before, the browser only forgot it).
+- Sign-in answers for stores and admins carry `idleMinutes`. Changing the password or disabling an account removes its sign-ins as before.
+
 ## 1.57.0 — 2026-12-21
 For dashboard 1.57.0. No app change (customers sign in as before). New columns `users.username`, `users.must_setup`, `users.password_set_at`, added by themselves at start. New WhatsApp template needed: `lavish_login_code` (Authentication, Copy code button, en + ar); until Meta approves it the code goes by email.
 - **Stores and admins choose their own username and password** (owner, 2026-12-21). A password typed by an admin (new store, new store/admin account, or a password the admin resets) is only a first password (`must_setup = 1`). `POST /auth/login` with it answers `{ needsSetup, setupToken }` and no sign-in. `POST /auth/setup/start` `{ setupToken, username, newPassword, lang }` sends a 6-digit code and answers `{ challenge, channel, sentTo, expiresInSec: 120 }`; `POST /auth/setup/confirm` `{ challenge, code }` saves both and signs in. Only a scrambled form (hash) of the password is kept, so nobody, the admin included, can read it.

@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { v4: uuid } = require('uuid');
-const { requireAuth, signToken } = require('../middleware/auth');
+const { requireAuth, signToken, closeSession, readToken } = require('../middleware/auth');
 const { clientIp } = require('../lib/adGuard');
 const { createLimiter } = require('../lib/rateLimit');
 const v = require('../lib/validate');
@@ -64,7 +64,10 @@ function cameThroughAdminDoor(req) {
 function finishLogin(db, user, res) {
   db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [new Date().toISOString(), user.id]);
   const token = signToken(user);
-  res.json({ token, userId: user.id, role: user.role, vendorId: user.vendor_id });
+  const out = { token, userId: user.id, role: user.role, vendorId: user.vendor_id };
+  // 1.58.0: the dashboards sign out by themselves after this long without use.
+  if ((user.role === 'admin' || user.role === 'vendor') && config.dashboardIdleMinutes > 0) out.idleMinutes = config.dashboardIdleMinutes;
+  res.json(out);
 }
 
 function publicUser(row) {
@@ -478,6 +481,14 @@ router.post('/social', v.handle(async (req, res) => {
     needsMobile: !fresh.phone,
   });
 }));
+
+// 1.58.0: Sign out in a dashboard ends that sign-in on the server too. It
+// always answers the same, also for a sign-in that already ended.
+router.post('/logout', (req, res) => {
+  const token = readToken(req);
+  if (token) closeSession(token);
+  res.json({ ok: true });
+});
 
 router.get('/me', requireAuth(), v.handle(async (req, res) => {
   const db = req.app.locals.db;

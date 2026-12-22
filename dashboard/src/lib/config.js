@@ -42,5 +42,11 @@ export const PORTAL_ROLE = { admin: 'admin', store: 'vendor' };
 export const sessionKey = (portal) => `lavish.session.${portal}`;
 export const rememberKey = (portal) => `lavish.remember.${portal}`;
 
+// 1.58.0: a dashboard signs out by itself when nothing was done for 2 hours
+// (the server sends its own number at sign-in and always has the last word).
+export const DEFAULT_IDLE_MINUTES = 120;
+// When this browser last saw the person do something, shared by its tabs.
+export const activeKey = (portal) => `lavish.active.${portal}`;
+
 // Roles allowed into this dashboard. Customers use the mobile app.
 export const DASHBOARD_ROLES = ['admin', 'vendor'];
