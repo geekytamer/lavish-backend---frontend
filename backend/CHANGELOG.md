@@ -2,6 +2,10 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.59.0 — 2026-12-23
+For dashboard 1.59.0 and app 2.49.0. No database change, nothing new for the app to read.
+- **New English font on the gift web page: Instrument Sans** (owner, 2026-12-23: "Arabic is good, but English not"). It replaces Manrope and still comes from Google Fonts, so the page's security rules are unchanged. The Arabic gift page is unchanged (IBM Plex Sans Arabic).
+
 ## 1.58.0 — 2026-12-22
 For dashboard 1.58.0. No app change: customers stay signed in as before. New table `dashboard_sessions`, made by itself at start. After the update every store and admin signs in once again.
 - **A store or admin sign-in ends after 2 hours without use** (owner, 2026-12-22). Each dashboard sign-in has a row in `dashboard_sessions` with the time of its last request. A request more than 2 hours after the last one answers `401 SESSION_IDLE` and the sign-in never works again. Using the dashboard starts the 2 hours again. The time is `DASHBOARD_IDLE_MINUTES` (120; 0 turns it off).

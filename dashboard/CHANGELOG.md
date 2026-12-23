@@ -1,5 +1,11 @@
 # Dashboard changelog
 
+## 1.59.0 (2026-12-23)
+Works with any backend (1.59.0 changes the gift web page the same way).
+- **New English font: Instrument Sans** (owner, 2026-12-23: "Arabic is good, but English not"), in the store dashboard and the admin dashboard. It replaces Manrope for all English text and Bodoni Moda for the big English titles (sign-in page, card titles), so English now uses one font, the same as the app (2.49.0).
+- **Arabic is unchanged**: IBM Plex Sans Arabic for text and Amiri for big titles, with their own digits and spacing. An English word inside an Arabic page (a store or product name) is written in the new English font.
+- The font is free to use (SIL Open Font License, `src/assets/fonts/OFL-InstrumentSans.txt`) and is now served from our own server, not from Google. Thmanyah Sans is still only inside the app, never on the web.
+
 ## 1.58.0 (2026-12-22)
 Needs backend 1.58.0.
 - **Signed out after 2 hours without use** (owner, 2026-12-22), in the store dashboard and the admin dashboard. If nobody presses, types, scrolls or moves the mouse for 2 hours, the dashboard closes by itself and shows the sign-in page with "You were signed out because nothing was done for 2 hours. Please sign in again." This also happens with the page left open, after closing and opening the laptop, and with "Keep me signed in". Working in one tab keeps the other tabs of the same browser open.
