@@ -95,7 +95,7 @@ const STYLE = `
   :root { --ink:#141218; --accent:#9255C8; --accentText:#7A3FB4; --soft:#F3EAFB; --lav:#E6D5F7; --blush:#F9DDE6; --muted:#6F6878; --line:#ECE6F2; }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
-  body { margin:0; background:#fff; color:var(--ink); font-family:'Manrope','IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif; line-height:1.55; }
+  body { margin:0; background:#fff; color:var(--ink); font-family:'Instrument Sans','IBM Plex Sans Arabic',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif; line-height:1.55; }
   [dir=rtl] body { font-family:'IBM Plex Sans Arabic',system-ui,-apple-system,Tahoma,sans-serif; }
   .wrap { max-width:460px; margin:0 auto; padding:18px 16px 40px; }
   .brand { display:flex; align-items:center; justify-content:center; gap:10px; font-weight:700; letter-spacing:.28em; font-size:12px; margin:4px 0 18px; }
@@ -205,7 +205,7 @@ function page(lang, title, body, script = '') {
   <meta name="theme-color" content="#ffffff" />
   <title>${h(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>${STYLE}</style>
 </head>
 <body><div class="wrap"><div class="brand"><b>LL</b>LAVISH LOOK</div>${body}<footer>${h(t.footer)}</footer></div>${script}</body>
