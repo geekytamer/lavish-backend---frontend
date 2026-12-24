@@ -2,6 +2,12 @@
 
 Check the running version at `GET /health` → `{ "ok": true, "version": "x.y.z" }`.
 
+## 1.60.0 — 2026-12-24
+For dashboard 1.60.0. No app change, no database change.
+- **Store and admin codes go by email only** (owner, 2026-12-24: "use email for the vendors, WhatsApp for the customer and the invoice"). The 6-digit code for choosing a username and password and for Forgot password is sent to the account's email; WhatsApp is not tried. Reason: Meta does not let this WhatsApp account make the code template without business verification, which the owner is not doing now.
+- Nothing else changes on WhatsApp: order steps, invoices and gifts for customers, and new orders and complaints for stores, still go from the Lavish Look number.
+- `CODE_CHANNEL=whatsapp` in the server .env brings back "WhatsApp first, then email" (needs the approved template `lavish_login_code`).
+
 ## 1.59.0 — 2026-12-23
 For dashboard 1.59.0 and app 2.49.0. No database change, nothing new for the app to read.
 - **New English font on the gift web page: Instrument Sans** (owner, 2026-12-23: "Arabic is good, but English not"). It replaces Manrope and still comes from Google Fonts, so the page's security rules are unchanged. The Arabic gift page is unchanged (IBM Plex Sans Arabic).

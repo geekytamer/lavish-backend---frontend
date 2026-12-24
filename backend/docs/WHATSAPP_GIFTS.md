@@ -19,7 +19,7 @@ that name the order. The old names still work through the `.env` overrides.
 | `lavish_gift_notice` | the person receiving a gift | {{1}} their name, {{2}} sender, {{3}} message; button "See my gift" → `https://api.lavishlook.app/gift/{{1}}` |
 | `lavish_order_invoice` | buyer's invoice PDF (unchanged) | |
 | `lavish_store_order` | store's new order PDF (unchanged) | |
-| `lavish_login_code` (1.57.0) | the 6-digit code for a store's or admin's new username/password and Forgot password | category **Authentication**, button **Copy code**, tick "Add security recommendation" and "Expires in 2 minutes". Meta writes the words itself. Languages en + ar. `WHATSAPP_CODE_TEMPLATE` changes the name. Until it is approved the code goes by email. |
+| `lavish_login_code` (1.57.0) | the 6-digit code for a store's or admin's new username/password and Forgot password | category **Authentication**, button **Copy code**, tick "Add security recommendation" and "Expires in 2 minutes". Meta writes the words itself. Languages en + ar. `WHATSAPP_CODE_TEMPLATE` changes the name. **Not used since 1.60.0**: the code goes by email only (Meta wants business verification and 2,000 messages in 30 days before this account may make Authentication templates). `CODE_CHANNEL=whatsapp` in the server .env turns it on again once the template exists. |
 
 English words:
 

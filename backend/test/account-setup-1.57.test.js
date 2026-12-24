@@ -215,10 +215,18 @@ test('the code goes to WhatsApp first, then email; the WhatsApp message is an au
   assert.strictEqual(codeSender.phoneFor(db, user), '+96892345678', 'the store mobile when the account has none');
   const keep = { enabled: whatsapp.enabled, send: whatsapp.sendLoginCode, mail: mailer.sendAccountCode };
   const log = [];
+  const config = require('../src/config');
+  const keepChannel = config.codeChannel;
   whatsapp.enabled = () => true;
   mailer.sendAccountCode = async (m) => { log.push(['email', m.to]); return true; };
   try {
     whatsapp.sendLoginCode = async (m) => { log.push(['whatsapp', m.to]); return { status: 'sent' }; };
+    // 1.60.0: email only unless CODE_CHANNEL=whatsapp. WhatsApp is not tried.
+    assert.strictEqual(config.codeChannel, 'email');
+    assert.deepStrictEqual(await realSend(db, user, '123456', {}), { channel: 'email', sentTo: 'ne***@t.dev' });
+    assert.deepStrictEqual(log, [['email', 'new@t.dev']]);
+    log.length = 0;
+    config.codeChannel = 'whatsapp';
     assert.deepStrictEqual(await realSend(db, user, '123456', {}), { channel: 'whatsapp', sentTo: '•••• ••78' });
     whatsapp.sendLoginCode = async () => ({ status: 'failed', error: 'template not approved' });
     assert.deepStrictEqual(await realSend(db, user, '123456', {}), { channel: 'email', sentTo: 'ne***@t.dev' });
@@ -226,6 +234,7 @@ test('the code goes to WhatsApp first, then email; the WhatsApp message is an au
     mailer.sendAccountCode = async () => false;
     assert.strictEqual(await realSend(db, user, '123456', {}), null);
   } finally {
+    config.codeChannel = keepChannel;
     whatsapp.enabled = keep.enabled; whatsapp.sendLoginCode = keep.send; mailer.sendAccountCode = keep.mail;
   }
 });

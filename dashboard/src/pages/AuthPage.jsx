@@ -217,7 +217,7 @@ export function AuthPage() {
                 {mode === 'setup'
                   ? t("For your safety, choose a username and a password that only you know. Nobody at Lavish can see your password.")
                   : mode === 'forgot'
-                    ? t("We send a code to the WhatsApp number on your account. Then you choose a new password.")
+                    ? t("We send a code to the email of your account. Then you choose a new password.")
                     : isAdminDoor
                       ? t("Only for Lavish administrators.")
                       : t("Use the email or username and the password of your store account.")}
@@ -255,10 +255,10 @@ export function AuthPage() {
                   </label>
                   <p className="muted xs" style={{ marginTop: -6 }}>
                     {mode === 'forgot'
-                      ? t("If this account exists, we sent a code to its WhatsApp number. If WhatsApp can't deliver it, it goes to the account's email.")
+                      ? t("If this account exists, we sent a code to its email.")
                       : sent.channel === 'whatsapp'
                         ? t("We sent a code on WhatsApp to the number ending {0}.", { 0: String(sent.sentTo || '').slice(-2) })
-                        : t("We could not reach your WhatsApp, so the code went to your email {0}.", { 0: sent.sentTo || '' })}
+                        : t("We sent a code to your email {0}.", { 0: sent.sentTo || '' })}
                   </p>
                   <p className={secondsLeft ? 'small-text font-bold' : 'error'} aria-live="polite">
                     {secondsLeft ? t("The code works for {0}", { 0: clock(secondsLeft) }) : t("The code has ended. Send a new one.")}

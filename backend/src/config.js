@@ -122,7 +122,10 @@ const config = {
   // their own username and password, and for "Forgot password". The template
   // is an Authentication template with a Copy code button, in en and ar.
   whatsappCodeTemplate: process.env.WHATSAPP_CODE_TEMPLATE || 'lavish_login_code',
-  // The code goes by email when WhatsApp can't send it. CODE_EMAIL_FALLBACK=off
+  // 1.60.0 (owner, 2026-12-24): the code goes by email only. CODE_CHANNEL=whatsapp
+  // brings back "WhatsApp first" (needs the approved template above).
+  codeChannel: (process.env.CODE_CHANNEL || 'email').toLowerCase() === 'whatsapp' ? 'whatsapp' : 'email',
+  // With CODE_CHANNEL=whatsapp: the code goes by email when WhatsApp can't send it. CODE_EMAIL_FALLBACK=off
   // = WhatsApp only (turn off once the template is approved and every store
   // has a mobile, if the owner wants WhatsApp only).
   codeEmailFallback: (process.env.CODE_EMAIL_FALLBACK || 'on').toLowerCase() !== 'off',

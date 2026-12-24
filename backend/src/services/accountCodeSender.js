@@ -1,8 +1,9 @@
-// 1.57.0: sends a store's or admin's one-time code. WhatsApp first (owner,
-// 2026-12-21), from the Lavish Look number, with the Authentication template
-// WHATSAPP_CODE_TEMPLATE. When WhatsApp can't send it (no mobile on the
-// account, the template is not approved yet, WhatsApp is down) the code goes
-// to the account's email instead, unless CODE_EMAIL_FALLBACK=off.
+// Sends a store's or admin's one-time code.
+// 1.60.0 (owner, 2026-12-24): by email only. Meta does not let this WhatsApp
+// account make the Authentication template (it wants business verification),
+// so WhatsApp is not tried at all.
+// CODE_CHANNEL=whatsapp brings back the 1.57.0 way: WhatsApp first, with the
+// template WHATSAPP_CODE_TEMPLATE, then email unless CODE_EMAIL_FALLBACK=off.
 const config = require('../config');
 const whatsapp = require('./whatsapp');
 const mailer = require('./email');
@@ -21,12 +22,13 @@ function phoneFor(db, user) {
 
 // Returns { channel: 'whatsapp' | 'email', sentTo } or null when nothing went out.
 async function sendCode(db, user, code, { lang = 'en', purpose = 'setup' } = {}) {
-  const phone = phoneFor(db, user);
+  const byWhatsapp = config.codeChannel === 'whatsapp';
+  const phone = byWhatsapp ? phoneFor(db, user) : null;
   if (phone && whatsapp.enabled()) {
     const result = await whatsapp.sendLoginCode({ to: phone, lang, code });
     if (result.status === 'sent') return { channel: 'whatsapp', sentTo: maskPhone(phone) };
   }
-  if (config.codeEmailFallback) {
+  if (!byWhatsapp || config.codeEmailFallback) {
     const sent = await mailer.sendAccountCode({ to: user.email, code, purpose });
     if (sent) return { channel: 'email', sentTo: maskEmail(user.email) };
   }
