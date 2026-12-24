@@ -227,11 +227,11 @@ export function UsersPage() {
           {editing ? t("New password (leave empty to keep)") : t("Password")}
           <input className={clsx('input', shown.password && 'invalid')} type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           {shown.password ? <span className="field-error">{shown.password}</span> : null}
-          {form.role !== 'customer' ? <span className="field-hint">{t("This is only a first password. At the next sign-in they must choose their own username and password, with a code sent to their WhatsApp. You will not know the new one.")}</span> : null}
+          {form.role !== 'customer' ? <span className="field-hint">{t("This is only a first password. At the next sign-in they must choose their own username and password, with a code sent to their email. You will not know the new one.")}</span> : null}
         </label>
         {form.role !== 'customer' ? (
           <label className="label">
-            {t("Mobile (WhatsApp) for the code")}
+            {t("Mobile (WhatsApp)")}
             <input className="input" type="tel" dir="ltr" placeholder="+968 9xxx xxxx" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
             {form.role === 'vendor' ? <span className="field-hint">{t("Empty = the store's own mobile.")}</span> : null}
           </label>
@@ -266,7 +266,7 @@ export function UsersPage() {
       <ConfirmDialog
         open={askAll}
         title={t("Ask stores to choose their own passwords?")}
-        message={t("{0} store accounts still use a password you gave them. They will be signed out. At the next sign-in they type the password they have now, then choose their own username and password with a code sent to their WhatsApp.", { 0: waitingStores })}
+        message={t("{0} store accounts still use a password you gave them. They will be signed out. At the next sign-in they type the password they have now, then choose their own username and password with a code sent to their email.", { 0: waitingStores })}
         confirmLabel={t("Yes, ask them")}
         busy={requireAll.isPending}
         onConfirm={() => requireAll.mutate()}

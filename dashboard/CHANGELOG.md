@@ -1,5 +1,9 @@
 # Dashboard changelog
 
+## 1.60.0 (2026-12-24)
+Needs backend 1.60.0.
+- **The sign-in code comes by email** (owner, 2026-12-24). The words on the sign-in page, Forgot password, the new store card and the Users page now say the code is sent to the account's email, not to WhatsApp. The mobile field on a store or admin account is now just "Mobile (WhatsApp)".
+
 ## 1.59.0 (2026-12-23)
 Works with any backend (1.59.0 changes the gift web page the same way).
 - **New English font: Instrument Sans** (owner, 2026-12-23: "Arabic is good, but English not"), in the store dashboard and the admin dashboard. It replaces Manrope for all English text and Bodoni Moda for the big English titles (sign-in page, card titles), so English now uses one font, the same as the app (2.49.0).
